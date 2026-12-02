@@ -32,29 +32,18 @@ Class PBStateNoticeModal : SMState {
                 $Core.PendingScreenClear             = $true
                 $Core.NoticeModal.InteriorClearDirty = $true
 
-                $Core.PlaybackPanel.SetAllElementsDirty()
-                $Core.DirectoryPanel.SetAllElementsDirty()
-                $Core.PlaylistPanel.SetAllElementsDirty()
-                $Core.FooterPanel.SetAllElementsDirty()
+                $Core.SetPrimaryPanelsDirty()
                 $Core.NoticeModal.SetAllElementsDirty()
 
                 Return
             }
 
             $Core.EnterAlternateScreen()
-            $Core.PlaybackPanel.UnfocusAllElements($Context)
-            $Core.DirectoryPanel.UnfocusAllElements($Context)
-            $Core.PlaylistPanel.UnfocusAllElements($Context)
-
-            $Core.PlaybackPanel.Deactivate($Context)
-            $Core.DirectoryPanel.Deactivate($Context)
-            $Core.PlaylistPanel.Deactivate($Context)
+            $Core.PreparePrimaryPanelsForModal($Context, $true)
             $Core.FooterPanel.Activate($Context)
 
             $Core.SyncAllPanelsFromState()
-            $Core.PlaybackPanel.SetAllElementsDirty()
-            $Core.DirectoryPanel.SetAllElementsDirty()
-            $Core.PlaylistPanel.SetAllElementsDirty()
+            $Core.SetPrimaryPanelsDirty()
 
             $Core.NoticeModal.OnDismiss = {
                 Param(
@@ -70,7 +59,7 @@ Class PBStateNoticeModal : SMState {
                 }
 
                 $Core.FooterPanel.SetStatus('Ready')
-                $Core.AppState.Trigger('CloseNoticeModal', [Context]::new(@{ [SMState]::ContextBoomboxCore = $Core }))
+                $Core.TriggerCloseModal('CloseNoticeModal', [Context]::new(@{ [SMState]::ContextBoomboxCore = $Core }))
             }.GetNewClosure()
 
             Write-Host "$([ATControlSequences]::DrawOptimizeOn)" -NoNewline
@@ -83,9 +72,7 @@ Class PBStateNoticeModal : SMState {
                 $Core.PendingScreenClear = $false
             }
 
-            $Core.PlaybackPanel.Draw()
-            $Core.DirectoryPanel.Draw()
-            $Core.PlaylistPanel.Draw()
+            $Core.DrawPrimaryPanels()
             $Core.NoticeModal.ClearInterior()
             Write-Host "$([ATControlSequences]::DrawOptimizeOff)" -NoNewline
 
@@ -117,10 +104,7 @@ Class PBStateNoticeModal : SMState {
             $Core.NoticeModal.Deactivate($Context)
             $Core.NoticeModal.ClearBoundingBox()
 
-            $Core.PlaybackPanel.SetAllElementsDirty()
-            $Core.DirectoryPanel.SetAllElementsDirty()
-            $Core.PlaylistPanel.SetAllElementsDirty()
-            $Core.FooterPanel.SetAllElementsDirty()
+            $Core.SetPrimaryPanelsDirty()
         }
 
         $this.OnUpdate = {
@@ -185,9 +169,7 @@ Class PBStateNoticeModal : SMState {
                 $Core.PendingScreenClear = $false
             }
 
-            $Core.PlaybackPanel.Draw()
-            $Core.DirectoryPanel.Draw()
-            $Core.PlaylistPanel.Draw()
+            $Core.DrawPrimaryPanels()
             $Core.NoticeModal.Draw()
             $Core.FooterPanel.Draw()
             Write-Host "$([ATControlSequences]::DrawOptimizeOff)" -NoNewline

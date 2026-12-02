@@ -36,21 +36,34 @@ Class BoomboxCore : AppCore {
     [PBConfigService]$ConfigService
     [MMEqualizerService]$EqualizerService
     [MMNotificationService]$NotificationService
+    [MMPodcastService]$PodcastService
     [UIThemeService]$ThemeService
     [UIPlaybackControlPanel]$PlaybackPanel
     [UIDirectoryBrowserPanel]$DirectoryPanel
     [UIPlaylistPanel]$PlaylistPanel
+    [UIPodcastListPanel]$PodcastListPanel
+    [UIPodcastEpisodePanel]$PodcastEpisodePanel
     [UIPathInputModal]$PathModal
     [UIEqualizerModal]$EqualizerModal
     [UIThemeModal]$ThemeModal
     [UIHelpModal]$HelpModal
     [UINoticeModal]$NoticeModal
+    [UIPodcastSubscribeModal]$PodcastSubscribeModal
     [UIVisualizerCanvas]$VisualizerCanvas
+    [UITerminalArtworkRenderer]$ArtworkRenderer
+    [UIPodcastFullscreenPanel]$PodcastFullscreenPanel
     [List[UIVisualizerBase]]$Visualizers
     [Int]$ActiveVisualizerIndex
     [UILabel]$VisualizerTrackLabel
     [UIStatusFooterPanel]$FooterPanel
     [BoomboxFocusZone]$ActiveFocusZone
+    [PodcastFocusZone]$ActivePodcastFocusZone
+    [String]$ActivePrimaryMode
+    [MMPodcastEpisode]$ActivePodcastEpisode
+    [Boolean]$IsPlayingPodcast
+    [Boolean]$PodcastPanelsSyncDirty
+    [Boolean]$SuppressPodcastSelectionSync
+    [Double]$PodcastProgressSaveTimer
     [Boolean]$AutoFocusPlaylistOnStart
     [String]$PendingStartupStatus
     [Boolean]$PendingStartupError
@@ -101,10 +114,18 @@ Class BoomboxCore : AppCore {
         $this.ConfigService                = [PBConfigService]::new()
         $this.EqualizerService             = [MMEqualizerService]::new($this.ConfigService)
         $this.NotificationService          = [MMNotificationService]::new($this.ConfigService)
+        $this.PodcastService               = [MMPodcastService]::new($this.ConfigService)
         $this.ThemeService                 = [UIThemeService]::new($this.ConfigService)
         $this.MediaPlayer                  = [MMMediaPlayer]::new()
         $this.MediaPlayer.EqualizerService = $this.EqualizerService
         $this.ActiveFocusZone              = [BoomboxFocusZone]::DirectoryBrowser
+        $this.ActivePodcastFocusZone       = [PodcastFocusZone]::Subscriptions
+        $this.ActivePrimaryMode            = 'PBStateMainPlayer'
+        $this.ActivePodcastEpisode         = $null
+        $this.IsPlayingPodcast             = $false
+        $this.PodcastPanelsSyncDirty       = $true
+        $this.SuppressPodcastSelectionSync = $false
+        $this.PodcastProgressSaveTimer     = 0.0
         $this.AutoFocusPlaylistOnStart     = $false
         $this.PendingStartupStatus         = 'Ready'
         $this.PendingStartupError          = $false
@@ -177,12 +198,16 @@ Class BoomboxCore : AppCore {
         $this.PlaybackPanel.Resize($this.LayoutWidth)
         $this.DirectoryPanel.Resize($BottomTopRow, $BottomEndRow, 1, $LeftPaneWidth)
         $this.PlaylistPanel.Resize($BottomTopRow, $BottomEndRow, ($LeftPaneWidth + 1), $this.LayoutWidth)
+        $this.PodcastListPanel.Resize($BottomTopRow, $BottomEndRow, 1, $LeftPaneWidth)
+        $this.PodcastEpisodePanel.Resize($BottomTopRow, $BottomEndRow, ($LeftPaneWidth + 1), $this.LayoutWidth)
         $this.PathModal.Resize($this.LayoutWidth, $this.LayoutHeight)
         $this.EqualizerModal.Resize($this.LayoutWidth, $this.LayoutHeight)
         $this.ThemeModal.Resize($this.LayoutWidth, $this.LayoutHeight)
         $this.HelpModal.Resize($this.LayoutWidth, $this.LayoutHeight)
         $this.NoticeModal.Resize($this.LayoutWidth, $this.LayoutHeight)
+        $this.PodcastSubscribeModal.Resize($this.LayoutWidth, $this.LayoutHeight)
         $this.VisualizerCanvas.Initialize($this.LayoutWidth, [Math]::Max(6, ($this.LayoutHeight - 1)), 1, 1)
+        $this.PodcastFullscreenPanel.Resize($this.LayoutWidth, $this.LayoutHeight)
         $this.VisualizerTrackLabel.SetLayout([ATCoordinates]::new($this.LayoutHeight, 2), [Math]::Max(20, ($this.LayoutWidth - 2)))
         $this.FooterPanel.Resize($this.LayoutHeight, $this.LayoutWidth)
         $this.SyncAllPanelsFromState()
@@ -274,6 +299,10 @@ Class BoomboxCore : AppCore {
 
                     Return
                 }
+            } Elseif($TargetState -EQ 'PBStatePodcastFullscreen') {
+                If($null -NE $this.ArtworkRenderer) {
+                    $this.ArtworkRenderer.Invalidate()
+                }
             }
 
             $this.AppState.Trigger("Resume_$($TargetState)", $Context)
@@ -295,16 +324,21 @@ Class BoomboxCore : AppCore {
         [Int]$BottomEndRow  = $this.LayoutHeight - 1
         [Int]$LeftPaneWidth = [Int][Math]::Floor($this.LayoutWidth / 2)
 
-        $this.PlaybackPanel        = [UIPlaybackControlPanel]::new($this.LayoutWidth)
-        $this.DirectoryPanel       = [UIDirectoryBrowserPanel]::new($BottomTopRow, $BottomEndRow, 1, $LeftPaneWidth)
-        $this.PlaylistPanel        = [UIPlaylistPanel]::new($BottomTopRow, $BottomEndRow, ($LeftPaneWidth + 1), $this.LayoutWidth)
-        $this.PathModal            = [UIPathInputModal]::new($this.LayoutWidth, $this.LayoutHeight)
-        $this.EqualizerModal       = [UIEqualizerModal]::new($this.LayoutWidth, $this.LayoutHeight)
-        $this.ThemeModal           = [UIThemeModal]::new($this.LayoutWidth, $this.LayoutHeight)
-        $this.HelpModal            = [UIHelpModal]::new($this.LayoutWidth, $this.LayoutHeight)
-        $this.NoticeModal          = [UINoticeModal]::new($this.LayoutWidth, $this.LayoutHeight)
-        $this.VisualizerCanvas     = [UIVisualizerCanvas]::new($this.LayoutWidth, [Math]::Max(6, ($this.LayoutHeight - 1)), 1, 1)
-        $this.Visualizers          = [List[UIVisualizerBase]]::new()
+        $this.PlaybackPanel          = [UIPlaybackControlPanel]::new($this.LayoutWidth)
+        $this.DirectoryPanel         = [UIDirectoryBrowserPanel]::new($BottomTopRow, $BottomEndRow, 1, $LeftPaneWidth)
+        $this.PlaylistPanel          = [UIPlaylistPanel]::new($BottomTopRow, $BottomEndRow, ($LeftPaneWidth + 1), $this.LayoutWidth)
+        $this.PodcastListPanel       = [UIPodcastListPanel]::new($BottomTopRow, $BottomEndRow, 1, $LeftPaneWidth)
+        $this.PodcastEpisodePanel    = [UIPodcastEpisodePanel]::new($BottomTopRow, $BottomEndRow, ($LeftPaneWidth + 1), $this.LayoutWidth)
+        $this.PathModal              = [UIPathInputModal]::new($this.LayoutWidth, $this.LayoutHeight)
+        $this.EqualizerModal         = [UIEqualizerModal]::new($this.LayoutWidth, $this.LayoutHeight)
+        $this.ThemeModal             = [UIThemeModal]::new($this.LayoutWidth, $this.LayoutHeight)
+        $this.HelpModal              = [UIHelpModal]::new($this.LayoutWidth, $this.LayoutHeight)
+        $this.NoticeModal            = [UINoticeModal]::new($this.LayoutWidth, $this.LayoutHeight)
+        $this.PodcastSubscribeModal  = [UIPodcastSubscribeModal]::new($this.LayoutWidth, $this.LayoutHeight)
+        $this.VisualizerCanvas       = [UIVisualizerCanvas]::new($this.LayoutWidth, [Math]::Max(6, ($this.LayoutHeight - 1)), 1, 1)
+        $this.ArtworkRenderer        = [UITerminalArtworkRenderer]::new($this.TerminalGraphicsCapabilities, $this.PodcastService.CacheService)
+        $this.PodcastFullscreenPanel = [UIPodcastFullscreenPanel]::new($this.LayoutWidth, $this.LayoutHeight, $this.VisualizerCanvas, $this.ArtworkRenderer)
+        $this.Visualizers            = [List[UIVisualizerBase]]::new()
         $this.Visualizers.Add([UIVisualizerSpectrum]::new())
         $this.Visualizers.Add([UIVisualizerMirror]::new())
         $this.Visualizers.Add([UIVisualizerOscilloscope]::new())
@@ -493,7 +527,7 @@ Class BoomboxCore : AppCore {
                 [Context]$ActionContext
             )
 
-            $SelfCore.AppState.Trigger('CloseEqualizer', [Context]::new(@{ [SMState]::ContextBoomboxCore = $SelfCore }))
+            $SelfCore.TriggerCloseModal('CloseEqualizer', [Context]::new(@{ [SMState]::ContextBoomboxCore = $SelfCore }))
         }.GetNewClosure()
 
         $this.ThemeService.OnThemeChanged = {
@@ -525,7 +559,7 @@ Class BoomboxCore : AppCore {
                 $SelfCore.FooterPanel.SetStatus("Theme applied: $($SelectedTheme.Name)")
             }
 
-            $SelfCore.AppState.Trigger('CloseThemeSelector', [Context]::new(@{ [SMState]::ContextBoomboxCore = $SelfCore }))
+            $SelfCore.TriggerCloseModal('CloseThemeSelector', [Context]::new(@{ [SMState]::ContextBoomboxCore = $SelfCore }))
         }.GetNewClosure()
 
         $this.ThemeModal.OnThemeCancel = {
@@ -540,7 +574,7 @@ Class BoomboxCore : AppCore {
             }
 
             $SelfCore.FooterPanel.SetStatus("Theme change cancelled ($($SelfCore.ThemeService.ActiveThemeName))")
-            $SelfCore.AppState.Trigger('CloseThemeSelector', [Context]::new(@{ [SMState]::ContextBoomboxCore = $SelfCore }))
+            $SelfCore.TriggerCloseModal('CloseThemeSelector', [Context]::new(@{ [SMState]::ContextBoomboxCore = $SelfCore }))
         }.GetNewClosure()
 
         $this.HelpModal.OnCloseRequested = {
@@ -549,7 +583,165 @@ Class BoomboxCore : AppCore {
             )
 
             $SelfCore.FooterPanel.SetStatus('Ready')
-            $SelfCore.AppState.Trigger('CloseHelp', [Context]::new(@{ [SMState]::ContextBoomboxCore = $SelfCore }))
+            $SelfCore.TriggerCloseModal('CloseHelp', [Context]::new(@{ [SMState]::ContextBoomboxCore = $SelfCore }))
+        }.GetNewClosure()
+
+        $this.PodcastListPanel.PodcastList.OnSelectionChanged = {
+            Param(
+                [UIList]$SourceList
+            )
+
+            If($SelfCore.SuppressPodcastSelectionSync -EQ $false) {
+                $SelfCore.SyncPodcastEpisodesFromSelection()
+            }
+        }.GetNewClosure()
+
+        $this.PodcastService.OnSubscriptionUpdated = {
+            Param(
+                [Hashtable]$ParseResult,
+                [Boolean]$WasRefresh
+            )
+
+            [MMPodcastFeed]$Feed = $ParseResult.Feed
+            [String]$Msg         = ($WasRefresh -EQ $true) ? "Refreshed '$($Feed.Title)' ($($Feed.Episodes.Count) episodes)" : "Subscribed to '$($Feed.Title)' ($($Feed.Episodes.Count) episodes)"
+
+            If(($ParseResult.SkippedVideoCount -GT 0) -OR ($ParseResult.SkippedUnsupportedAudioCount -GT 0)) {
+                [List[String]]$SkipParts = [List[String]]::new()
+
+                If($ParseResult.SkippedVideoCount -GT 0) {
+                    $SkipParts.Add("$($ParseResult.SkippedVideoCount) video")
+                }
+
+                If($ParseResult.SkippedUnsupportedAudioCount -GT 0) {
+                    $SkipParts.Add("$($ParseResult.SkippedUnsupportedAudioCount) unsupported")
+                }
+
+                $Msg += "; skipped $($SkipParts -join ', ')"
+            }
+
+            $SelfCore.FooterPanel.SetStatus($Msg)
+            $SelfCore.SyncPodcastPanelsFromState($Feed.Id)
+
+            If($SelfCore.AppState.CurrentState -EQ 'PBStatePodcastSubscribe') {
+                $SelfCore.AppState.Trigger('ClosePodcastSubscribe', [Context]::new(@{ [SMState]::ContextBoomboxCore = $SelfCore }))
+            }
+        }.GetNewClosure()
+
+        $this.PodcastService.OnSubscribeFailed = {
+            Param(
+                [String]$ErrMsg,
+                [Boolean]$WasRefresh
+            )
+
+            If($SelfCore.AppState.CurrentState -EQ 'PBStatePodcastSubscribe') {
+                $SelfCore.PodcastSubscribeModal.SetErrorStatus($ErrMsg)
+            }
+
+            $SelfCore.FooterPanel.SetError($ErrMsg)
+        }.GetNewClosure()
+
+        $this.PodcastService.OnSearchCompleted = {
+            Param(
+                [List[MMPodcastSearchResult]]$Results,
+                [String]$Query
+            )
+
+            $SelfCore.PodcastSubscribeModal.SetSearchResults($Results, $Query)
+            $SelfCore.FooterPanel.SetStatus("Podcast search '$($Query)': $($Results.Count) result(s)")
+        }.GetNewClosure()
+
+        $this.PodcastService.OnSearchFailed = {
+            Param(
+                [String]$ErrMsg
+            )
+
+            If($SelfCore.AppState.CurrentState -EQ 'PBStatePodcastSubscribe') {
+                $SelfCore.PodcastSubscribeModal.SetErrorStatus($ErrMsg)
+            }
+
+            $SelfCore.FooterPanel.SetError($ErrMsg)
+        }.GetNewClosure()
+
+        $this.PodcastService.OnArtworkCached = {
+            Param(
+                [MMPodcastFeed]$Feed,
+                [String]$ArtPath
+            )
+
+            If(($null -NE $SelfCore.ArtworkRenderer) -AND ($null -NE $SelfCore.PodcastFullscreenPanel) -AND ($ArtPath.Length -GT 0)) {
+                $SelfCore.ArtworkRenderer.PrecomputeArtwork(
+                    $ArtPath,
+                    $SelfCore.PodcastFullscreenPanel.ArtCellCols,
+                    $SelfCore.PodcastFullscreenPanel.ArtCellRows
+                )
+            }
+
+            If($SelfCore.AppState.CurrentState -EQ 'PBStatePodcastFullscreen') {
+                $SelfCore.SyncPodcastFullscreenFromState()
+            }
+        }.GetNewClosure()
+
+        $this.PodcastService.OnStreamResolved = {
+            Param(
+                [MMPodcastEpisode]$Episode,
+                [String]$ResolvedUrl
+            )
+
+            $SelfCore.StartPodcastEpisodePlayback($Episode, $ResolvedUrl, $false)
+        }.GetNewClosure()
+
+        $this.PodcastService.OnStreamResolveFailed = {
+            Param(
+                [MMPodcastEpisode]$Episode,
+                [String]$ErrMsg
+            )
+
+            $SelfCore.FooterPanel.SetError("Stream failed: $($ErrMsg) (Press D to download locally.)")
+        }.GetNewClosure()
+
+        $this.PodcastService.OnDownloadProgress = {
+            Param(
+                [MMPodcastEpisode]$Episode,
+                [Int]$Percent,
+                [Int64]$BytesRec,
+                [Int64]$TotalBytes
+            )
+
+            [String]$RawTitle = ($null -NE $Episode) ? $Episode.Title : 'episode'
+            [String]$Title    = ($RawTitle.Length -GT 32) ? "$($RawTitle.Substring(0, 29))..." : $RawTitle
+            $SelfCore.FooterPanel.SetStatus("Downloading '$($Title)'... $($Percent)%")
+        }.GetNewClosure()
+
+        $this.PodcastService.OnDownloadCompleted = {
+            Param(
+                [MMPodcastEpisode]$Episode
+            )
+
+            If($null -NE $Episode) {
+                $SelfCore.PodcastService.HydrateEpisodeRuntimeFields($Episode)
+            }
+
+            $SelfCore.SyncPodcastPanelsFromState('')
+            $SelfCore.FooterPanel.SetStatus("Downloaded '$($Episode.Title)' to $($Episode.LocalFilePath)")
+        }.GetNewClosure()
+
+        $this.PodcastService.OnDownloadFailed = {
+            Param(
+                [MMPodcastEpisode]$Episode,
+                [String]$ErrMsg
+            )
+
+            $SelfCore.FooterPanel.SetError("Download failed: $($ErrMsg)")
+        }.GetNewClosure()
+
+        $this.PodcastService.OnRefreshProgress = {
+            Param(
+                [Int]$OkCount,
+                [Int]$FailCount
+            )
+
+            $SelfCore.FooterPanel.SetStatus("Refreshed $($OkCount) feed(s) ($($FailCount) failed)")
+            $SelfCore.SyncPodcastPanelsFromState('')
         }.GetNewClosure()
     }
 
@@ -568,11 +760,20 @@ Class BoomboxCore : AppCore {
         $this.PlaybackPanel.SetAllElementsDirty()
         $this.DirectoryPanel.SetAllElementsDirty()
         $this.PlaylistPanel.SetAllElementsDirty()
+        $this.PodcastListPanel.SetAllElementsDirty()
+        $this.PodcastEpisodePanel.SetAllElementsDirty()
         $this.PathModal.SetAllElementsDirty()
         $this.EqualizerModal.SetAllElementsDirty()
         $this.ThemeModal.MarkAllDirtyForThemeChange()
         $this.HelpModal.MarkAllDirtyForThemeChange()
         $this.NoticeModal.SetAllElementsDirty()
+        $this.PodcastSubscribeModal.SetAllElementsDirty()
+        $this.PodcastFullscreenPanel.Dirty = $true
+
+        If($null -NE $this.ArtworkRenderer) {
+            $this.ArtworkRenderer.Invalidate()
+        }
+
         $this.FooterPanel.SetAllElementsDirty()
 
         $this.VisualizerTrackLabel.Dirty = $true
@@ -580,11 +781,19 @@ Class BoomboxCore : AppCore {
     }
 
     [Void]InitializeStates() {
+        If(($null -NE $this.ArtworkRenderer) -AND ($null -NE $this.TerminalGraphicsCapabilities)) {
+            $this.ArtworkRenderer.ApplyCapabilities($this.TerminalGraphicsCapabilities)
+        }
+
         $this.AppState = [SMStateMachine]::new('PBStateInit')
 
         $this.AppState.AddStates(@(
             [PBStateInit]::new(),
             [PBStateMainPlayer]::new(),
+            [PBStatePodcastPlayer]::new(),
+            [PBStatePodcastSubscribe]::new(),
+            [PBStatePodcastDownloadDirPrompt]::new(),
+            [PBStatePodcastFullscreen]::new(),
             [PBStateDirectoryPrompt]::new(),
             [PBStatePlaylistSavePrompt]::new(),
             [PBStateEqualizer]::new(),
@@ -600,6 +809,24 @@ Class BoomboxCore : AppCore {
             [SMTransition]::new('PBStateInit', 'Ready', 'PBStateMainPlayer'),
             [SMTransition]::new('PBStateInit', 'BufferTooSmall', 'PBStateBufferTooSmall'),
             [SMTransition]::new('PBStateInit', 'FatalError', 'PBStateShutdown'),
+            [SMTransition]::new('PBStateMainPlayer', 'OpenPodcastMode', 'PBStatePodcastPlayer'),
+            [SMTransition]::new('PBStatePodcastPlayer', 'ClosePodcastMode', 'PBStateMainPlayer'),
+            [SMTransition]::new('PBStatePodcastPlayer', 'OpenPodcastSubscribe', 'PBStatePodcastSubscribe'),
+            [SMTransition]::new('PBStatePodcastSubscribe', 'ClosePodcastSubscribe', 'PBStatePodcastPlayer'),
+            [SMTransition]::new('PBStatePodcastPlayer', 'OpenPodcastDownloadDirPrompt', 'PBStatePodcastDownloadDirPrompt'),
+            [SMTransition]::new('PBStatePodcastDownloadDirPrompt', 'ClosePodcastDownloadDirPrompt', 'PBStatePodcastPlayer'),
+            [SMTransition]::new('PBStatePodcastPlayer', 'OpenPodcastFullscreen', 'PBStatePodcastFullscreen'),
+            [SMTransition]::new('PBStatePodcastFullscreen', 'ClosePodcastFullscreen', 'PBStatePodcastPlayer'),
+            [SMTransition]::new('PBStatePodcastFullscreen', 'Quit', 'PBStateShutdown'),
+            [SMTransition]::new('PBStatePodcastPlayer', 'OpenEqualizer', 'PBStateEqualizer'),
+            [SMTransition]::new('PBStateEqualizer', 'CloseEqualizerToPodcast', 'PBStatePodcastPlayer'),
+            [SMTransition]::new('PBStatePodcastPlayer', 'OpenThemeSelector', 'PBStateThemeSelector'),
+            [SMTransition]::new('PBStateThemeSelector', 'CloseThemeSelectorToPodcast', 'PBStatePodcastPlayer'),
+            [SMTransition]::new('PBStatePodcastPlayer', 'OpenHelp', 'PBStateHelp'),
+            [SMTransition]::new('PBStateHelp', 'CloseHelpToPodcast', 'PBStatePodcastPlayer'),
+            [SMTransition]::new('PBStatePodcastPlayer', 'OpenNoticeModal', 'PBStateNoticeModal'),
+            [SMTransition]::new('PBStateNoticeModal', 'CloseNoticeModalToPodcast', 'PBStatePodcastPlayer'),
+            [SMTransition]::new('PBStatePodcastPlayer', 'Quit', 'PBStateShutdown'),
             [SMTransition]::new('PBStateMainPlayer', 'OpenDirectoryPrompt', 'PBStateDirectoryPrompt'),
             [SMTransition]::new('PBStateDirectoryPrompt', 'CloseDirectoryPrompt', 'PBStateMainPlayer'),
             [SMTransition]::new('PBStateMainPlayer', 'OpenSavePlaylistPrompt', 'PBStatePlaylistSavePrompt'),
@@ -619,6 +846,10 @@ Class BoomboxCore : AppCore {
             [SMTransition]::new('PBStateVisualizer', 'Quit', 'PBStateShutdown'),
             [SMTransition]::new('PBStateMainPlayer', 'Quit', 'PBStateShutdown'),
             [SMTransition]::new('PBStateMainPlayer', 'BufferTooSmall', 'PBStateBufferTooSmall'),
+            [SMTransition]::new('PBStatePodcastPlayer', 'BufferTooSmall', 'PBStateBufferTooSmall'),
+            [SMTransition]::new('PBStatePodcastSubscribe', 'BufferTooSmall', 'PBStateBufferTooSmall'),
+            [SMTransition]::new('PBStatePodcastDownloadDirPrompt', 'BufferTooSmall', 'PBStateBufferTooSmall'),
+            [SMTransition]::new('PBStatePodcastFullscreen', 'BufferTooSmall', 'PBStateBufferTooSmall'),
             [SMTransition]::new('PBStateDirectoryPrompt', 'BufferTooSmall', 'PBStateBufferTooSmall'),
             [SMTransition]::new('PBStatePlaylistSavePrompt', 'BufferTooSmall', 'PBStateBufferTooSmall'),
             [SMTransition]::new('PBStateEqualizer', 'BufferTooSmall', 'PBStateBufferTooSmall'),
@@ -627,6 +858,10 @@ Class BoomboxCore : AppCore {
             [SMTransition]::new('PBStateNoticeModal', 'BufferTooSmall', 'PBStateBufferTooSmall'),
             [SMTransition]::new('PBStateVisualizer', 'BufferTooSmall', 'PBStateBufferTooSmall'),
             [SMTransition]::new('PBStateBufferTooSmall', 'Resume_PBStateMainPlayer', 'PBStateMainPlayer'),
+            [SMTransition]::new('PBStateBufferTooSmall', 'Resume_PBStatePodcastPlayer', 'PBStatePodcastPlayer'),
+            [SMTransition]::new('PBStateBufferTooSmall', 'Resume_PBStatePodcastSubscribe', 'PBStatePodcastSubscribe'),
+            [SMTransition]::new('PBStateBufferTooSmall', 'Resume_PBStatePodcastDownloadDirPrompt', 'PBStatePodcastDownloadDirPrompt'),
+            [SMTransition]::new('PBStateBufferTooSmall', 'Resume_PBStatePodcastFullscreen', 'PBStatePodcastFullscreen'),
             [SMTransition]::new('PBStateBufferTooSmall', 'Resume_PBStateDirectoryPrompt', 'PBStateDirectoryPrompt'),
             [SMTransition]::new('PBStateBufferTooSmall', 'Resume_PBStatePlaylistSavePrompt', 'PBStatePlaylistSavePrompt'),
             [SMTransition]::new('PBStateBufferTooSmall', 'Resume_PBStateEqualizer', 'PBStateEqualizer'),
@@ -646,12 +881,88 @@ Class BoomboxCore : AppCore {
         Return ''
     }
 
+    [Void]SetPrimaryPanelsDirty() {
+        $this.PlaybackPanel.SetAllElementsDirty()
+
+        If($this.ActivePrimaryMode -EQ 'PBStatePodcastPlayer') {
+            $this.PodcastListPanel.SetAllElementsDirty()
+            $this.PodcastEpisodePanel.SetAllElementsDirty()
+        } Else {
+            $this.DirectoryPanel.SetAllElementsDirty()
+            $this.PlaylistPanel.SetAllElementsDirty()
+        }
+
+        $this.FooterPanel.SetAllElementsDirty()
+    }
+
+    [Void]PreparePrimaryPanelsForModal(
+        [Context]$Context,
+        [Boolean]$DeactivatePanels
+    ) {
+        $this.PlaybackPanel.UnfocusAllElements($Context)
+
+        If($this.ActivePrimaryMode -EQ 'PBStatePodcastPlayer') {
+            $this.PodcastListPanel.UnfocusAllElements($Context)
+            $this.PodcastEpisodePanel.UnfocusAllElements($Context)
+
+            If($DeactivatePanels -EQ $true) {
+                $this.PlaybackPanel.Deactivate($Context)
+                $this.PodcastListPanel.Deactivate($Context)
+                $this.PodcastEpisodePanel.Deactivate($Context)
+            } Else {
+                $this.PlaybackPanel.SetFocusedBorderHighlight($false)
+                $this.PodcastListPanel.SetFocusedBorderHighlight($false)
+                $this.PodcastEpisodePanel.SetFocusedBorderHighlight($false)
+                $this.SetPrimaryPanelsDirty()
+            }
+        } Else {
+            $this.DirectoryPanel.UnfocusAllElements($Context)
+            $this.PlaylistPanel.UnfocusAllElements($Context)
+
+            If($DeactivatePanels -EQ $true) {
+                $this.PlaybackPanel.Deactivate($Context)
+                $this.DirectoryPanel.Deactivate($Context)
+                $this.PlaylistPanel.Deactivate($Context)
+            } Else {
+                $this.PlaybackPanel.SetFocusedBorderHighlight($false)
+                $this.DirectoryPanel.SetFocusedBorderHighlight($false)
+                $this.PlaylistPanel.SetFocusedBorderHighlight($false)
+                $this.SetPrimaryPanelsDirty()
+            }
+        }
+    }
+
+    [Void]DrawPrimaryPanels() {
+        $this.PlaybackPanel.Draw()
+
+        If($this.ActivePrimaryMode -EQ 'PBStatePodcastPlayer') {
+            $this.PodcastListPanel.Draw()
+            $this.PodcastEpisodePanel.Draw()
+        } Else {
+            $this.DirectoryPanel.Draw()
+            $this.PlaylistPanel.Draw()
+        }
+    }
+
+    [Void]TriggerCloseModal(
+        [String]$BaseCloseTransition,
+        [Context]$Context
+    ) {
+        [String]$ResolvedTransition = ($this.ActivePrimaryMode -EQ 'PBStatePodcastPlayer') ? "$($BaseCloseTransition)ToPodcast" : $BaseCloseTransition
+
+        $this.AppState.Trigger($ResolvedTransition, $Context)
+    }
+
     [Void]SyncAllPanelsFromState() {
-        [String]$PlayingPath = $this.GetCurrentPlayingPath()
+        [String]$PlayingPath    = $this.GetCurrentPlayingPath()
+        [String]$PlayingFeedId  = ($this.IsPlayingPodcast -EQ $true -AND $null -NE $this.ActivePodcastEpisode) ? $this.ActivePodcastEpisode.FeedId : ''
+        [String]$PlayingEpGuid  = ($this.IsPlayingPodcast -EQ $true -AND $null -NE $this.ActivePodcastEpisode) ? $this.ActivePodcastEpisode.Guid : ''
 
         $this.PlaybackPanel.SyncFromPlayer($this.MediaPlayer, $this.Playlist)
         $this.DirectoryPanel.UpdatePlayingMarker($PlayingPath)
-        $this.PlaylistPanel.UpdatePlayingIndex($this.Playlist.CurrentIndex)
+        $this.PlaylistPanel.UpdatePlayingIndex(($this.IsPlayingPodcast -EQ $false) ? $this.Playlist.CurrentIndex : -1)
+        $this.PodcastListPanel.UpdatePlayingMarker($PlayingFeedId)
+        $this.PodcastEpisodePanel.UpdatePlayingMarker($PlayingEpGuid)
     }
 
     [Void]SetFocusZone(
@@ -750,6 +1061,12 @@ Class BoomboxCore : AppCore {
             Return
         }
 
+        If($this.IsPlayingPodcast -EQ $true) {
+            $this.FlushCurrentPodcastProgress($true)
+            $this.IsPlayingPodcast     = $false
+            $this.ActivePodcastEpisode = $null
+        }
+
         If($this.MediaPlayer.LoadAndPlay($Track) -EQ $true) {
             $this.FooterPanel.SetStatus("Playing `"$($Track.DisplayName)`"")
             $this.NotificationService.NotifyTrackChange($Track)
@@ -774,6 +1091,12 @@ Class BoomboxCore : AppCore {
 
     [Void]TogglePlayPause() {
         If(($this.MediaPlayer.IsPlaying() -EQ $false) -AND ($this.MediaPlayer.IsPaused() -EQ $false)) {
+            If($this.ActivePrimaryMode -EQ 'PBStatePodcastPlayer') {
+                $this.PlaySelectedPodcastEpisode()
+
+                Return
+            }
+
             [MMTrackInfo]$TargetTrack = $this.Playlist.GetCurrentTrack()
 
             If(($null -EQ $TargetTrack) -AND ($this.Playlist.Tracks.Count -GT 0)) {
@@ -793,12 +1116,20 @@ Class BoomboxCore : AppCore {
             [String]$Verb      = ($this.MediaPlayer.IsPlaying() -EQ $true) ? 'Resumed' : 'Paused'
             [String]$TrackName = ($null -NE $this.MediaPlayer.CurrentTrack) ? $this.MediaPlayer.CurrentTrack.DisplayName : 'track'
 
+            If(($this.IsPlayingPodcast -EQ $true) -AND ($this.MediaPlayer.IsPaused() -EQ $true)) {
+                $this.FlushCurrentPodcastProgress($true)
+            }
+
             $this.FooterPanel.SetStatus("$($Verb) `"$($TrackName)`"")
             $this.SyncAllPanelsFromState()
         }
     }
 
     [Void]StopPlayback() {
+        If($this.IsPlayingPodcast -EQ $true) {
+            $this.FlushCurrentPodcastProgress($true)
+        }
+
         $this.MediaPlayer.Stop()
         $this.NotificationService.DismissNotification()
         $this.FooterPanel.SetStatus('Playback stopped')
@@ -808,6 +1139,17 @@ Class BoomboxCore : AppCore {
     [Void]PlayNextTrack(
         [Boolean]$IsManual
     ) {
+        If($this.IsPlayingPodcast -EQ $true) {
+            If($IsManual -EQ $true) {
+                $this.PlayAdjacentPodcastEpisode(-1)
+            } Else {
+                $this.StopPlayback()
+                $this.FooterPanel.SetStatus('Podcast episode finished')
+            }
+
+            Return
+        }
+
         [MMTrackInfo]$NextTrack = $this.Playlist.AdvanceNext($IsManual)
 
         If($null -NE $NextTrack) {
@@ -820,6 +1162,12 @@ Class BoomboxCore : AppCore {
     }
 
     [Void]PlayPreviousTrack() {
+        If($this.IsPlayingPodcast -EQ $true) {
+            $this.PlayAdjacentPodcastEpisode(1)
+
+            Return
+        }
+
         [MMTrackInfo]$PrevTrack = $this.Playlist.AdvancePrevious()
 
         If($null -NE $PrevTrack) {
@@ -831,6 +1179,22 @@ Class BoomboxCore : AppCore {
     }
 
     [Void]HandleTrackEnded() {
+        If($this.IsPlayingPodcast -EQ $true) {
+            If(($null -NE $this.ActivePodcastEpisode) -AND ($null -NE $this.PodcastService)) {
+                [Int]$EndPos = ($this.MediaPlayer.DurationMs -GT 0) ? $this.MediaPlayer.DurationMs : $this.MediaPlayer.PositionMs
+                $this.PodcastService.UpdatePlaybackProgress($this.ActivePodcastEpisode, $EndPos, $this.MediaPlayer.DurationMs)
+                $this.ActivePodcastEpisode.Played = $true
+                $null = $this.PodcastService.Save()
+            }
+
+            $this.NotificationService.DismissNotification()
+            $this.SyncPodcastPanelsFromState('')
+            $this.SyncAllPanelsFromState()
+            $this.FooterPanel.SetStatus('Podcast episode finished')
+
+            Return
+        }
+
         $this.PlayNextTrack($false)
     }
 
@@ -1245,6 +1609,435 @@ Class BoomboxCore : AppCore {
         $this.AppState.Trigger('OpenNoticeModal', $Context)
     }
 
+    [Void]SetPodcastFocusZone(
+        [PodcastFocusZone]$Zone,
+        [Context]$Context
+    ) {
+        $this.PlaybackPanel.UnfocusAllElements($Context)
+        $this.PodcastListPanel.UnfocusAllElements($Context)
+        $this.PodcastEpisodePanel.UnfocusAllElements($Context)
+
+        $this.PlaybackPanel.SetFocusedBorderHighlight($false)
+        $this.PodcastListPanel.SetFocusedBorderHighlight($false)
+        $this.PodcastEpisodePanel.SetFocusedBorderHighlight($false)
+
+        $this.ActivePodcastFocusZone = $Zone
+
+        Switch($Zone) {
+            ([PodcastFocusZone]::Subscriptions) {
+                $this.PodcastListPanel.SetFocusedBorderHighlight($true)
+                $this.PodcastListPanel.FocusFirst($Context)
+
+                Break
+            }
+
+            ([PodcastFocusZone]::Episodes) {
+                $this.PodcastEpisodePanel.SetFocusedBorderHighlight($true)
+                $this.PodcastEpisodePanel.FocusFirst($Context)
+
+                Break
+            }
+
+            ([PodcastFocusZone]::PlaybackControls) {
+                $this.PlaybackPanel.SetFocusedBorderHighlight($true)
+                $this.PlaybackPanel.FocusElementByKey(12, $Context)
+
+                Break
+            }
+        }
+    }
+
+    [Void]CyclePodcastFocusZone(
+        [Boolean]$Reverse,
+        [Context]$Context
+    ) {
+        [PodcastFocusZone]$NextZone = [PodcastFocusZone]::Subscriptions
+
+        If($Reverse -EQ $false) {
+            Switch($this.ActivePodcastFocusZone) {
+                ([PodcastFocusZone]::Subscriptions) {
+                    $NextZone = [PodcastFocusZone]::Episodes
+
+                    Break
+                }
+
+                ([PodcastFocusZone]::Episodes) {
+                    $NextZone = [PodcastFocusZone]::PlaybackControls
+
+                    Break
+                }
+
+                Default {
+                    $NextZone = [PodcastFocusZone]::Subscriptions
+
+                    Break
+                }
+            }
+        } Else {
+            Switch($this.ActivePodcastFocusZone) {
+                ([PodcastFocusZone]::Subscriptions) {
+                    $NextZone = [PodcastFocusZone]::PlaybackControls
+
+                    Break
+                }
+
+                ([PodcastFocusZone]::PlaybackControls) {
+                    $NextZone = [PodcastFocusZone]::Episodes
+
+                    Break
+                }
+
+                Default {
+                    $NextZone = [PodcastFocusZone]::Subscriptions
+
+                    Break
+                }
+            }
+        }
+
+        $this.SetPodcastFocusZone($NextZone, $Context)
+    }
+
+    [Void]RefreshAllEpisodeDownloadPaths() {
+        If($null -EQ $this.PodcastService) {
+            Return
+        }
+
+        Foreach($Feed in $this.PodcastService.Subscriptions) {
+            Foreach($Ep in $Feed.Episodes) {
+                $this.PodcastService.HydrateEpisodeRuntimeFields($Ep)
+            }
+        }
+
+        $this.PodcastPanelsSyncDirty = $true
+    }
+
+    [Void]SyncPodcastPanelsFromState(
+        [String]$PreferredFeedId
+    ) {
+        If($null -EQ $this.PodcastService) {
+            Return
+        }
+
+        [String]$TargetFeedId = $PreferredFeedId
+
+        If([String]::IsNullOrWhiteSpace($TargetFeedId) -EQ $true) {
+            [MMPodcastFeed]$CurSel = $this.PodcastListPanel.GetSelectedFeed()
+            $TargetFeedId          = ($null -NE $CurSel) ? $CurSel.Id : ''
+        }
+
+        [String]$PlayingFeedId = ($this.IsPlayingPodcast -EQ $true -AND $null -NE $this.ActivePodcastEpisode) ? $this.ActivePodcastEpisode.FeedId : ''
+
+        $this.SuppressPodcastSelectionSync = $true
+
+        Try {
+            $this.PodcastListPanel.SyncFromService($this.PodcastService, $TargetFeedId, $PlayingFeedId)
+        } Finally {
+            $this.SuppressPodcastSelectionSync = $false
+        }
+
+        $this.SyncPodcastEpisodesFromSelection()
+        $this.PodcastPanelsSyncDirty = $false
+    }
+
+    [Void]SyncPodcastPanelsFromState() {
+        $this.SyncPodcastPanelsFromState('')
+    }
+
+    [Void]SyncPodcastEpisodesFromSelection() {
+        [MMPodcastFeed]$Feed   = $this.PodcastListPanel.GetSelectedFeed()
+        [String]$PlayingEpGuid = ($this.IsPlayingPodcast -EQ $true -AND $null -NE $this.ActivePodcastEpisode) ? $this.ActivePodcastEpisode.Guid : ''
+
+        If(($null -NE $Feed) -AND ($Feed.ArtworkUrl.Length -GT 0) -AND ($this.PodcastService.CacheService.GetValidCachedArtworkPath($Feed.ArtworkUrl, $Feed.ArtworkCacheFile, $Feed.ArtworkCachedUtc, [MMPodcastCacheService]::ArtworkMaxAgeDays).Length -EQ 0)) {
+            $this.PodcastService.StartFetchArtworkAsync($Feed.Id, $Feed.ArtworkUrl, $false)
+        }
+
+        $this.PodcastEpisodePanel.SyncFromFeed($Feed, $PlayingEpGuid, 0)
+    }
+
+    [Void]StartPodcastEpisodePlayback(
+        [MMPodcastEpisode]$Episode,
+        [String]$MediaSource,
+        [Boolean]$IsLocalFile
+    ) {
+        If($null -EQ $Episode) {
+            Return
+        }
+
+        If($this.IsPlayingPodcast -EQ $true) {
+            $this.FlushCurrentPodcastProgress($true)
+        }
+
+        $this.ActivePodcastEpisode = $Episode
+        $this.IsPlayingPodcast     = $true
+
+        [MMTrackInfo]$Track = $Episode.ToTrackInfo($MediaSource)
+
+        If($this.MediaPlayer.LoadAndPlay($Track) -EQ $true) {
+            If(($Episode.DurationMs -LE 0) -AND ($this.MediaPlayer.DurationMs -GT 0)) {
+                $Episode.DurationMs = $this.MediaPlayer.DurationMs
+            }
+
+            # AUTO-RESUME FROM SAVED POSITION IF UNFINISHED
+            If(($Episode.Played -EQ $false) -AND ($Episode.PositionMs -GT 2000) -AND (($Episode.DurationMs -EQ 0) -OR ($Episode.PositionMs -LT ($Episode.DurationMs - 5000)))) {
+                $null = $this.MediaPlayer.Seek($Episode.PositionMs)
+            }
+
+            [String]$SrcTag = ($IsLocalFile -EQ $true) ? 'Local' : 'Stream'
+            $this.FooterPanel.SetStatus("Playing [$($SrcTag)] `"$($Episode.Title)`"")
+            $this.NotificationService.NotifyTrackChange($Track)
+        } Else {
+            $this.IsPlayingPodcast = $false
+        }
+
+        $this.SyncAllPanelsFromState()
+    }
+
+    [Void]PlaySelectedPodcastEpisode() {
+        [MMPodcastEpisode]$Ep = $this.PodcastEpisodePanel.GetSelectedEpisode()
+
+        If($null -EQ $Ep) {
+            $this.FooterPanel.SetStatus('Select a podcast episode first (press A to subscribe).')
+
+            Return
+        }
+
+        [String]$LocalPath = $this.PodcastService.CacheService.ResolveLocalDownloadPath($Ep)
+
+        If($LocalPath.Length -GT 0) {
+            $Ep.LocalFilePath = $LocalPath
+            $this.StartPodcastEpisodePlayback($Ep, $LocalPath, $true)
+        } Else {
+            $this.FooterPanel.SetStatus("Buffering stream for `"$($Ep.Title)`"...")
+            $this.PodcastService.StartResolveStreamAsync($Ep)
+        }
+    }
+
+    [Void]PlayAdjacentPodcastEpisode(
+        [Int]$Step
+    ) {
+        If($null -EQ $this.ActivePodcastEpisode) {
+            Return
+        }
+
+        [MMPodcastFeed]$Feed = $this.PodcastService.FindFeedById($this.ActivePodcastEpisode.FeedId)
+
+        If(($null -EQ $Feed) -OR ($Feed.Episodes.Count -EQ 0)) {
+            Return
+        }
+
+        [Int]$CurIdx  = $Feed.Episodes.IndexOf($this.ActivePodcastEpisode)
+        [Int]$NextIdx = $CurIdx + $Step
+
+        If(($CurIdx -LT 0) -OR ($NextIdx -LT 0) -OR ($NextIdx -GE $Feed.Episodes.Count)) {
+            $this.FooterPanel.SetStatus('No more episodes in feed')
+
+            Return
+        }
+
+        [MMPodcastEpisode]$TargetEp = $Feed.Episodes[$NextIdx]
+        $this.PodcastEpisodePanel.EpisodeList.SelectIndex($NextIdx)
+        [String]$LocalPath = $this.PodcastService.CacheService.ResolveLocalDownloadPath($TargetEp)
+
+        If($LocalPath.Length -GT 0) {
+            $this.StartPodcastEpisodePlayback($TargetEp, $LocalPath, $true)
+        } Else {
+            $this.StartPodcastEpisodePlayback($TargetEp, $TargetEp.AudioUrl, $false)
+        }
+    }
+
+    [Void]DownloadSelectedPodcastEpisode() {
+        If($this.PodcastService.HasActiveDownload() -EQ $true) {
+            $this.PodcastService.CancelActiveDownload()
+            $this.FooterPanel.SetStatus('Active podcast download cancelled')
+
+            Return
+        }
+
+        [MMPodcastEpisode]$Ep = $this.PodcastEpisodePanel.GetSelectedEpisode()
+
+        If($null -EQ $Ep) {
+            $this.FooterPanel.SetStatus('Select an episode to download.')
+
+            Return
+        }
+
+        [String]$ExistingPath = $this.PodcastService.CacheService.ResolveLocalDownloadPath($Ep)
+
+        If($ExistingPath.Length -GT 0) {
+            $this.FooterPanel.SetStatus("Already downloaded: $($ExistingPath)")
+
+            Return
+        }
+
+        $this.FooterPanel.SetStatus("Starting download for `"$($Ep.Title)`"...")
+        $this.PodcastService.StartDownloadEpisodeAsync($Ep)
+    }
+
+    [Void]DeleteSelectedPodcastEpisodeDownload() {
+        [MMPodcastEpisode]$Ep = $this.PodcastEpisodePanel.GetSelectedEpisode()
+
+        If($null -EQ $Ep) {
+            Return
+        }
+
+        [String]$LocalPath = $this.PodcastService.CacheService.ResolveLocalDownloadPath($Ep)
+
+        If($LocalPath.Length -EQ 0) {
+            $this.FooterPanel.SetStatus('Selected episode is not downloaded locally.')
+
+            Return
+        }
+
+        If(($this.IsPlayingPodcast -EQ $true) -AND ($null -NE $this.ActivePodcastEpisode) -AND ($this.ActivePodcastEpisode.Guid -EQ $Ep.Guid) -AND ($this.MediaPlayer.IsStopped() -EQ $false)) {
+            $this.StopPlayback()
+        }
+
+        If($this.PodcastService.CacheService.DeleteDownloadedEpisode($LocalPath) -EQ $true) {
+            $Ep.LocalFilePath = ''
+            $null = $this.PodcastService.Save()
+            $this.SyncPodcastEpisodesFromSelection()
+            $this.FooterPanel.SetStatus("Deleted local download for `"$($Ep.Title)`"")
+        } Else {
+            $this.FooterPanel.SetError("Failed to delete local download: $($LocalPath)")
+        }
+    }
+
+    [Void]UnsubscribeSelectedPodcast() {
+        [MMPodcastFeed]$Feed = $this.PodcastListPanel.GetSelectedFeed()
+
+        If($null -EQ $Feed) {
+            Return
+        }
+
+        If(($this.IsPlayingPodcast -EQ $true) -AND ($null -NE $this.ActivePodcastEpisode) -AND ($this.ActivePodcastEpisode.FeedId -EQ $Feed.Id)) {
+            $this.StopPlayback()
+            $this.IsPlayingPodcast     = $false
+            $this.ActivePodcastEpisode = $null
+        }
+
+        [String]$Title = $Feed.Title
+
+        If($this.PodcastService.UnsubscribeFeed($Feed.Id) -EQ $true) {
+            $this.SyncPodcastPanelsFromState('')
+            $this.FooterPanel.SetStatus("Unsubscribed from '$($Title)'")
+        }
+    }
+
+    [Void]RefreshSelectedPodcastFeed() {
+        [MMPodcastFeed]$Feed = $this.PodcastListPanel.GetSelectedFeed()
+
+        If($null -EQ $Feed) {
+            $this.FooterPanel.SetStatus('No podcast subscription selected to refresh.')
+
+            Return
+        }
+
+        $this.FooterPanel.SetStatus("Refreshing '$($Feed.Title)'...")
+        $this.PodcastService.StartSubscribeOrRefreshFeedAsync($Feed.FeedUrl, $true)
+    }
+
+    [Void]RefreshAllPodcastFeeds() {
+        If($this.PodcastService.Subscriptions.Count -EQ 0) {
+            $this.FooterPanel.SetStatus('No subscribed podcasts to refresh.')
+
+            Return
+        }
+
+        $this.FooterPanel.SetStatus('Refreshing all subscribed podcasts...')
+        $this.PodcastService.StartRefreshAllAsync()
+    }
+
+    [Void]ToggleSelectedPodcastEpisodePlayed() {
+        [MMPodcastEpisode]$Ep = $this.PodcastEpisodePanel.GetSelectedEpisode()
+
+        If($null -EQ $Ep) {
+            Return
+        }
+
+        [Boolean]$NowPlayed = $this.PodcastService.ToggleEpisodePlayed($Ep)
+        $this.SyncPodcastPanelsFromState('')
+        $this.FooterPanel.SetStatus(($NowPlayed -EQ $true) ? "Marked '$($Ep.Title)' as played" : "Marked '$($Ep.Title)' as unplayed")
+    }
+
+    [Void]SeekPodcastRelative(
+        [Int]$DeltaMs
+    ) {
+        $this.SeekRelative($DeltaMs)
+
+        If(($this.IsPlayingPodcast -EQ $true) -AND ($null -NE $this.ActivePodcastEpisode)) {
+            $this.PodcastService.UpdatePlaybackProgress($this.ActivePodcastEpisode, $this.MediaPlayer.PositionMs, $this.MediaPlayer.DurationMs)
+        }
+    }
+
+    [Void]FlushCurrentPodcastProgress(
+        [Boolean]$SaveToDisk
+    ) {
+        If(($this.IsPlayingPodcast -EQ $false) -OR ($null -EQ $this.ActivePodcastEpisode) -OR ($null -EQ $this.PodcastService)) {
+            Return
+        }
+
+        If($this.MediaPlayer.IsStopped() -EQ $false) {
+            $this.PodcastService.UpdatePlaybackProgress($this.ActivePodcastEpisode, $this.MediaPlayer.PositionMs, $this.MediaPlayer.DurationMs)
+        }
+
+        If($SaveToDisk -EQ $true) {
+            $null = $this.PodcastService.Save()
+        }
+    }
+
+    [Void]UpdateActivePodcastProgress(
+        [Double]$DeltaTime
+    ) {
+        If(($this.IsPlayingPodcast -EQ $false) -OR ($null -EQ $this.ActivePodcastEpisode) -OR ($this.MediaPlayer.IsPlaying() -EQ $false)) {
+            Return
+        }
+
+        $this.PodcastService.UpdatePlaybackProgress($this.ActivePodcastEpisode, $this.MediaPlayer.PositionMs, $this.MediaPlayer.DurationMs)
+        $this.PodcastProgressSaveTimer += $DeltaTime
+
+        If($this.PodcastProgressSaveTimer -GE [MMPodcastService]::ProgressSaveInterval) {
+            $this.PodcastProgressSaveTimer = 0.0
+            $null                          = $this.PodcastService.Save()
+        }
+    }
+
+    [MMPodcastEpisode]GetFullscreenPodcastEpisode() {
+        If(($this.IsPlayingPodcast -EQ $true) -AND ($null -NE $this.ActivePodcastEpisode)) {
+            Return $this.ActivePodcastEpisode
+        }
+
+        Return $this.PodcastEpisodePanel.GetSelectedEpisode()
+    }
+
+    [Void]SyncPodcastFullscreenFromState() {
+        [MMPodcastEpisode]$TargetEp = $this.GetFullscreenPodcastEpisode()
+        [String]$ArtPath            = $this.PodcastService.GetCachedArtworkPathForEpisode($TargetEp)
+
+        $this.PodcastFullscreenPanel.SetEpisode($TargetEp, $ArtPath)
+        $this.PodcastFullscreenPanel.SyncFromPlayer($this.MediaPlayer)
+    }
+
+    [Void]TryOpenPodcastFullscreen(
+        [Context]$Context
+    ) {
+        [MMPodcastEpisode]$TargetEp = $this.GetFullscreenPodcastEpisode()
+
+        If($null -EQ $TargetEp) {
+            $this.FooterPanel.SetStatus('Select or play a podcast episode to enter Fullscreen Mode.')
+
+            Return
+        }
+
+        [MMPodcastFeed]$TargetFeed = $this.PodcastService.FindFeedById($TargetEp.FeedId)
+
+        If(($null -NE $TargetFeed) -AND ($TargetFeed.ArtworkUrl.Length -GT 0) -AND ($this.PodcastService.GetCachedArtworkPathForEpisode($TargetEp).Length -EQ 0)) {
+            $this.PodcastService.StartFetchArtworkAsync($TargetFeed.Id, $TargetFeed.ArtworkUrl, $false)
+        }
+
+        $this.AppState.Trigger('OpenPodcastFullscreen', $Context)
+    }
+
     [Void]TryOpenVisualizer(
         [Context]$Context
     ) {
@@ -1264,6 +2057,12 @@ Class BoomboxCore : AppCore {
     }
 
     [Void]Cleanup() {
+        $this.FlushCurrentPodcastProgress($true)
+
+        If($null -NE $this.PodcastService) {
+            $this.PodcastService.Cleanup()
+        }
+
         If($null -NE $this.NotificationService) {
             $this.NotificationService.Dispose()
         }

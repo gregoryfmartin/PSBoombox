@@ -17,7 +17,8 @@ Set-StrictMode -Version Latest
 ###############################################################################
 
 Class UITrackProgressBar : UIBase {
-    Static [Int]$DefaultSeekStepMs = 5000
+    Static [Int]$DefaultSeekStepMs   = 5000
+    Static [Int]$BaselineChromeWidth = 14
 
     [Int]$PositionMs
     [Int]$DurationMs
@@ -170,9 +171,16 @@ Class UITrackProgressBar : UIBase {
     }
 
     [Void]SyncRenderState() {
-        [String]$ElapsedText = "$(Format-Duration $this.PositionMs) "
-        [String]$TotalText   = " $(Format-Duration $this.DurationMs)"
-        [Int]$ScaledValue    = 0
+        [String]$ElapsedText    = "$(Format-Duration $this.PositionMs) "
+        [String]$TotalText      = " $(Format-Duration $this.DurationMs)"
+        [Int]$TotalSlotWidth    = $this.BarWidth + [UITrackProgressBar]::BaselineChromeWidth
+        [Int]$ChromeWidth       = $ElapsedText.Length + 2 + $TotalText.Length
+        [Int]$EffectiveBarWidth = [Math]::Max(4, ($TotalSlotWidth - $ChromeWidth))
+        [Int]$ScaledValue       = 0
+
+        If($this.ProgressBar.BarWidth -NE $EffectiveBarWidth) {
+            $this.ProgressBar.BarWidth = $EffectiveBarWidth
+        }
 
         If($this.DurationMs -GT 0) {
             $ScaledValue = [Int][Math]::Clamp([Math]::Round(([Double]$this.PositionMs / [Double]$this.DurationMs) * 1000.0), 0, 1000)

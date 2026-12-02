@@ -54,10 +54,11 @@ Class UIHelpModal : UITabContainer {
         $this.SetBorderColor([ColorLibrary]::BoomboxModalBorder)
 
         $this.BuildHelpTab('Global', @(
-            [UIHelpModal]::MakeShortcutRow('F1', 'Open this Help dialog (Main mode)'),
-            [UIHelpModal]::MakeShortcutRow('Tab / Shift+Tab', 'Cycle focus pane (Dir / Playlist / Controls)'),
+            [UIHelpModal]::MakeShortcutRow('F1', 'Open this Help dialog'),
+            [UIHelpModal]::MakeShortcutRow('F2', 'Toggle Local Media / Podcast Mode'),
+            [UIHelpModal]::MakeShortcutRow('Tab / Shift+Tab', 'Cycle focus pane / controls'),
             [UIHelpModal]::MakeShortcutRow('Space', 'Toggle Play / Pause (or press focused button)'),
-            [UIHelpModal]::MakeShortcutRow('N / P', 'Play Next / Previous track'),
+            [UIHelpModal]::MakeShortcutRow('N / P', 'Play Next / Previous track or episode'),
             [UIHelpModal]::MakeShortcutRow('S', 'Stop playback'),
             [UIHelpModal]::MakeShortcutRow('R', 'Cycle Repeat mode (Off / All / One)'),
             [UIHelpModal]::MakeShortcutRow('H', 'Toggle Shuffle (Off / On)'),
@@ -65,10 +66,10 @@ Class UIHelpModal : UITabContainer {
             [UIHelpModal]::MakeShortcutRow('M', 'Toggle Mute'),
             [UIHelpModal]::MakeShortcutRow('B', 'Toggle BurntToast notifications (persisted)'),
             [UIHelpModal]::MakeShortcutRow('E', 'Open Equalizer (10-Band ISO) modal'),
-            [UIHelpModal]::MakeShortcutRow('V', 'Enter Visualizer Mode (non-MIDI playing track)'),
+            [UIHelpModal]::MakeShortcutRow('V', 'Enter Visualizer (Main) / Fullscreen (Pods)'),
             [UIHelpModal]::MakeShortcutRow('T', 'Open Themes selector modal (Dark / Light)'),
-            [UIHelpModal]::MakeShortcutRow('G / F2', 'Open Go to Directory modal'),
-            [UIHelpModal]::MakeShortcutRow('W', 'Open Save Playlist modal'),
+            [UIHelpModal]::MakeShortcutRow('G', 'Open Go to Directory modal (Main mode)'),
+            [UIHelpModal]::MakeShortcutRow('W', 'Open Save Playlist modal (Main mode)'),
             [UIHelpModal]::MakeShortcutRow('Q / Esc', 'Quit PSBoombox cleanly')
         ), $Bounds)
 
@@ -94,12 +95,33 @@ Class UIHelpModal : UITabContainer {
             [UIHelpModal]::MakeIndentedShortcutRow('Left / Right', 'Seek -5s / +5s (when scrubber focused)'),
             [UIHelpModal]::MakeIndentedShortcutRow('Up / Down', 'Adjust volume +/-5% (when VOL focused)'),
             [UIHelpModal]::MakeBlankRow(),
-            [UIHelpModal]::MakeHeaderRow('Path Modals (G / F2 / W)'),
+            [UIHelpModal]::MakeHeaderRow('Path Modals (G / W / L)'),
             [UIHelpModal]::MakeIndentedShortcutRow('Tab / Shift+Tab', 'Cycle Path Input, Confirm, and Cancel'),
             [UIHelpModal]::MakeIndentedShortcutRow('Enter / Esc', 'Submit path or cancel modal')
         ), $Bounds)
 
+        $this.BuildHelpTab('Pods', @(
+            [UIHelpModal]::MakeHeaderRow('Podcast Mode (F2)'),
+            [UIHelpModal]::MakeIndentedShortcutRow('A', 'Subscribe via RSS URL or keyword search'),
+            [UIHelpModal]::MakeIndentedShortcutRow('L', 'Set global podcast download directory'),
+            [UIHelpModal]::MakeIndentedShortcutRow('F5 / U', 'Refresh selected feed (Shift+F5: all feeds)'),
+            [UIHelpModal]::MakeIndentedShortcutRow('Delete / X', 'Unsubscribe feed / delete local episode'),
+            [UIHelpModal]::MakeBlankRow(),
+            [UIHelpModal]::MakeHeaderRow('Episodes & Playback'),
+            [UIHelpModal]::MakeIndentedShortcutRow('Enter', 'Play local download or stream HTTP audio'),
+            [UIHelpModal]::MakeIndentedShortcutRow('D', 'Download selected episode completely'),
+            [UIHelpModal]::MakeIndentedShortcutRow('K', 'Toggle episode Played / Unplayed'),
+            [UIHelpModal]::MakeIndentedShortcutRow('[ / ]', 'Skip backward 15s / forward 30s'),
+            [UIHelpModal]::MakeIndentedShortcutRow('V', 'Enter Fullscreen Artwork & Show Notes'),
+            [UIHelpModal]::MakeBlankRow(),
+            [UIHelpModal]::MakeHeaderRow('Fullscreen Artwork Mode'),
+            [UIHelpModal]::MakeIndentedShortcutRow('Up / Down', 'Scroll episode show notes (PgUp / PgDn)'),
+            [UIHelpModal]::MakeIndentedShortcutRow('V / Esc', 'Return to Podcast Mode')
+        ), $Bounds)
+
         $this.BuildHelpTab('Viz', @(
+            [UIHelpModal]::MakeNoteRow('Note: Visualizers are not available for Podcasts.'),
+            [UIHelpModal]::MakeBlankRow(),
             [UIHelpModal]::MakeShortcutRow('Tab', 'Cycle forward to next visualizer'),
             [UIHelpModal]::MakeShortcutRow('V', 'Exit Visualizer Mode back to Main mode'),
             [UIHelpModal]::MakeShortcutRow('Space', 'Toggle Play / Pause'),
@@ -145,6 +167,18 @@ Class UIHelpModal : UITabContainer {
         Return @{
             Kind        = 'Header'
             Title       = ($null -EQ $Title) ? '' : $Title
+            Key         = ''
+            Description = ''
+            Indent      = 0
+        }
+    }
+
+    Static [Hashtable]MakeNoteRow(
+        [String]$Text
+    ) {
+        Return @{
+            Kind        = 'Note'
+            Title       = ($null -EQ $Text) ? '' : $Text
             Key         = ''
             Description = ''
             Indent      = 0
@@ -488,6 +522,19 @@ Class UIHelpModal : UITabContainer {
                                 Coordinates     = [ATCoordinates]::new($RowCoord, $this.ContentCol)
                             }
                             UserData   = "$($HeaderLine.PadRight($ContentWidth, ' '))"
+                            UseATReset = $true
+                        }
+                    )
+                } Elseif($Kind -EQ 'Note') {
+                    [String]$NoteText = Format-TruncatedText ([String]$RowObj.Title) $ContentWidth
+
+                    $Output.CompositeActual.Add(
+                        [ATString]@{
+                            Prefix = [ATStringPrefix]@{
+                                ForegroundColor = [ATForegroundColor24]::new([ColorLibrary]::BoomboxWarningTitle)
+                                Coordinates     = [ATCoordinates]::new($RowCoord, $this.ContentCol)
+                            }
+                            UserData   = "$($NoteText.PadRight($ContentWidth, ' '))"
                             UseATReset = $true
                         }
                     )

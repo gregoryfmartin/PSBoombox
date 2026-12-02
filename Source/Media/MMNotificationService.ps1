@@ -20,9 +20,10 @@ Set-StrictMode -Version Latest
 ###############################################################################
 
 Class MMNotificationService {
-    Static [String]$DefaultIconPath  = ''
-    Static [String]$UniqueIdentifier = 'PSBoombox_NowPlaying'
-    Static [Int]$DefaultDebounceMs   = 200
+    Static [String]$DefaultIconPath                 = ''
+    Static [String]$UniqueIdentifier                = 'PSBoombox_NowPlaying'
+    Static [Int]$DefaultDebounceMs                  = 200
+    Static [Boolean]$SuppressModuleDiscoveryForTest = $false
 
     [Boolean]$IsModuleLoaded
     [String]$LoadedModulePath
@@ -79,7 +80,7 @@ Class MMNotificationService {
     [Void]Initialize(
         [Boolean]$IsHeadlessMode
     ) {
-        [PSModuleInfo]$LoadedModule = Get-Module -Name 'BurntToast' | Select-Object -First 1
+        [PSModuleInfo]$LoadedModule = ([MMNotificationService]::SuppressModuleDiscoveryForTest -EQ $true) ? $null : (Get-Module -Name 'BurntToast' | Select-Object -First 1)
         [String]$ResolvedPath       = ''
 
         If($null -NE $LoadedModule) {

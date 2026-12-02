@@ -1,5 +1,6 @@
 using namespace System
 using namespace System.Collections.Generic
+using namespace System.Text
 
 Set-StrictMode -Version Latest
 
@@ -27,10 +28,14 @@ Class UIList : UIBase {
     [Int]$MaxItemWidth
     [Int]$MaxDisplayWidth
     [Boolean]$ViewportBlankDirty
+    [Boolean]$UseVirtualData
+    [Int]$VirtualItemCount
     [List[UIListItem]]$Items
+    [List[UIListItem]]$RowPool
     [ATCoordinates]$DrawCoordinates
     [ScriptBlock]$OnSelectionChanged
     [ScriptBlock]$OnActivate
+    [ScriptBlock]$OnBindRow
 
     UIList() : base() {
         $this.Initialize(
@@ -84,10 +89,14 @@ Class UIList : UIBase {
         $this.MaxItemWidth          = 0
         $this.MaxDisplayWidth       = 0
         $this.ViewportBlankDirty    = $true
+        $this.UseVirtualData        = $false
+        $this.VirtualItemCount      = 0
         $this.Items                 = [List[UIListItem]]::new()
+        $this.RowPool               = [List[UIListItem]]::new()
         $this.DrawCoordinates       = ($null -EQ $DrawCoordinates) ? [ATCoordinates]::new(1, 1) : $DrawCoordinates
         $this.OnSelectionChanged    = $null
         $this.OnActivate            = $null
+        $this.OnBindRow             = $null
         $this.Dirty                 = $true
         $this.Behavior.CanHaveFocus = $true
 
@@ -147,8 +156,16 @@ Class UIList : UIBase {
         })
     }
 
+    [Int]GetItemCount() {
+        If($this.UseVirtualData -EQ $true) {
+            Return $this.VirtualItemCount
+        }
+
+        Return $this.Items.Count
+    }
+
     [Boolean]HasOverflow() {
-        Return ($this.Items.Count -GT [Math]::Max(1, $this.VisibleItemCount))
+        Return ($this.GetItemCount() -GT [Math]::Max(1, $this.VisibleItemCount))
     }
 
     [Boolean]CanScrollUp() {
@@ -156,7 +173,7 @@ Class UIList : UIBase {
     }
 
     [Boolean]CanScrollDown() {
-        Return (($this.ViewportOffset + [Math]::Max(1, $this.VisibleItemCount)) -LT $this.Items.Count)
+        Return (($this.ViewportOffset + [Math]::Max(1, $this.VisibleItemCount)) -LT $this.GetItemCount())
     }
 
     [Int]GetEffectiveItemWidth() {
@@ -178,8 +195,14 @@ Class UIList : UIBase {
 
         [Int]$EffectiveWidth = $this.GetEffectiveItemWidth()
 
-        Foreach($Item in $this.Items) {
-            $Item.MaxDisplayWidth = $EffectiveWidth
+        If($this.UseVirtualData -EQ $true) {
+            Foreach($Holder in $this.RowPool) {
+                $Holder.MaxDisplayWidth = $EffectiveWidth
+            }
+        } Else {
+            Foreach($Item in $this.Items) {
+                $Item.MaxDisplayWidth = $EffectiveWidth
+            }
         }
 
         $this.LayoutItems()
@@ -199,8 +222,14 @@ Class UIList : UIBase {
 
         [Int]$EffectiveWidth = $this.GetEffectiveItemWidth()
 
-        Foreach($Item in $this.Items) {
-            $Item.MaxDisplayWidth = $EffectiveWidth
+        If($this.UseVirtualData -EQ $true) {
+            Foreach($Holder in $this.RowPool) {
+                $Holder.MaxDisplayWidth = $EffectiveWidth
+            }
+        } Else {
+            Foreach($Item in $this.Items) {
+                $Item.MaxDisplayWidth = $EffectiveWidth
+            }
         }
 
         $this.LayoutItems()
@@ -215,6 +244,10 @@ Class UIList : UIBase {
         If($null -EQ $Item) {
             Return
         }
+
+        $this.UseVirtualData   = $false
+        $this.VirtualItemCount = 0
+        $this.OnBindRow        = $null
 
         $this.Items.Add($Item)
 
@@ -254,14 +287,126 @@ Class UIList : UIBase {
         $this.AddItem($Item)
     }
 
+    [Void]AddItems(
+        [List[UIListItem]]$NewItems
+    ) {
+        If(($null -EQ $NewItems) -OR ($NewItems.Count -EQ 0)) {
+            Return
+        }
+
+        $this.UseVirtualData   = $false
+        $this.VirtualItemCount = 0
+        $this.OnBindRow        = $null
+
+        [Int]$EffectiveWidth = $this.GetEffectiveItemWidth()
+
+        Foreach($Item in $NewItems) {
+            If($null -EQ $Item) {
+                Continue
+            }
+
+            $this.Items.Add($Item)
+
+            $Item.MaxDisplayWidth = $EffectiveWidth
+
+            If($Item.LabelText.Length -GT $this.MaxItemWidth) {
+                $this.MaxItemWidth = $Item.LabelText.Length
+            }
+
+            If($this.SelectedIndex -LT 0) {
+                $this.SelectedIndex = $this.Items.Count - 1
+
+                $Item.SetSelected($true)
+            }
+        }
+
+        $this.LayoutItems()
+
+        $this.ViewportBlankDirty = $true
+        $this.Dirty              = $true
+    }
+
     [Void]ClearItems() {
         $this.Items.Clear()
 
+        $this.VirtualItemCount   = 0
         $this.SelectedIndex      = -1
         $this.ViewportOffset     = 0
         $this.MaxItemWidth       = 0
         $this.ViewportBlankDirty = $true
         $this.Dirty              = $true
+    }
+
+    [Void]EnsureRowPool(
+        [Int]$RequiredSlots
+    ) {
+        While($this.RowPool.Count -LT $RequiredSlots) {
+            [UIListItem]$Holder = [UIListItem]::new('', [ATCoordinates]::new(1, 1), $null)
+            $this.RowPool.Add($Holder)
+        }
+    }
+
+    [Void]BindVirtualSlot(
+        [Int]$SlotIdx,
+        [Int]$DataIdx,
+        [Int]$EffectiveItemWidth
+    ) {
+        If(($SlotIdx -LT 0) -OR ($SlotIdx -GE $this.RowPool.Count)) {
+            Return
+        }
+
+        [UIListItem]$Holder     = $this.RowPool[$SlotIdx]
+        [Int]$VisualRow         = $this.DrawCoordinates.Row.Value + $SlotIdx
+        $Holder.DrawCoordinates = [ATCoordinates]::new($VisualRow, $this.DrawCoordinates.Column.Value)
+        $Holder.MaxDisplayWidth = $EffectiveItemWidth
+
+        If($null -NE $this.OnBindRow) {
+            $this.OnBindRow.Invoke($Holder, $DataIdx, ($DataIdx -EQ $this.SelectedIndex))
+        } Else {
+            $Holder.BindData('', $null, $false, $false, $null)
+        }
+    }
+
+    [Void]SetVirtualDataSource(
+        [Int]$ItemCount,
+        [ScriptBlock]$OnBindRow,
+        [Int]$DesiredIndex
+    ) {
+        $this.Items.Clear()
+
+        $this.UseVirtualData     = $true
+        $this.VirtualItemCount   = [Math]::Max(0, $ItemCount)
+        $this.OnBindRow          = $OnBindRow
+        $this.ViewportOffset     = 0
+        $this.SelectedIndex      = ($this.VirtualItemCount -GT 0) ? [Math]::Clamp([Math]::Max(0, $DesiredIndex), 0, ($this.VirtualItemCount - 1)) : -1
+        $this.ViewportBlankDirty = $true
+        $this.Dirty              = $true
+
+        $this.LayoutItems()
+    }
+
+    [Void]RefreshVisibleRows() {
+        If(($this.UseVirtualData -EQ $false) -OR ($this.VirtualItemCount -LE 0)) {
+            Return
+        }
+
+        [Int]$EndIdx       = $this.GetVisibleEndIndex()
+        [Int]$VisibleCount = ($EndIdx -GE $this.ViewportOffset) ? (($EndIdx - $this.ViewportOffset) + 1) : 0
+
+        If($VisibleCount -LE 0) {
+            Return
+        }
+
+        $this.EnsureRowPool($VisibleCount)
+        $this.SyncVisibleItemsState($null)
+
+        [Int]$EffectiveItemWidth = $this.GetEffectiveItemWidth()
+
+        For([Int]$SlotIdx = 0; $SlotIdx -LT $VisibleCount; $SlotIdx++) {
+            $this.BindVirtualSlot($SlotIdx, ($this.ViewportOffset + $SlotIdx), $EffectiveItemWidth)
+        }
+
+        $this.Dirty = $true
     }
 
     [Void]SetItems(
@@ -277,32 +422,104 @@ Class UIList : UIBase {
     }
 
     [Int]GetVisibleEndIndex() {
-        If($this.Items.Count -EQ 0) {
+        [Int]$Count = $this.GetItemCount()
+
+        If($Count -EQ 0) {
             Return -1
         }
 
         [Int]$EffectiveVisibleCount = [Math]::Max(1, $this.VisibleItemCount)
 
-        Return [Math]::Min(($this.Items.Count - 1), ($this.ViewportOffset + $EffectiveVisibleCount - 1))
+        Return [Math]::Min(($Count - 1), ($this.ViewportOffset + $EffectiveVisibleCount - 1))
+    }
+
+    [Void]SyncVisibleItemsState(
+        [Context]$Context
+    ) {
+        [Int]$Count = $this.GetItemCount()
+
+        If($Count -EQ 0) {
+            Return
+        }
+
+        [Int]$EndIdx = $this.GetVisibleEndIndex()
+
+        If($EndIdx -LT $this.ViewportOffset) {
+            Return
+        }
+
+        [Boolean]$WantActive  = $this.IsActive()
+        [Boolean]$WantFocused = ($WantActive -EQ $true) -AND ($this.IsFocused() -EQ $true)
+
+        If($this.UseVirtualData -EQ $true) {
+            [Int]$VisibleCount = ($EndIdx - $this.ViewportOffset) + 1
+            $this.EnsureRowPool($VisibleCount)
+
+            For([Int]$SlotIdx = 0; $SlotIdx -LT $VisibleCount; $SlotIdx++) {
+                [UIListItem]$Holder = $this.RowPool[$SlotIdx]
+
+                If($WantActive -EQ $true) {
+                    If($Holder.IsActive() -EQ $false) {
+                        $Holder.Activate($Context)
+                    }
+
+                    If($WantFocused -EQ $true) {
+                        If($Holder.IsFocused() -EQ $false) {
+                            $Holder.Focus($Context)
+                        }
+                    } Elseif($Holder.IsFocused() -EQ $true) {
+                        $Holder.Unfocus($Context)
+                    }
+                } Else {
+                    If($Holder.IsFocused() -EQ $true) {
+                        $Holder.Unfocus($Context)
+                    }
+
+                    If($Holder.IsActive() -EQ $true) {
+                        $Holder.Deactivate($Context)
+                    }
+                }
+            }
+
+            Return
+        }
+
+        For([Int]$Idx = $this.ViewportOffset; $Idx -LE $EndIdx; $Idx++) {
+            [UIListItem]$Item = $this.Items[$Idx]
+
+            If($WantActive -EQ $true) {
+                If($Item.IsActive() -EQ $false) {
+                    $Item.Activate($Context)
+                }
+
+                If($WantFocused -EQ $true) {
+                    If($Item.IsFocused() -EQ $false) {
+                        $Item.Focus($Context)
+                    }
+                } Elseif($Item.IsFocused() -EQ $true) {
+                    $Item.Unfocus($Context)
+                }
+            } Else {
+                If($Item.IsFocused() -EQ $true) {
+                    $Item.Unfocus($Context)
+                }
+
+                If($Item.IsActive() -EQ $true) {
+                    $Item.Deactivate($Context)
+                }
+            }
+        }
     }
 
     [Void]LayoutItems() {
-        If($this.Items.Count -EQ 0) {
+        [Int]$Count = $this.GetItemCount()
+
+        If($Count -EQ 0) {
             $this.ViewportOffset     = 0
             $this.ViewportBlankDirty = $true
 
             Return
         }
-
-        [Int]$ComputedMaxWidth = 0
-
-        Foreach($Item in $this.Items) {
-            If($Item.LabelText.Length -GT $ComputedMaxWidth) {
-                $ComputedMaxWidth = $Item.LabelText.Length
-            }
-        }
-
-        $this.MaxItemWidth = $ComputedMaxWidth
 
         [Int]$EffectiveVisibleCount = [Math]::Max(1, $this.VisibleItemCount)
 
@@ -314,10 +531,41 @@ Class UIList : UIBase {
             }
         }
 
-        [Int]$MaxOffset          = [Math]::Max(0, ($this.Items.Count - $EffectiveVisibleCount))
+        [Int]$MaxOffset          = [Math]::Max(0, ($Count - $EffectiveVisibleCount))
         $this.ViewportOffset     = [Math]::Clamp($this.ViewportOffset, 0, $MaxOffset)
         [Int]$EndIdx             = $this.GetVisibleEndIndex()
         [Int]$EffectiveItemWidth = $this.GetEffectiveItemWidth()
+
+        If($this.UseVirtualData -EQ $true) {
+            [Int]$VisibleCount = ($EndIdx -GE $this.ViewportOffset) ? (($EndIdx - $this.ViewportOffset) + 1) : 0
+
+            If($VisibleCount -GT 0) {
+                $this.EnsureRowPool($VisibleCount)
+                $this.SyncVisibleItemsState($null)
+
+                For([Int]$SlotIdx = 0; $SlotIdx -LT $VisibleCount; $SlotIdx++) {
+                    $this.BindVirtualSlot($SlotIdx, ($this.ViewportOffset + $SlotIdx), $EffectiveItemWidth)
+                }
+            }
+
+            $this.ViewportBlankDirty = $true
+
+            Return
+        }
+
+        If($this.MaxDisplayWidth -LE 0) {
+            [Int]$ComputedMaxWidth = 0
+
+            Foreach($Item in $this.Items) {
+                If($Item.LabelText.Length -GT $ComputedMaxWidth) {
+                    $ComputedMaxWidth = $Item.LabelText.Length
+                }
+            }
+
+            $this.MaxItemWidth = $ComputedMaxWidth
+        }
+
+        $this.SyncVisibleItemsState($null)
 
         For([Int]$Idx = $this.ViewportOffset; $Idx -LE $EndIdx; $Idx++) {
             [UIListItem]$VisibleItem     = $this.Items[$Idx]
@@ -339,16 +587,59 @@ Class UIList : UIBase {
     [Void]SelectIndex(
         [Int]$Index
     ) {
-        If($this.Items.Count -EQ 0) {
+        [Int]$Count = $this.GetItemCount()
+
+        If($Count -EQ 0) {
             $this.SelectedIndex = -1
 
             Return
         }
 
         [Int]$PreviousIndex = $this.SelectedIndex
-        [Int]$TargetIndex   = [Math]::Clamp($Index, 0, ($this.Items.Count - 1))
+        [Int]$TargetIndex   = [Math]::Clamp($Index, 0, ($Count - 1))
 
-        If(($PreviousIndex -GE 0) -AND ($PreviousIndex -LT $this.Items.Count) -AND ($PreviousIndex -NE $TargetIndex)) {
+        If($this.UseVirtualData -EQ $true) {
+            [Int]$EffectiveVisibleCount = [Math]::Max(1, $this.VisibleItemCount)
+            [Int]$OldOffset             = $this.ViewportOffset
+            [Int]$NewOffset             = $OldOffset
+
+            If($TargetIndex -LT $OldOffset) {
+                $NewOffset = $TargetIndex
+            } Elseif($TargetIndex -GE ($OldOffset + $EffectiveVisibleCount)) {
+                $NewOffset = $TargetIndex - $EffectiveVisibleCount + 1
+            }
+
+            [Int]$MaxOffset = [Math]::Max(0, ($Count - $EffectiveVisibleCount))
+            $NewOffset      = [Math]::Clamp($NewOffset, 0, $MaxOffset)
+            [Int]$EndIdx    = [Math]::Min(($Count - 1), ($NewOffset + $EffectiveVisibleCount - 1))
+            [Int]$VisCount  = ($EndIdx -GE $NewOffset) ? (($EndIdx - $NewOffset) + 1) : 0
+
+            $this.SelectedIndex = $TargetIndex
+
+            If(($NewOffset -EQ $OldOffset) -AND ($this.RowPool.Count -GE $VisCount)) {
+                [Int]$EffectiveItemWidth = $this.GetEffectiveItemWidth()
+
+                If(($PreviousIndex -GE $OldOffset) -AND ($PreviousIndex -LE $EndIdx) -AND ($PreviousIndex -NE $TargetIndex)) {
+                    $this.BindVirtualSlot(($PreviousIndex - $OldOffset), $PreviousIndex, $EffectiveItemWidth)
+                }
+
+                If(($TargetIndex -GE $OldOffset) -AND ($TargetIndex -LE $EndIdx)) {
+                    $this.BindVirtualSlot(($TargetIndex - $OldOffset), $TargetIndex, $EffectiveItemWidth)
+                }
+            } Else {
+                $this.LayoutItems()
+            }
+
+            $this.Dirty = $true
+
+            If(($TargetIndex -NE $PreviousIndex) -AND ($null -NE $this.OnSelectionChanged)) {
+                $this.OnSelectionChanged.Invoke($this)
+            }
+
+            Return
+        }
+
+        If(($PreviousIndex -GE 0) -AND ($PreviousIndex -LT $Count) -AND ($PreviousIndex -NE $TargetIndex)) {
             $this.Items[$PreviousIndex].SetSelected($false)
         }
 
@@ -365,27 +656,33 @@ Class UIList : UIBase {
     }
 
     [Void]MoveUp() {
-        If($this.Items.Count -EQ 0) {
+        [Int]$Count = $this.GetItemCount()
+
+        If($Count -EQ 0) {
             Return
         }
 
-        [Int]$NextIndex = ($this.SelectedIndex -LE 0) ? ($this.Items.Count - 1) : ($this.SelectedIndex - 1)
+        [Int]$NextIndex = ($this.SelectedIndex -LE 0) ? ($Count - 1) : ($this.SelectedIndex - 1)
 
         $this.SelectIndex($NextIndex)
     }
 
     [Void]MoveDown() {
-        If($this.Items.Count -EQ 0) {
+        [Int]$Count = $this.GetItemCount()
+
+        If($Count -EQ 0) {
             Return
         }
 
-        [Int]$NextIndex = (($this.SelectedIndex -LT 0) -OR ($this.SelectedIndex -GE ($this.Items.Count - 1))) ? 0 : ($this.SelectedIndex + 1)
+        [Int]$NextIndex = (($this.SelectedIndex -LT 0) -OR ($this.SelectedIndex -GE ($Count - 1))) ? 0 : ($this.SelectedIndex + 1)
 
         $this.SelectIndex($NextIndex)
     }
 
     [Void]MovePageUp() {
-        If($this.Items.Count -EQ 0) {
+        [Int]$Count = $this.GetItemCount()
+
+        If($Count -EQ 0) {
             Return
         }
 
@@ -396,34 +693,50 @@ Class UIList : UIBase {
     }
 
     [Void]MovePageDown() {
-        If($this.Items.Count -EQ 0) {
+        [Int]$Count = $this.GetItemCount()
+
+        If($Count -EQ 0) {
             Return
         }
 
         [Int]$Step      = [Math]::Max(1, $this.VisibleItemCount)
-        [Int]$NextIndex = [Math]::Min(($this.Items.Count - 1), ([Math]::Max(0, $this.SelectedIndex) + $Step))
+        [Int]$NextIndex = [Math]::Min(($Count - 1), ([Math]::Max(0, $this.SelectedIndex) + $Step))
 
         $this.SelectIndex($NextIndex)
     }
 
     [Void]MoveHome() {
-        If($this.Items.Count -GT 0) {
+        If($this.GetItemCount() -GT 0) {
             $this.SelectIndex(0)
         }
     }
 
     [Void]MoveEnd() {
-        If($this.Items.Count -GT 0) {
-            $this.SelectIndex($this.Items.Count - 1)
+        [Int]$Count = $this.GetItemCount()
+
+        If($Count -GT 0) {
+            $this.SelectIndex($Count - 1)
         }
     }
 
     [UIListItem]GetSelectedItem() {
-        If(($this.SelectedIndex -GE 0) -AND ($this.SelectedIndex -LT $this.Items.Count)) {
-            Return $this.Items[$this.SelectedIndex]
+        [Int]$Count = $this.GetItemCount()
+
+        If(($this.SelectedIndex -LT 0) -OR ($this.SelectedIndex -GE $Count)) {
+            Return $null
         }
 
-        Return $null
+        If($this.UseVirtualData -EQ $true) {
+            [Int]$SlotIdx = $this.SelectedIndex - $this.ViewportOffset
+
+            If(($SlotIdx -GE 0) -AND ($SlotIdx -LT $this.RowPool.Count)) {
+                Return $this.RowPool[$SlotIdx]
+            }
+
+            Return $null
+        }
+
+        Return $this.Items[$this.SelectedIndex]
     }
 
     [String]GetSelectedLabel() {
@@ -506,12 +819,7 @@ Class UIList : UIBase {
     ) {
         ([UIBase]$this).Activate($Context)
 
-        Foreach($Item in $this.Items) {
-            If($Item.IsActive() -EQ $false) {
-                $Item.Activate($Context)
-            }
-        }
-
+        $this.SyncVisibleItemsState($Context)
         $this.LayoutItems()
 
         $this.ViewportBlankDirty = $true
@@ -523,11 +831,7 @@ Class UIList : UIBase {
     ) {
         ([UIBase]$this).Deactivate($Context)
 
-        Foreach($Item in $this.Items) {
-            If($Item.IsActive() -EQ $true) {
-                $Item.Deactivate($Context)
-            }
-        }
+        $this.SyncVisibleItemsState($Context)
 
         $this.ViewportBlankDirty = $true
         $this.Dirty              = $true
@@ -538,13 +842,7 @@ Class UIList : UIBase {
     ) {
         ([UIBase]$this).Focus($Context)
 
-        If($this.IsFocused() -EQ $true) {
-            Foreach($Item in $this.Items) {
-                If(($Item.IsActive() -EQ $true) -AND ($Item.IsFocused() -EQ $false)) {
-                    $Item.Focus($Context)
-                }
-            }
-        }
+        $this.SyncVisibleItemsState($Context)
 
         $this.Dirty = $true
     }
@@ -554,11 +852,7 @@ Class UIList : UIBase {
     ) {
         ([UIBase]$this).Unfocus($Context)
 
-        Foreach($Item in $this.Items) {
-            If($Item.IsFocused() -EQ $true) {
-                $Item.Unfocus($Context)
-            }
-        }
+        $this.SyncVisibleItemsState($Context)
 
         $this.Dirty = $true
     }
@@ -568,9 +862,23 @@ Class UIList : UIBase {
     ) {
         ([UIBase]$this).Update($Context)
 
-        If($this.IsActive() -EQ $true) {
-            Foreach($Item in $this.Items) {
-                $Item.Update($Context)
+        [Int]$Count = $this.GetItemCount()
+
+        If(($this.IsActive() -EQ $true) -AND ($Count -GT 0)) {
+            [Int]$EndIdx = $this.GetVisibleEndIndex()
+
+            If($this.UseVirtualData -EQ $true) {
+                For([Int]$Idx = $this.ViewportOffset; $Idx -LE $EndIdx; $Idx++) {
+                    [Int]$SlotIdx = $Idx - $this.ViewportOffset
+
+                    If($SlotIdx -LT $this.RowPool.Count) {
+                        $this.RowPool[$SlotIdx].Update($Context)
+                    }
+                }
+            } Else {
+                For([Int]$Idx = $this.ViewportOffset; $Idx -LE $EndIdx; $Idx++) {
+                    $this.Items[$Idx].Update($Context)
+                }
             }
         }
     }
@@ -647,13 +955,25 @@ Class UIList : UIBase {
 
     [String]ToAnsiControlSequenceString() {
         [String]$Composite = ''
+        [Int]$Count        = $this.GetItemCount()
         [Int]$EndIdx       = $this.GetVisibleEndIndex()
         [Int]$DrawnCount   = 0
 
-        If(($this.Items.Count -GT 0) -AND ($EndIdx -GE $this.ViewportOffset)) {
-            For([Int]$Idx = $this.ViewportOffset; $Idx -LE $EndIdx; $Idx++) {
-                $Composite += $this.Items[$Idx].ToAnsiControlSequenceString()
-                $DrawnCount++
+        If(($Count -GT 0) -AND ($EndIdx -GE $this.ViewportOffset)) {
+            If($this.UseVirtualData -EQ $true) {
+                For([Int]$Idx = $this.ViewportOffset; $Idx -LE $EndIdx; $Idx++) {
+                    [Int]$SlotIdx = $Idx - $this.ViewportOffset
+
+                    If($SlotIdx -LT $this.RowPool.Count) {
+                        $Composite += $this.RowPool[$SlotIdx].ToAnsiControlSequenceString()
+                        $DrawnCount++
+                    }
+                }
+            } Else {
+                For([Int]$Idx = $this.ViewportOffset; $Idx -LE $EndIdx; $Idx++) {
+                    $Composite += $this.Items[$Idx].ToAnsiControlSequenceString()
+                    $DrawnCount++
+                }
             }
         }
 
@@ -664,18 +984,39 @@ Class UIList : UIBase {
     }
 
     [Void]Draw() {
+        [Int]$Count             = $this.GetItemCount()
         [Int]$EndIdx            = $this.GetVisibleEndIndex()
         [Int]$DrawnCount        = 0
         [Boolean]$ForceItemDraw = ($this.Dirty -EQ $true) -OR ($this.ViewportBlankDirty -EQ $true)
+        [StringBuilder]$FrameSb = [StringBuilder]::new(2048)
 
-        If(($this.Items.Count -GT 0) -AND ($EndIdx -GE $this.ViewportOffset)) {
-            For([Int]$Idx = $this.ViewportOffset; $Idx -LE $EndIdx; $Idx++) {
-                If($ForceItemDraw -EQ $true) {
-                    $this.Items[$Idx].Dirty = $true
+        If(($Count -GT 0) -AND ($EndIdx -GE $this.ViewportOffset)) {
+            If($this.UseVirtualData -EQ $true) {
+                For([Int]$Idx = $this.ViewportOffset; $Idx -LE $EndIdx; $Idx++) {
+                    [Int]$SlotIdx = $Idx - $this.ViewportOffset
+
+                    If($SlotIdx -LT $this.RowPool.Count) {
+                        [UIListItem]$Row = $this.RowPool[$SlotIdx]
+
+                        If(($ForceItemDraw -EQ $true) -OR ($Row.Dirty -EQ $true)) {
+                            [Void]$FrameSb.Append($Row.ToAnsiControlSequenceString())
+                            $Row.Dirty = $false
+                        }
+
+                        $DrawnCount++
+                    }
                 }
+            } Else {
+                For([Int]$Idx = $this.ViewportOffset; $Idx -LE $EndIdx; $Idx++) {
+                    [UIListItem]$Row = $this.Items[$Idx]
 
-                $this.Items[$Idx].Draw()
-                $DrawnCount++
+                    If(($ForceItemDraw -EQ $true) -OR ($Row.Dirty -EQ $true)) {
+                        [Void]$FrameSb.Append($Row.ToAnsiControlSequenceString())
+                        $Row.Dirty = $false
+                    }
+
+                    $DrawnCount++
+                }
             }
         }
 
@@ -683,7 +1024,7 @@ Class UIList : UIBase {
             [String]$ClearOutput = $this.BuildUnusedRowsBlankString($DrawnCount)
 
             If($ClearOutput.Length -GT 0) {
-                Write-Host "$($ClearOutput)" -NoNewline
+                [Void]$FrameSb.Append($ClearOutput)
             }
 
             $this.ViewportBlankDirty = $false
@@ -693,8 +1034,12 @@ Class UIList : UIBase {
             [String]$ScrollAnsi = $this.BuildScrollIndicatorString()
 
             If($ScrollAnsi.Length -GT 0) {
-                Write-Host "$($ScrollAnsi)" -NoNewline
+                [Void]$FrameSb.Append($ScrollAnsi)
             }
+        }
+
+        If($FrameSb.Length -GT 0) {
+            Write-Host "$($FrameSb.ToString())" -NoNewline
         }
 
         $this.Dirty = $false

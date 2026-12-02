@@ -33,6 +33,18 @@ Invoke-TestCase -Name 'Module Manifest and Export Verification' -Body {
     $ManifestInfo = Test-ModuleManifest -Path $ManifestPath -ErrorAction Stop
     Assert-Equal $ManifestInfo.RootModule 'PSBoombox.psm1' 'RootModule mismatch'
     Assert-Equal $ManifestInfo.CompatiblePSEditions[0] 'Core' 'CompatiblePSEditions must be Core'
+    $BtReq    = @($ManifestInfo.RequiredModules | Where-Object { $_.Name -EQ 'BurntToast' }) | Select-Object -First 1
+    $SixelReq = @($ManifestInfo.RequiredModules | Where-Object { $_.Name -EQ 'Sixel' }) | Select-Object -First 1
+    Assert-True ($null -NE $BtReq) 'RequiredModules must declare BurntToast'
+    Assert-Equal ([String]$BtReq.Version) '1.1.0' 'BurntToast Version must match 1.1.0'
+    Assert-True ($null -NE $SixelReq) 'RequiredModules must declare Sixel'
+    Assert-Equal ([String]$SixelReq.Version) '0.7.1' 'Sixel Version must match 0.7.1'
+
+    $RawData      = Import-PowerShellDataFile -Path $ManifestPath
+    $RawBtReq     = @($RawData.RequiredModules | Where-Object { $_.ModuleName -EQ 'BurntToast' }) | Select-Object -First 1
+    $RawSixelReq  = @($RawData.RequiredModules | Where-Object { $_.ModuleName -EQ 'Sixel' }) | Select-Object -First 1
+    Assert-Equal ([String]$RawBtReq.RequiredVersion) '1.1.0' 'BurntToast must be locked with RequiredVersion 1.1.0 in PSD1'
+    Assert-Equal ([String]$RawSixelReq.RequiredVersion) '0.7.1' 'Sixel must be locked with RequiredVersion 0.7.1 in PSD1'
 
     Import-Module $ManifestPath -Force -ErrorAction Stop
     $ModuleObj = Get-Module -Name 'PSBoombox'
@@ -84,12 +96,16 @@ If($null -NE $ModuleScope) {
 
         . "$($TestRoot)\Test-Helpers.ps1"
 
-        [String]$IsolatedConfigDir      = Join-Path ([Path]::GetTempPath()) "PSBoombox_AppCfgTest_$([Guid]::NewGuid().ToString('N'))"
-        [String]$IsolatedEqConfigDir    = Join-Path ([Path]::GetTempPath()) "PSBoombox_EqCfgTest_$([Guid]::NewGuid().ToString('N'))"
-        [String]$IsolatedThemeConfigDir = Join-Path ([Path]::GetTempPath()) "PSBoombox_ThemeCfgTest_$([Guid]::NewGuid().ToString('N'))"
-        [PBConfigService]::ConfigDirectoryOverride    = $IsolatedConfigDir
-        [MMEqualizerService]::ConfigDirectoryOverride = $IsolatedEqConfigDir
-        [UIThemeService]::ConfigDirectoryOverride     = $IsolatedThemeConfigDir
+        [String]$IsolatedConfigDir       = Join-Path ([Path]::GetTempPath()) "PSBoombox_AppCfgTest_$([Guid]::NewGuid().ToString('N'))"
+        [String]$IsolatedEqConfigDir     = Join-Path ([Path]::GetTempPath()) "PSBoombox_EqCfgTest_$([Guid]::NewGuid().ToString('N'))"
+        [String]$IsolatedThemeConfigDir  = Join-Path ([Path]::GetTempPath()) "PSBoombox_ThemeCfgTest_$([Guid]::NewGuid().ToString('N'))"
+        [String]$IsolatedPodcastDlDir    = Join-Path ([Path]::GetTempPath()) "PSBoombox_PodDlTest_$([Guid]::NewGuid().ToString('N'))"
+        [String]$IsolatedPodcastArtDir   = Join-Path ([Path]::GetTempPath()) "PSBoombox_PodArtTest_$([Guid]::NewGuid().ToString('N'))"
+        [PBConfigService]::ConfigDirectoryOverride                 = $IsolatedConfigDir
+        [PBConfigService]::DefaultPodcastDownloadDirectoryOverride = $IsolatedPodcastDlDir
+        [MMPodcastCacheService]::ArtworkCacheDirectoryOverride     = $IsolatedPodcastArtDir
+        [MMEqualizerService]::ConfigDirectoryOverride              = $IsolatedEqConfigDir
+        [UIThemeService]::ConfigDirectoryOverride                  = $IsolatedThemeConfigDir
 
         Try {
 
@@ -954,6 +970,28 @@ If($null -NE $ModuleScope) {
             Assert-Equal $Core.PlaybackPanel.Scrubber.ProgressBar.MaxRenderedLength 66 'ProgressBar MaxRenderedLength resets on shrink and recomputes to 66'
             Assert-Equal $Core.PlaybackPanel.VolumeControl.VolumeBar.MaxRenderedLength 13 'VolumeBar MaxRenderedLength resets on shrink and recomputes to 13'
             Assert-True ($Core.PlaybackPanel.TrackValueLabel.UserData.Contains('...')) 'Long track title truncates at 80 cols'
+
+            # 2B. HOURS-LONG PODCAST TIMESTAMPS MUST SHORTEN INNER PROGRESS BAR TO PREVENT BORDER CLIPPING
+            $Core.PlaybackPanel.Scrubber.SetProgress(0, 5400000) # 00:00 / 1:30:00
+            [String]$HourAnsi1 = $Core.PlaybackPanel.Scrubber.ToAnsiControlSequenceString()
+            Assert-Equal $Core.PlaybackPanel.Scrubber.ProgressBar.BarWidth 50 'Inner bar width must shorten by 2 when total is H:MM:SS'
+            Assert-Equal ([Regex]::Replace($HourAnsi1, '\e\[[0-9;?]*[A-Za-z]', '').Length) 66 'Total rendered scrubber width must remain 66 at 1:30:00'
+
+            $Core.PlaybackPanel.Scrubber.SetProgress(3900000, 9000000) # 1:05:00 / 2:30:00
+            [String]$HourAnsi2 = $Core.PlaybackPanel.Scrubber.ToAnsiControlSequenceString()
+            Assert-Equal $Core.PlaybackPanel.Scrubber.ProgressBar.BarWidth 48 'Inner bar width must shorten by 4 when both elapsed and total are H:MM:SS'
+            Assert-Equal ([Regex]::Replace($HourAnsi2, '\e\[[0-9;?]*[A-Za-z]', '').Length) 66 'Total rendered scrubber width must remain 66 at 1:05:00 / 2:30:00'
+
+            $Core.PlaybackPanel.Scrubber.SetProgress(36900000, 45045000) # 10:15:00 / 12:30:45
+            [String]$HourAnsi3 = $Core.PlaybackPanel.Scrubber.ToAnsiControlSequenceString()
+            Assert-Equal $Core.PlaybackPanel.Scrubber.ProgressBar.BarWidth 46 'Inner bar width must shorten by 6 when both elapsed and total are HH:MM:SS'
+            Assert-Equal ([Regex]::Replace($HourAnsi3, '\e\[[0-9;?]*[A-Za-z]', '').Length) 66 'Total rendered scrubber width must remain 66 at 10:15:00 / 12:30:45'
+
+            $Core.PlaybackPanel.Scrubber.SetProgress(0, 180000) # BACK TO 00:00 / 03:00
+            [String]$ShortAnsi = $Core.PlaybackPanel.Scrubber.ToAnsiControlSequenceString()
+            Assert-Equal $Core.PlaybackPanel.Scrubber.ProgressBar.BarWidth 52 'Inner bar width must restore to 52 for MM:SS tracks'
+            Assert-Equal ([Regex]::Replace($ShortAnsi, '\e\[[0-9;?]*[A-Za-z]', '').Length) 66 'Restored MM:SS scrubber rendered width must remain 66'
+            Assert-Equal $Core.PlaybackPanel.Scrubber.ProgressBar.MaxRenderedLength 66 'ProgressBar MaxRenderedLength must never grow past 66 for hour-long durations'
 
             $Core.SetSimulatedViewport(180, 50)
             $Core.Logic(0.033)
@@ -1866,6 +1904,7 @@ Export-ModuleMember -Function 'New-BurntToastNotification', 'Remove-BTNotificati
         [PBConfigService]::ConfigDirectoryOverride = $ModalCfgDir
 
         Try {
+            [MMNotificationService]::SuppressModuleDiscoveryForTest = $true
             New-TestWavFile -FilePath (Join-Path $ModalMediaDir 'sample.wav') -DurationMs 500
             [File]::WriteAllText((Join-Path $ModalCfgDir 'config.json'), '{"Version":1,"Notifications":{"BurntToastEnabled":true}}')
 
@@ -1905,7 +1944,8 @@ Export-ModuleMember -Function 'New-BurntToastNotification', 'Remove-BTNotificati
             Assert-True ($ContCore.FooterPanel.StatusLabel.UserData.Contains('unavailable')) 'Pressing B afterwards must display standard unavailable message'
             $ContCore.Cleanup()
         } Finally {
-            [PBConfigService]::ConfigDirectoryOverride = $PrevAppCfg
+            [MMNotificationService]::SuppressModuleDiscoveryForTest = $false
+            [PBConfigService]::ConfigDirectoryOverride             = $PrevAppCfg
             Remove-Item -Path $ModalCfgDir -Recurse -Force -ErrorAction SilentlyContinue
             Remove-Item -Path $ModalMediaDir -Recurse -Force -ErrorAction SilentlyContinue
         }
@@ -1986,12 +2026,13 @@ Export-ModuleMember -Function 'New-BurntToastNotification', 'Remove-BTNotificati
             $Core.Logic(0.033)
             Assert-Equal $Core.AppState.CurrentState 'PBStateHelp' 'F1 must open PBStateHelp from MainPlayer'
             Assert-True ($Core.HelpModal -IS [UITabContainer]) 'HelpModal must inherit UITabContainer'
-            Assert-Equal $Core.HelpModal.TabGroup.Tabs.Count 5 'HelpModal must expose 5 tabs'
+            Assert-Equal $Core.HelpModal.TabGroup.Tabs.Count 6 'HelpModal must expose 6 tabs'
             Assert-Equal $Core.HelpModal.TabGroup.Tabs[0].LabelText 'Global' 'Tab 0 must be Global'
             Assert-Equal $Core.HelpModal.TabGroup.Tabs[1].LabelText 'Playback' 'Tab 1 must be Playback'
-            Assert-Equal $Core.HelpModal.TabGroup.Tabs[2].LabelText 'Viz' 'Tab 2 must be Viz'
-            Assert-Equal $Core.HelpModal.TabGroup.Tabs[3].LabelText 'EQ' 'Tab 3 must be EQ'
-            Assert-Equal $Core.HelpModal.TabGroup.Tabs[4].LabelText 'Themes' 'Tab 4 must be Themes'
+            Assert-Equal $Core.HelpModal.TabGroup.Tabs[2].LabelText 'Pods' 'Tab 2 must be Pods'
+            Assert-Equal $Core.HelpModal.TabGroup.Tabs[3].LabelText 'Viz' 'Tab 3 must be Viz'
+            Assert-Equal $Core.HelpModal.TabGroup.Tabs[4].LabelText 'EQ' 'Tab 4 must be EQ'
+            Assert-Equal $Core.HelpModal.TabGroup.Tabs[5].LabelText 'Themes' 'Tab 5 must be Themes'
             Assert-Equal $Core.HelpModal.ActivePageIndex 0 'HelpModal must open on Global tab'
             Assert-Equal $Core.HelpModal.ContentTopRow ($Core.HelpModal.LeftTop.Row.Value + 2) 'HelpModal must have 1 blank padding row below top border'
             Assert-True ($null -EQ $Core.HelpModal.PSObject.Properties['CloseButtons']) 'HelpModal must not expose CloseButtons'
@@ -2002,8 +2043,8 @@ Export-ModuleMember -Function 'New-BurntToastNotification', 'Remove-BTNotificati
             $Core.EnqueueSyntheticKey([ConsoleKeyInfo]::new([Char]0, [ConsoleKey]::Tab, $true, $false, $false))
             $Core.Logic(0.033)
             Assert-Equal $Core.HelpModal.ActivePageIndex 0 'Shift+Tab in HelpModal must cycle back to previous tab'
-            [UITab]$LastHelpTab = $Core.HelpModal.TabGroup.Tabs[4]
-            Assert-True (($LastHelpTab.DrawCoordinates.Column.Value + $LastHelpTab.GetRenderedWidth() - 1) -LT $Core.HelpModal.RightBottom.Column.Value) 'All 5 Help tabs must fit inside 80-col modal width'
+            [UITab]$LastHelpTab = $Core.HelpModal.TabGroup.Tabs[5]
+            Assert-True (($LastHelpTab.DrawCoordinates.Column.Value + $LastHelpTab.GetRenderedWidth() - 1) -LT $Core.HelpModal.RightBottom.Column.Value) 'All 6 Help tabs must fit inside 80-col modal width'
 
             # RIGHTARROW CYCLES ALL 5 TABS AND WRAPS; LEFTARROW WRAPS BACK
             $Core.EnqueueSyntheticKey([ConsoleKeyInfo]::new([Char]0, [ConsoleKey]::RightArrow, $false, $false, $false))
@@ -2041,13 +2082,16 @@ Export-ModuleMember -Function 'New-BurntToastNotification', 'Remove-BTNotificati
 
             $Core.EnqueueSyntheticKey([ConsoleKeyInfo]::new([Char]0, [ConsoleKey]::RightArrow, $false, $false, $false))
             $Core.Logic(0.033)
-            Assert-Equal $Core.HelpModal.ActivePageIndex 2 'RightArrow switches to Viz tab'
+            Assert-Equal $Core.HelpModal.ActivePageIndex 2 'RightArrow switches to Pods tab'
             $Core.EnqueueSyntheticKey([ConsoleKeyInfo]::new([Char]0, [ConsoleKey]::RightArrow, $false, $false, $false))
             $Core.Logic(0.033)
-            Assert-Equal $Core.HelpModal.ActivePageIndex 3 'RightArrow switches to EQ tab'
+            Assert-Equal $Core.HelpModal.ActivePageIndex 3 'RightArrow switches to Viz tab'
             $Core.EnqueueSyntheticKey([ConsoleKeyInfo]::new([Char]0, [ConsoleKey]::RightArrow, $false, $false, $false))
             $Core.Logic(0.033)
-            Assert-Equal $Core.HelpModal.ActivePageIndex 4 'RightArrow switches to Themes tab'
+            Assert-Equal $Core.HelpModal.ActivePageIndex 4 'RightArrow switches to EQ tab'
+            $Core.EnqueueSyntheticKey([ConsoleKeyInfo]::new([Char]0, [ConsoleKey]::RightArrow, $false, $false, $false))
+            $Core.Logic(0.033)
+            Assert-Equal $Core.HelpModal.ActivePageIndex 5 'RightArrow switches to Themes tab'
             Assert-False ($Core.HelpModal.ActivePageHasOverflow()) 'Themes tab fits without overflow at 80x24'
             [String]$ThemesPageAnsi = $Core.HelpModal.BuildActivePageContentAnsi()
             Assert-False ($ThemesPageAnsi.Contains("`u{25B2}") -OR $ThemesPageAnsi.Contains("`u{25BC}")) 'Non-overflowing Help page must omit scroll arrows'
@@ -2057,7 +2101,7 @@ Export-ModuleMember -Function 'New-BurntToastNotification', 'Remove-BTNotificati
             Assert-Equal $Core.HelpModal.ActivePageIndex 0 'RightArrow wraps from Themes back to Global'
             $Core.EnqueueSyntheticKey([ConsoleKeyInfo]::new([Char]0, [ConsoleKey]::LeftArrow, $false, $false, $false))
             $Core.Logic(0.033)
-            Assert-Equal $Core.HelpModal.ActivePageIndex 4 'LeftArrow wraps from Global back to Themes'
+            Assert-Equal $Core.HelpModal.ActivePageIndex 5 'LeftArrow wraps from Global back to Themes'
 
             # BUFFER TOO SMALL SUSPEND / RESUME FOR PBSTATEHELP
             $Core.SetSimulatedViewport(70, 20)
@@ -2172,10 +2216,672 @@ Export-ModuleMember -Function 'New-BurntToastNotification', 'Remove-BTNotificati
             [ColorLibrary]::ResetSemanticDefaults()
         }
     }
+
+    & $InvokeCase -Name 'Podcast RSS 2.0 Parser, Video Rejection, and Unsupported Format Filtering' -Body {
+        [String]$ValidXml = @'
+<?xml version="1.0" encoding="UTF-8"?>
+<rss version="2.0" xmlns:itunes="http://www.itunes.com/dtds/podcast-1.0.dtd" xmlns:content="http://purl.org/rss/1.0/modules/content/">
+  <channel>
+    <title>Test Audio Show &amp; More</title>
+    <itunes:author>Host Name</itunes:author>
+    <itunes:image href="https://example.com/cover.jpg" />
+    <description><![CDATA[<p>Show summary &amp; notes.</p>]]></description>
+    <item>
+      <title>Episode One</title>
+      <guid>ep-1</guid>
+      <pubDate>Tue, 25 Nov 2025 10:00:00 GMT</pubDate>
+      <itunes:duration>01:02:03</itunes:duration>
+      <enclosure url="https://cdn.example.com/ep1.mp3" type="audio/mpeg" length="12345" />
+      <content:encoded><![CDATA[<p>First line.<br/>Second line &amp; details.</p>]]></content:encoded>
+    </item>
+    <item>
+      <title>Episode Two AAC</title>
+      <pubDate>Wed, 26 Nov 2025 10:00:00 GMT</pubDate>
+      <itunes:duration>45</itunes:duration>
+      <enclosure url="https://cdn.example.com/ep2.mp4?token=abc" type="audio/mp4" length="22222" />
+    </item>
+  </channel>
+</rss>
+'@
+        [Hashtable]$ValidRes = [MMPodcastRssParser]::ParseFeedXml($ValidXml, 'https://example.com/feed.xml')
+        Assert-True $ValidRes.Success 'Valid MP3 + audio/mp4 RSS feed must parse successfully'
+        Assert-Equal $ValidRes.Feed.Title 'Test Audio Show & More' 'HTML entities in show title must decode'
+        Assert-Equal $ValidRes.Feed.Episodes.Count 2 'Both supported episodes must be parsed'
+        Assert-Equal $ValidRes.Feed.Episodes[0].DurationMs 3723000 'HH:MM:SS duration must parse to ms'
+        Assert-Equal $ValidRes.Feed.Episodes[1].DurationMs 45000 'Raw second duration must parse to ms'
+        Assert-True ($ValidRes.Feed.Episodes[0].Description.Contains("First line.`nSecond line & details.")) 'HTML tags/entities in show notes must sanitize cleanly'
+        Assert-Equal $ValidRes.Feed.Episodes[1].Guid 'https://cdn.example.com/ep2.mp4?token=abc' 'Missing guid must fall back to enclosure URL'
+
+        # VIDEO-ONLY REJECTION (MIME + <podcast:medium>video</podcast:medium>)
+        [String]$VideoOnlyXml = @'
+<?xml version="1.0" encoding="UTF-8"?>
+<rss version="2.0" xmlns:itunes="http://www.itunes.com/dtds/podcast-1.0.dtd">
+  <channel>
+    <title>Video Show</title>
+    <item>
+      <title>Video Ep</title>
+      <enclosure url="https://cdn.example.com/vid.mp4" type="video/mp4" length="99999" />
+    </item>
+  </channel>
+</rss>
+'@
+        [Hashtable]$VidRes = [MMPodcastRssParser]::ParseFeedXml($VideoOnlyXml, 'https://example.com/video.xml')
+        Assert-False $VidRes.Success 'Video-only feed must be rejected'
+        Assert-True $VidRes.IsVideoFeed 'Video-only feed must set IsVideoFeed=true'
+
+        [String]$MediumVideoXml = @'
+<?xml version="1.0" encoding="UTF-8"?>
+<rss version="2.0" xmlns:podcast="https://podcastindex.org/namespace/1.0">
+  <channel>
+    <title>Channel Video Medium</title>
+    <podcast:medium>video</podcast:medium>
+    <item>
+      <title>Ep</title>
+      <enclosure url="https://cdn.example.com/ep.mp3" type="audio/mpeg" length="100" />
+    </item>
+  </channel>
+</rss>
+'@
+        [Hashtable]$MedRes = [MMPodcastRssParser]::ParseFeedXml($MediumVideoXml, 'https://example.com/medvid.xml')
+        Assert-False $MedRes.Success 'podcast:medium=video feed must be rejected'
+        Assert-True $MedRes.IsVideoFeed 'podcast:medium=video must flag IsVideoFeed'
+
+        # UNSUPPORTED AUDIO FORMAT REJECTION (OGG VORBIS / OPUS)
+        [String]$OggOnlyXml = @'
+<?xml version="1.0" encoding="UTF-8"?>
+<rss version="2.0">
+  <channel>
+    <title>Ogg Show</title>
+    <item>
+      <title>Ogg Ep</title>
+      <enclosure url="https://cdn.example.com/ep.ogg" type="audio/ogg" length="1234" />
+    </item>
+  </channel>
+</rss>
+'@
+        [Hashtable]$OggRes = [MMPodcastRssParser]::ParseFeedXml($OggOnlyXml, 'https://example.com/ogg.xml')
+        Assert-False $OggRes.Success 'Ogg Vorbis-only feed must be rejected'
+        Assert-True $OggRes.IsUnsupportedAudioFeed 'Ogg Vorbis-only feed must flag IsUnsupportedAudioFeed'
+
+        # OPTION 1 HYBRID FEED: ALLOW AUDIO EPISODES AND SKIP VIDEO / OGG ITEMS
+        [String]$HybridXml = @'
+<?xml version="1.0" encoding="UTF-8"?>
+<rss version="2.0">
+  <channel>
+    <title>Hybrid Show</title>
+    <item><title>Playable MP3</title><enclosure url="https://cdn.example.com/ok.mp3" type="audio/mpeg" /></item>
+    <item><title>Bonus Video</title><enclosure url="https://cdn.example.com/bonus.m4v" type="video/x-m4v" /></item>
+    <item><title>Opus Mirror</title><enclosure url="https://cdn.example.com/alt.opus" type="audio/opus" /></item>
+  </channel>
+</rss>
+'@
+        [Hashtable]$HybRes = [MMPodcastRssParser]::ParseFeedXml($HybridXml, 'https://example.com/hybrid.xml')
+        Assert-True $HybRes.Success 'Hybrid feed with playable MP3 must be accepted (Option 1)'
+        Assert-Equal $HybRes.Feed.Episodes.Count 1 'Hybrid feed must retain only playable episodes'
+        Assert-Equal $HybRes.SkippedVideoCount 1 'Hybrid feed must report 1 skipped video item'
+        Assert-Equal $HybRes.SkippedUnsupportedAudioCount 1 'Hybrid feed must report 1 skipped unsupported audio item'
+    }
+
+    & $InvokeCase -Name 'Podcast Persistence, Download Directory Config, and Artwork Cache Lifecycle' -Body {
+        [String]$CfgSubDir = Join-Path ([Path]::GetTempPath()) "PSBoombox_PodCfgSub_$([Guid]::NewGuid().ToString('N'))"
+        [String]$DefDlSub  = Join-Path ([Path]::GetTempPath()) "PSBoombox_PodDefSub_$([Guid]::NewGuid().ToString('N'))"
+        [String]$ArtSub    = Join-Path ([Path]::GetTempPath()) "PSBoombox_PodArtSub_$([Guid]::NewGuid().ToString('N'))"
+        [String]$CustomDl  = Join-Path ([Path]::GetTempPath()) "PSBoombox_PodCustomDl_$([Guid]::NewGuid().ToString('N'))"
+
+        [String]$PrevDefOv = [PBConfigService]::DefaultPodcastDownloadDirectoryOverride
+        [String]$PrevArtOv = [MMPodcastCacheService]::ArtworkCacheDirectoryOverride
+
+        Try {
+            [PBConfigService]::DefaultPodcastDownloadDirectoryOverride = $DefDlSub
+            [MMPodcastCacheService]::ArtworkCacheDirectoryOverride     = $ArtSub
+
+            [PBConfigService]$Cfg = [PBConfigService]::new($CfgSubDir)
+            $Cfg.Load()
+            Assert-Equal ($Cfg.GetResolvedPodcastDownloadDirectory()) ([Path]::GetFullPath($DefDlSub)) 'Unset DownloadDirectory must resolve to default podcast folder'
+
+            $Cfg.SetPodcastDownloadDirectory($CustomDl)
+            Assert-True ($Cfg.Save()) 'Config Save with custom podcast folder must succeed'
+
+            [PBConfigService]$CfgReload = [PBConfigService]::new($CfgSubDir)
+            $CfgReload.Load()
+            Assert-Equal ($CfgReload.GetResolvedPodcastDownloadDirectory()) ([Path]::GetFullPath($CustomDl)) 'Custom Podcast DownloadDirectory must persist across reloads'
+
+            $CfgReload.SetPodcastDownloadDirectory('')
+            Assert-Equal ($CfgReload.GetResolvedPodcastDownloadDirectory()) ([Path]::GetFullPath($DefDlSub)) 'Clearing DownloadDirectory must revert to default path'
+
+            [MMPodcastService]$PodSvc = [MMPodcastService]::new($Cfg)
+            [MMPodcastFeed]$Feed      = [MMPodcastFeed]::new()
+            $Feed.FeedUrl             = 'https://example.com/show.xml'
+            $Feed.Id                  = [MMPodcastRssParser]::ComputeFeedId($Feed.FeedUrl)
+            $Feed.Title               = 'Cache Lifecycle Show'
+            $Feed.ArtworkUrl          = 'https://example.com/art.png'
+
+            [MMPodcastEpisode]$Ep     = [MMPodcastEpisode]::new()
+            $Ep.Guid                  = 'ep-cache-1'
+            $Ep.FeedId                = $Feed.Id
+            $Ep.ShowTitle             = $Feed.Title
+            $Ep.Title                 = 'Episode Alpha'
+            $Ep.AudioUrl              = 'https://example.com/alpha.mp3'
+            $Ep.DurationMs            = 100000
+            $Feed.Episodes.Add($Ep)
+
+            $PodSvc.UpsertFeed($Feed)
+
+            [Hashtable]$ArtSaved = $PodSvc.CacheService.SaveArtworkBytes($Feed.ArtworkUrl, [Byte[]]@(1, 2, 3, 4), 'image/png')
+            Assert-True $ArtSaved.Success 'SaveArtworkBytes must persist artwork file'
+            $Feed.ArtworkCacheFile = $ArtSaved.FileName
+            $Feed.ArtworkCachedUtc = $ArtSaved.CachedUtc
+            $PodSvc.UpdatePlaybackProgress($Ep, 96000, 100000)
+            Assert-True $Ep.Played 'Updating progress >= 95% must auto-mark episode Played'
+            Assert-True ($PodSvc.Save()) 'PodcastService.Save must persist podcasts.json'
+
+            [MMPodcastService]$PodReload = [MMPodcastService]::new($Cfg)
+            $PodReload.Load()
+            Assert-Equal $PodReload.Subscriptions.Count 1 'podcasts.json must reload subscription'
+            Assert-True $PodReload.Subscriptions[0].Episodes[0].Played 'Played flag must persist in podcasts.json'
+            Assert-Equal $PodReload.Subscriptions[0].Episodes[0].PositionMs 96000 'PositionMs must persist in podcasts.json'
+            [String]$HitPath = $PodReload.GetCachedArtworkPathForEpisode($PodReload.Subscriptions[0].Episodes[0])
+            Assert-True ([File]::Exists($HitPath)) 'Artwork cache hit must resolve existing file on disk'
+
+            Assert-True ($PodReload.UnsubscribeFeed($Feed.Id)) 'UnsubscribeFeed must succeed'
+            Assert-False ([File]::Exists($HitPath)) 'Unsubscribing must prune orphaned artwork from AlbumArtworkCache'
+
+            [File]::WriteAllText($PodReload.PodcastsFilePath, '{ broken json', [System.Text.Encoding]::UTF8)
+            $PodReload.Load()
+            Assert-Equal $PodReload.Subscriptions.Count 0 'Malformed podcasts.json must fall back safely without throwing'
+            $PodSvc.Cleanup()
+            $PodReload.Cleanup()
         } Finally {
-            [PBConfigService]::ConfigDirectoryOverride    = ''
-            [MMEqualizerService]::ConfigDirectoryOverride = ''
-            [UIThemeService]::ConfigDirectoryOverride     = ''
+            [PBConfigService]::DefaultPodcastDownloadDirectoryOverride = $PrevDefOv
+            [MMPodcastCacheService]::ArtworkCacheDirectoryOverride     = $PrevArtOv
+            Remove-Item -Path $CfgSubDir, $DefDlSub, $ArtSub, $CustomDl -Recurse -Force -ErrorAction SilentlyContinue
+        }
+    }
+
+    & $InvokeCase -Name 'Option B Sixel Module Artwork Encoders and Sidecar Cache (KGP, Sixel, Half-Block)' -Body {
+        [String]$ArtTmpRoot = Join-Path ([Path]::GetTempPath()) "psb_art_cache_$([Guid]::NewGuid().ToString('N'))"
+        [String]$PrevArtOv  = [MMPodcastCacheService]::ArtworkCacheDirectoryOverride
+
+        Try {
+            [MMPodcastCacheService]::ArtworkCacheDirectoryOverride = $ArtTmpRoot
+            [MMPodcastCacheService]$CacheSvc = [MMPodcastCacheService]::new($null)
+            [Byte[]]$PngBytes = [Convert]::FromBase64String('iVBORw0KGgoAAAANSUhEUgAAAAQAAAAECAYAAACp8Z5+AAAAEUlEQVR4AWPQ6LnzHxmTIQAAWcco8Qy+iM4AAAAASUVORK5CYII=')
+            [Hashtable]$SavedArt = $CacheSvc.SaveArtworkBytes('https://example.invalid/art.png', $PngBytes, 'image/png')
+            Assert-True $SavedArt.Success 'Caching sample PNG bytes must succeed'
+            [String]$ArtTmp = $SavedArt.FullPath
+
+            [UITerminalArtworkRenderer]$ArtRenderer = [UITerminalArtworkRenderer]::new($null, $CacheSvc)
+            Assert-Equal $ArtRenderer.ActiveProtocol ([TerminalImageProtocol]::HalfBlock) 'Headless default protocol must be HalfBlock'
+
+            [String]$HalfAnsi = $ArtRenderer.BuildPositionedSequence($ArtTmp, 1, 1, 8, 4)
+            Assert-True ($HalfAnsi.Contains("`e[1;1H")) 'HalfBlock positioned sequence must emit CSI row;colH'
+            Assert-True ($HalfAnsi.Contains("`u{2580}") -OR $HalfAnsi.Contains("`u{2584}")) 'HalfBlock render must emit half-block pixels via Sixel module'
+
+            [String]$HalfSidecar = $CacheSvc.GetArtworkSidecarPath($ArtTmp, 'HalfBlock', 8, 4)
+            Assert-True ([File]::Exists($HalfSidecar)) 'HalfBlock pre-computed sidecar file must be persisted in cache directory'
+
+            # INVALIDATE MEMORY CACHE TO VERIFY DISK SIDECAR REUSE
+            $ArtRenderer.MemorySequenceCache.Clear()
+            $ArtRenderer.Invalidate()
+            [String]$HalfReload = $ArtRenderer.BuildPositionedSequence($ArtTmp, 1, 1, 8, 4)
+            Assert-Equal $HalfReload $HalfAnsi 'Sidecar disk cache hit must match rendered sequence verbatim'
+
+            $ArtRenderer.ForceProtocol([TerminalImageProtocol]::KittyGraphics)
+            [String]$KgpSeq = $ArtRenderer.BuildPositionedSequence($ArtTmp, 3, 3, 6, 3)
+            Assert-True ($KgpSeq.Contains("`e[3;3H") -AND $KgpSeq.Contains("`e_G")) 'KGP encoder must emit positioned Kitty graphics payload'
+            [String]$KgpDel = $ArtRenderer.BuildClearSequence()
+            Assert-True ($KgpDel.Contains('a=d,d=a')) 'KGP clear must emit delete-all image command'
+
+            $ArtRenderer.ForceProtocol([TerminalImageProtocol]::Sixel)
+            [String]$SixelSeq = $ArtRenderer.BuildPositionedSequence($ArtTmp, 3, 3, 6, 3)
+            Assert-True ($SixelSeq.Contains("`e[3;3H") -AND $SixelSeq.Contains("`eP") -AND $SixelSeq.Contains('q')) 'Sixel encoder must emit positioned DCS Sixel stream'
+            Assert-True ([File]::Exists($CacheSvc.GetArtworkSidecarPath($ArtTmp, 'Sixel', 6, 3))) 'Sixel sidecar file must be persisted'
+
+            # PRUNE REFERENCED ARTWORK MUST PRESERVE BOTH RAW ART AND SIDECARS; UNREFERENCED PRUNE REMOVES ALL
+            [HashSet[String]]$KeepSet = [HashSet[String]]::new([StringComparer]::OrdinalIgnoreCase)
+            [Void]$KeepSet.Add($SavedArt.FileName)
+            Assert-Equal ($CacheSvc.PruneOrphanedArtwork($KeepSet)) 0 'Referenced artwork prune must preserve matching sidecars'
+            Assert-Equal ([Directory]::GetFiles($ArtTmpRoot).Length) 4 'Raw PNG plus 3 protocol sidecar files must remain'
+
+            [HashSet[String]]$EmptySet = [HashSet[String]]::new([StringComparer]::OrdinalIgnoreCase)
+            Assert-True (($CacheSvc.PruneOrphanedArtwork($EmptySet)) -GE 4) 'Orphan prune must delete raw PNG and all associated sidecars'
+            Assert-Equal ([Directory]::GetFiles($ArtTmpRoot).Length) 0 'Cache directory must be empty after orphan prune'
+
+            # VERIFY TERMINAL PROBE PARSER FOR WINDOWS TERMINAL 1.22+ SIXEL, KGP, AND FALLBACK
+            [Object]$WtCaps = [MMEqualizerEngineNative]::ParseTerminalGraphicsProbeForTest("`e[6;20;10t`e[?61;4;6;7;14;21;22;23;24;28;32;42c")
+            Assert-Equal $WtCaps.Protocol 'Sixel' 'Windows Terminal 1.22+ DA1 ;4; response must select Sixel'
+            Assert-True $WtCaps.SupportsSixel 'SupportsSixel must be true for DA1 ;4;'
+            Assert-Equal $WtCaps.CellWidthPx 10 'CellWidthPx must parse from CSI 6;H;W t'
+            Assert-Equal $WtCaps.CellHeightPx 20 'CellHeightPx must parse from CSI 6;H;W t'
+
+            [Object]$KgpCaps = [MMEqualizerEngineNative]::ParseTerminalGraphicsProbeForTest("`e_Gi=31;OK`e\`e[6;18;9t`e[?62;4c")
+            Assert-Equal $KgpCaps.Protocol 'KittyGraphics' 'KGP OK reply must take priority over Sixel'
+
+            [Object]$FbCaps = [MMEqualizerEngineNative]::ParseTerminalGraphicsProbeForTest("`e[?61;6;7;21c")
+            Assert-Equal $FbCaps.Protocol 'HalfBlock' 'Terminal without KGP or Sixel must fall back to HalfBlock'
+
+            # REGRESSION TEST: PROBED CAPABILITIES MUST PROPAGATE INTO ARTWORKRENDERER ON INITIALIZESTATES
+            [BoomboxCore]$ProbeCore = [BoomboxCore]::new((Get-Location).Path, '')
+            Try {
+                Assert-Equal $ProbeCore.ArtworkRenderer.ActiveProtocol ([TerminalImageProtocol]::HalfBlock) 'Pre-setup ArtworkRenderer defaults to HalfBlock'
+                $ProbeCore.TerminalGraphicsCapabilities = $WtCaps
+                $ProbeCore.InitializeStates()
+                Assert-Equal $ProbeCore.ArtworkRenderer.ActiveProtocol ([TerminalImageProtocol]::Sixel) 'InitializeStates must propagate probed Sixel capability into ArtworkRenderer'
+                Assert-Equal $ProbeCore.ArtworkRenderer.CellWidthPx 10 'InitializeStates must propagate CellWidthPx'
+                Assert-Equal $ProbeCore.ArtworkRenderer.CellHeightPx 20 'InitializeStates must propagate CellHeightPx'
+            } Finally {
+                $ProbeCore.Cleanup()
+            }
+        } Finally {
+            [MMPodcastCacheService]::ArtworkCacheDirectoryOverride = $PrevArtOv
+            Remove-Item -Path $ArtTmpRoot -Recurse -Force -ErrorAction SilentlyContinue
+        }
+    }
+
+    & $InvokeCase -Name 'End-to-End Loopback Podcast Mode (F2 Toggle, Stream vs Download, Fullscreen, Modals)' -Body {
+        [String]$MediaTemp = Join-Path ([Path]::GetTempPath()) "PSBoombox_PodE2E_Media_$([Guid]::NewGuid().ToString('N'))"
+        [String]$WavFile   = Join-Path $MediaTemp 'ep_source.wav'
+        [String]$LocalWav  = Join-Path $MediaTemp 'local_song.wav'
+        $null = New-Item -Path $MediaTemp -ItemType Directory -Force
+        New-TestWavFile -FilePath $WavFile -DurationMs 5000
+        New-TestWavFile -FilePath $LocalWav -DurationMs 5000
+
+        [Byte[]]$WavBytes    = [File]::ReadAllBytes($WavFile)
+        [Byte[]]$ArtPngBytes = [Convert]::FromBase64String('iVBORw0KGgoAAAANSUhEUgAAAAQAAAAECAYAAACp8Z5+AAAAEUlEQVR4AWPQ6LnzHxmTIQAAWcco8Qy+iM4AAAAASUVORK5CYII=')
+
+        [System.Net.Sockets.TcpListener]$PortProbe = [System.Net.Sockets.TcpListener]::new([System.Net.IPAddress]::Loopback, 0)
+        $PortProbe.Start()
+        [Int]$Port = $PortProbe.LocalEndpoint.Port
+        $PortProbe.Stop()
+
+        [String]$BaseUrl  = "http://127.0.0.1:$($Port)"
+        [String]$FeedUrl  = "$($BaseUrl)/feed.xml"
+        [String]$FeedXml  = @"
+<?xml version="1.0" encoding="UTF-8"?>
+<rss version="2.0" xmlns:itunes="http://www.itunes.com/dtds/podcast-1.0.dtd">
+  <channel>
+    <title>Loopback Pod</title>
+    <itunes:author>Loopback Host</itunes:author>
+    <itunes:image href="$($BaseUrl)/art.png" />
+    <description>Loopback test podcast.</description>
+    <item>
+      <title>Episode One</title>
+      <guid>loop-ep-1</guid>
+      <pubDate>Thu, 27 Nov 2025 12:00:00 GMT</pubDate>
+      <itunes:duration>00:01</itunes:duration>
+      <enclosure url="$($BaseUrl)/ep1.wav" type="audio/wav" length="$($WavBytes.Length)" />
+      <description><![CDATA[<p>Line 1<br/>Line 2</p>]]></description>
+    </item>
+  </channel>
+</rss>
+"@
+
+        [System.Net.HttpListener]$Listener = [System.Net.HttpListener]::new()
+        $Listener.Prefixes.Add("$($BaseUrl)/")
+        $Listener.Start()
+
+        [System.Management.Automation.Runspaces.Runspace]$HttpRs = [System.Management.Automation.Runspaces.RunspaceFactory]::CreateRunspace()
+        $HttpRs.Open()
+        [PowerShell]$HttpPs = [PowerShell]::Create()
+        $HttpPs.Runspace    = $HttpRs
+        $null = $HttpPs.AddScript({
+            Param(
+                [System.Net.HttpListener]$Srv,
+                [String]$XmlBody,
+                [Byte[]]$AudioData,
+                [Byte[]]$PngData
+            )
+
+            While($Srv.IsListening -EQ $true) {
+                Try {
+                    [System.Net.HttpListenerContext]$Ctx = $Srv.GetContext()
+                    [String]$Rel                         = $Ctx.Request.Url.AbsolutePath
+
+                    If($Rel -EQ '/feed.xml') {
+                        [Byte[]]$Buf = [System.Text.Encoding]::UTF8.GetBytes($XmlBody)
+                        $Ctx.Response.ContentType     = 'application/rss+xml; charset=utf-8'
+                        $Ctx.Response.ContentLength64 = $Buf.Length
+                        $Ctx.Response.OutputStream.Write($Buf, 0, $Buf.Length)
+                    } Elseif($Rel -EQ '/art.png') {
+                        $Ctx.Response.ContentType     = 'image/png'
+                        $Ctx.Response.ContentLength64 = $PngData.Length
+                        $Ctx.Response.OutputStream.Write($PngData, 0, $PngData.Length)
+                    } Elseif($Rel -EQ '/ep1.wav') {
+                        $Ctx.Response.ContentType = 'audio/wav'
+                        $Ctx.Response.Headers['Accept-Ranges'] = 'bytes'
+                        [String]$RangeHdr = $Ctx.Request.Headers['Range']
+
+                        If($Ctx.Request.HttpMethod -EQ 'HEAD') {
+                            $Ctx.Response.ContentLength64 = $AudioData.Length
+                        } Elseif(([String]::IsNullOrWhiteSpace($RangeHdr) -EQ $false) -AND ($RangeHdr -MATCH 'bytes=(\d+)-(\d*)')) {
+                            [Int]$StartByte = [Math]::Clamp([Int]$Matches[1], 0, ($AudioData.Length - 1))
+                            [Int]$EndByte   = ($Matches[2].Length -GT 0) ? [Math]::Clamp([Int]$Matches[2], $StartByte, ($AudioData.Length - 1)) : ($AudioData.Length - 1)
+                            [Int]$SliceLen  = ($EndByte - $StartByte) + 1
+                            $Ctx.Response.StatusCode                 = 206
+                            $Ctx.Response.Headers['Content-Range']   = "bytes $($StartByte)-$($EndByte)/$($AudioData.Length)"
+                            $Ctx.Response.ContentLength64            = $SliceLen
+                            $Ctx.Response.OutputStream.Write($AudioData, $StartByte, $SliceLen)
+                        } Else {
+                            $Ctx.Response.ContentLength64 = $AudioData.Length
+                            $Ctx.Response.OutputStream.Write($AudioData, 0, $AudioData.Length)
+                        }
+                    } Else {
+                        $Ctx.Response.StatusCode = 404
+                    }
+
+                    $Ctx.Response.OutputStream.Close()
+                } Catch {
+                    Break
+                }
+            }
+        }).AddArgument($Listener).AddArgument($FeedXml).AddArgument($WavBytes).AddArgument($ArtPngBytes)
+        [IAsyncResult]$HttpAsync = $HttpPs.BeginInvoke()
+
+        [String]$PrevE2ECfgOv = [PBConfigService]::ConfigDirectoryOverride
+        [String]$E2ECfgDir    = Join-Path $MediaTemp 'Cfg'
+        [BoomboxCore]$Core    = $null
+
+        Try {
+            [PBConfigService]::ConfigDirectoryOverride = $E2ECfgDir
+            $Core = [BoomboxCore]::new($MediaTemp, '')
+            $Core.InitializeStates()
+            $Core.Logic(0.016)
+            Assert-Equal $Core.AppState.CurrentState 'PBStateMainPlayer' 'Starts in PBStateMainPlayer'
+
+            # G STILL OPENS DIRECTORY PROMPT; F2 SWITCHES TO PODCAST MODE
+            $Core.EnqueueSyntheticKey([ConsoleKeyInfo]::new([Char]'g', [ConsoleKey]::G, $false, $false, $false))
+            $Core.Logic(0.033)
+            Assert-Equal $Core.AppState.CurrentState 'PBStateDirectoryPrompt' 'G must open DirectoryPrompt'
+            $Core.EnqueueSyntheticKey([ConsoleKeyInfo]::new([Char]27, [ConsoleKey]::Escape, $false, $false, $false))
+            $Core.Logic(0.033)
+
+            $Core.EnqueueSyntheticKey([ConsoleKeyInfo]::new([Char]0, [ConsoleKey]::F2, $false, $false, $false))
+            $Core.Logic(0.033)
+            Assert-Equal $Core.AppState.CurrentState 'PBStatePodcastPlayer' 'F2 must switch to PBStatePodcastPlayer'
+
+            # L SETS CUSTOM PODCAST DOWNLOAD DIRECTORY AND PERSISTS TO CONFIG.JSON
+            [String]$CustomPodDl = Join-Path $MediaTemp 'MyPodcasts'
+            $Core.EnqueueSyntheticKey([ConsoleKeyInfo]::new([Char]'l', [ConsoleKey]::L, $false, $false, $false))
+            $Core.Logic(0.033)
+            Assert-Equal $Core.AppState.CurrentState 'PBStatePodcastDownloadDirPrompt' 'L must open Podcast Download Folder modal'
+            $Core.PathModal.PathInput.SetTextAndMoveEnd($CustomPodDl)
+            $Core.EnqueueSyntheticKey([ConsoleKeyInfo]::new([Char]13, [ConsoleKey]::Enter, $false, $false, $false))
+            $Core.Logic(0.033)
+            Assert-Equal $Core.AppState.CurrentState 'PBStatePodcastPlayer' 'Saving Podcast Download Folder returns to PBStatePodcastPlayer'
+            Assert-Equal ($Core.ConfigService.GetResolvedPodcastDownloadDirectory()) ([Path]::GetFullPath($CustomPodDl)) 'Custom folder must take effect immediately'
+
+            # A SUBSCRIBES VIA LOOPBACK RSS FEED URL
+            $Core.EnqueueSyntheticKey([ConsoleKeyInfo]::new([Char]'a', [ConsoleKey]::A, $false, $false, $false))
+            $Core.Logic(0.033)
+            Assert-Equal $Core.AppState.CurrentState 'PBStatePodcastSubscribe' 'A opens PodcastSubscribe modal'
+            $Core.PodcastSubscribeModal.QueryInput.SetTextAndMoveEnd($FeedUrl)
+            $Core.EnqueueSyntheticKey([ConsoleKeyInfo]::new([Char]13, [ConsoleKey]::Enter, $false, $false, $false))
+
+            [Int]$WaitTicks = 0
+            While(($Core.AppState.CurrentState -NE 'PBStatePodcastPlayer') -AND ($WaitTicks -LT 100)) {
+                $Core.Logic(0.033)
+                Start-Sleep -Milliseconds 30
+                $WaitTicks++
+            }
+            Assert-Equal $Core.AppState.CurrentState 'PBStatePodcastPlayer' 'Subscribing to loopback RSS feed must complete and close modal'
+            Assert-Equal $Core.PodcastService.Subscriptions.Count 1 'Subscription count must be 1'
+
+            # WAIT FOR BACKGROUND ARTWORK CACHE WRITE
+            $WaitTicks = 0
+            While(($Core.PodcastService.GetCachedArtworkPathForEpisode($Core.PodcastService.Subscriptions[0].Episodes[0]).Length -EQ 0) -AND ($WaitTicks -LT 50)) {
+                $Core.Logic(0.033)
+                Start-Sleep -Milliseconds 30
+                $WaitTicks++
+            }
+            Assert-True ([File]::Exists($Core.PodcastService.GetCachedArtworkPathForEpisode($Core.PodcastService.Subscriptions[0].Episodes[0]))) 'Cover artwork must be cached in AlbumArtworkCache'
+
+            # TAB TO EPISODES PANE & D TO DOWNLOAD EPISODE COMPLETELY INTO CUSTOM PODCAST DIRECTORY
+            $Core.EnqueueSyntheticKey([ConsoleKeyInfo]::new([Char]0, [ConsoleKey]::Tab, $false, $false, $false))
+            $Core.Logic(0.033)
+            Assert-Equal $Core.ActivePodcastFocusZone ([PodcastFocusZone]::Episodes) 'Tab must move focus to Episodes pane'
+
+            $Core.EnqueueSyntheticKey([ConsoleKeyInfo]::new([Char]'d', [ConsoleKey]::D, $false, $false, $false))
+            $Core.Logic(0.033)
+            $WaitTicks = 0
+            While(($Core.PodcastService.Subscriptions[0].Episodes[0].IsDownloaded() -EQ $false) -AND ($WaitTicks -LT 100)) {
+                $Core.Logic(0.033)
+                Start-Sleep -Milliseconds 30
+                $WaitTicks++
+            }
+            Assert-True ($Core.PodcastService.Subscriptions[0].Episodes[0].IsDownloaded()) 'Pressing D must completely download episode into configured folder'
+            Assert-True ($Core.PodcastService.Subscriptions[0].Episodes[0].LocalFilePath.StartsWith($CustomPodDl, [StringComparison]::OrdinalIgnoreCase)) 'Downloaded file must reside under configured Podcast Download Directory'
+
+            # ENTER PLAYS EPISODE AND V ENTERS FULLSCREEN ARTWORK VIEW
+            $Core.EnqueueSyntheticKey([ConsoleKeyInfo]::new([Char]13, [ConsoleKey]::Enter, $false, $false, $false))
+            $Core.Logic(0.033)
+            Assert-True $Core.IsPlayingPodcast 'IsPlayingPodcast must be true during podcast playback'
+            Assert-True ($Core.MediaPlayer.IsPlaying()) 'Episode playback must start cleanly'
+
+            $Core.EnqueueSyntheticKey([ConsoleKeyInfo]::new([Char]'v', [ConsoleKey]::V, $false, $false, $false))
+            $Core.Logic(0.033)
+            Assert-Equal $Core.AppState.CurrentState 'PBStatePodcastFullscreen' 'V from Podcast Mode must open Fullscreen Artwork view'
+            $Core.Logic(0.033)
+            Assert-True ($Core.ArtworkRenderer.HasRenderedGraphics) 'Fullscreen view must render cached podcast artwork'
+
+            # SUSPEND & RESUME IN BUFFER TOO SMALL FROM PODCAST FULLSCREEN
+            $Core.SetSimulatedViewport(70, 20)
+            $Core.Logic(0.033)
+            Assert-Equal $Core.AppState.CurrentState 'PBStateBufferTooSmall' 'Shrinking below 80x24 suspends PBStatePodcastFullscreen'
+            $Core.SetSimulatedViewport(100, 28)
+            $Core.Logic(0.033)
+            Assert-Equal $Core.AppState.CurrentState 'PBStatePodcastFullscreen' 'Restoring >= 80x24 resumes PBStatePodcastFullscreen'
+            $Core.Logic(0.033)
+            Assert-True ($Core.ArtworkRenderer.HasRenderedGraphics) 'Resumed Fullscreen view must re-render podcast artwork'
+
+            # F2 FROM PODCAST MODE RETURNS TO MAIN PLAYER WITH SEAMLESS PLAYBACK CONTINUITY
+            $Core.EnqueueSyntheticKey([ConsoleKeyInfo]::new([Char]27, [ConsoleKey]::Escape, $false, $false, $false))
+            $Core.Logic(0.033)
+            Assert-Equal $Core.AppState.CurrentState 'PBStatePodcastPlayer' 'Esc from Fullscreen returns to PBStatePodcastPlayer'
+            Assert-False $Core.PodcastPanelsSyncDirty 'Returning to Podcast Mode must keep PodcastPanelsSyncDirty false'
+
+            $Core.EnqueueSyntheticKey([ConsoleKeyInfo]::new([Char]0, [ConsoleKey]::F2, $false, $false, $false))
+            $Core.Logic(0.033)
+            Assert-Equal $Core.AppState.CurrentState 'PBStateMainPlayer' 'F2 returns to MainPlayer'
+            Assert-True ($Core.MediaPlayer.IsPlaying()) 'Audio must continue playing seamlessly across F2 mode toggle'
+
+            # DELETE DOWNLOADED LOCAL FILE WITHOUT UNSUBSCRIBING, THEN TEST DIRECT HTTP STREAMING
+            $Core.EnqueueSyntheticKey([ConsoleKeyInfo]::new([Char]0, [ConsoleKey]::F2, $false, $false, $false))
+            $Core.Logic(0.033)
+            Assert-Equal $Core.AppState.CurrentState 'PBStatePodcastPlayer' 'F2 returns cleanly to PBStatePodcastPlayer without dirty sync'
+            Assert-False $Core.PodcastPanelsSyncDirty 'F2 re-entry without podcast data mutations must keep PodcastPanelsSyncDirty false'
+            $Core.EnqueueSyntheticKey([ConsoleKeyInfo]::new([Char]0, [ConsoleKey]::Delete, $false, $false, $false))
+            $Core.Logic(0.033)
+            Assert-False ($Core.PodcastService.Subscriptions[0].Episodes[0].IsDownloaded()) 'Delete in Episodes pane must remove local file'
+            Assert-Equal $Core.PodcastService.Subscriptions.Count 1 'Deleting local download must keep podcast subscription intact'
+
+            # ENTER ON NON-DOWNLOADED EPISODE RESOLVES STREAM AND PLAYS VIA HTTP WITHOUT SAVING LOCAL FILE
+            $Core.PodcastService.Subscriptions[0].Episodes[0].Played     = $false
+            $Core.PodcastService.Subscriptions[0].Episodes[0].PositionMs = 0
+            $Core.EnqueueSyntheticKey([ConsoleKeyInfo]::new([Char]13, [ConsoleKey]::Enter, $false, $false, $false))
+            $Core.Logic(0.033)
+            $WaitTicks = 0
+            While(($Core.MediaPlayer.IsPlaying() -EQ $false) -AND ($WaitTicks -LT 100)) {
+                $Core.Logic(0.033)
+                Start-Sleep -Milliseconds 30
+                $WaitTicks++
+            }
+            Assert-True ($Core.MediaPlayer.IsPlaying()) 'Streaming podcast episode over HTTP must start playback cleanly'
+            Assert-False ($Core.PodcastService.Subscriptions[0].Episodes[0].IsDownloaded()) 'Streaming playback must not create a permanent local download file'
+        } Finally {
+            [PBConfigService]::ConfigDirectoryOverride = $PrevE2ECfgOv
+
+            If($null -NE $Core) {
+                $Core.Cleanup()
+            }
+
+            Try { $Listener.Stop() } Catch {}
+            Try { $Listener.Close() } Catch {}
+            Try { $HttpPs.Stop() } Catch {}
+            Try { $HttpPs.Dispose() } Catch {}
+            Try { $HttpRs.Close(); $HttpRs.Dispose() } Catch {}
+            Remove-Item -Path $MediaTemp -Recurse -Force -ErrorAction SilentlyContinue
+        }
+    }
+
+    & $InvokeCase -Name 'Virtualized UIList Row Pool and 500-Episode Podcast Switching' -Body {
+        [UIPodcastEpisodePanel]$Panel = [UIPodcastEpisodePanel]::new(6, 22, 51, 100)
+        [Int]$InitialVisRows         = $Panel.EpisodeList.VisibleItemCount
+
+        [MMPodcastFeed]$FeedA = [MMPodcastFeed]::new()
+        $FeedA.Id             = 'feed-a'
+        $FeedA.Title          = 'Show Alpha'
+        For([Int]$I = 1; $I -LE 500; $I++) {
+            [MMPodcastEpisode]$Ep = [MMPodcastEpisode]::new()
+            $Ep.Guid              = "a-$($I)"
+            $Ep.FeedId            = $FeedA.Id
+            $Ep.ShowTitle         = $FeedA.Title
+            $Ep.Title             = "Episode A-$($I)"
+            $Ep.PublishedUtc      = '2026-01-01T00:00:00Z'
+            $Ep.DurationMs        = 600000
+            $Ep.AudioUrl          = "https://example.invalid/a$($I).mp3"
+            $FeedA.Episodes.Add($Ep)
+        }
+
+        [MMPodcastFeed]$FeedB = [MMPodcastFeed]::new()
+        $FeedB.Id             = 'feed-b'
+        $FeedB.Title          = 'Show Beta'
+        For([Int]$I = 1; $I -LE 500; $I++) {
+            [MMPodcastEpisode]$Ep = [MMPodcastEpisode]::new()
+            $Ep.Guid              = "b-$($I)"
+            $Ep.FeedId            = $FeedB.Id
+            $Ep.ShowTitle         = $FeedB.Title
+            $Ep.Title             = "Episode B-$($I)"
+            $Ep.PublishedUtc      = '2026-01-02T00:00:00Z'
+            $Ep.DurationMs        = 900000
+            $Ep.AudioUrl          = "https://example.invalid/b$($I).mp3"
+            $FeedB.Episodes.Add($Ep)
+        }
+
+        $Panel.SyncFromFeed($FeedA, '', 0)
+        Assert-True $Panel.EpisodeList.UseVirtualData 'EpisodeList must use virtual data source'
+        Assert-Equal ($Panel.EpisodeList.GetItemCount()) 500 'Virtual item count must equal 500 episodes'
+        Assert-Equal $Panel.EpisodeList.RowPool.Count $InitialVisRows 'RowPool must only allocate VisibleItemCount holders'
+        Assert-Equal $Panel.GetSelectedEpisode().Guid 'a-1' 'Initial selected episode must be a-1'
+
+        [UIListItem]$FirstHolder = $Panel.EpisodeList.RowPool[0]
+        $Panel.EpisodeList.MovePageDown()
+        Assert-Equal $Panel.EpisodeList.SelectedIndex $InitialVisRows 'MovePageDown must advance by one viewport page'
+        $Panel.EpisodeList.MoveEnd()
+        Assert-Equal $Panel.GetSelectedEpisode().Guid 'a-500' 'MoveEnd must select final episode a-500'
+        Assert-Equal $Panel.EpisodeList.RowPool.Count $InitialVisRows 'Scrolling to index 499 must not grow RowPool'
+        $Panel.EpisodeList.MoveHome()
+        Assert-Equal $Panel.GetSelectedEpisode().Guid 'a-1' 'MoveHome must return to a-1'
+        [String]$AnsiA = $Panel.EpisodeList.ToAnsiControlSequenceString()
+        Assert-True ($AnsiA.Contains('Episode A-1')) 'Virtual ToAnsiControlSequenceString must render visible Episode A-1'
+
+        [System.Diagnostics.Stopwatch]$SwitchSw = [System.Diagnostics.Stopwatch]::StartNew()
+        $Panel.SyncFromFeed($FeedB, '', 0)
+        $Panel.SyncFromFeed($FeedA, '', 0)
+        $SwitchSw.Stop()
+
+        Assert-True ([Object]::ReferenceEquals($FirstHolder, $Panel.EpisodeList.RowPool[0])) 'Feed switching must reuse existing RowPool ViewHolder objects'
+        Assert-Equal $Panel.EpisodeList.RowPool.Count $InitialVisRows 'Feed switching must not allocate additional RowPool holders'
+        Assert-Equal $Panel.GetSelectedEpisode().Guid 'a-1' 'Switching back to FeedA must show a-1'
+        Assert-True ($SwitchSw.Elapsed.TotalMilliseconds -LT 100.0) "Two 500-episode switches took $([Math]::Round($SwitchSw.Elapsed.TotalMilliseconds, 2)) ms (must be < 100 ms)"
+
+        $Panel.Resize(6, 32, 51, 100)
+        Assert-True ($Panel.EpisodeList.VisibleItemCount -GT $InitialVisRows) 'Resizing taller must increase VisibleItemCount'
+        Assert-Equal $Panel.EpisodeList.RowPool.Count $Panel.EpisodeList.VisibleItemCount 'RowPool must expand cleanly on resize to match VisibleItemCount'
+        Assert-True ($Panel.EpisodeList.ToAnsiControlSequenceString().Contains('Episode A-25')) 'Expanded virtual viewport must render Episode A-25'
+
+        $Panel.UpdatePlayingMarker('a-2')
+        Assert-False $Panel.EpisodeList.RowPool[0].IsPlaying 'Unplayed slot 0 must have IsPlaying false'
+        Assert-True $Panel.EpisodeList.RowPool[1].IsPlaying 'Playing episode a-2 in slot 1 must have IsPlaying true'
+    }
+
+    & $InvokeCase -Name 'RFC-2822 and Fallback Podcast Publish Date Normalization' -Body {
+        Assert-Equal ([MMPodcastRssParser]::NormalizePublishedUtc('Thu, 27 Nov 2025 12:00:00 EST')) '2025-11-27T17:00:00.0000000+00:00' 'RFC-2822 EST must map to -05:00 -> UTC'
+        Assert-Equal ([MMPodcastRssParser]::NormalizePublishedUtc('Thu, 15 May 2025 12:00:00 EDT')) '2025-05-15T16:00:00.0000000+00:00' 'RFC-2822 EDT must map to -04:00 -> UTC'
+        Assert-Equal ([MMPodcastRssParser]::NormalizePublishedUtc('Thu, 27 Nov 2025 12:00:00 PST')) '2025-11-27T20:00:00.0000000+00:00' 'RFC-2822 PST must map to -08:00 -> UTC'
+        Assert-Equal ([MMPodcastRssParser]::NormalizePublishedUtc('Thu, 27 Nov 2025 12:00:00 CST')) '2025-11-27T18:00:00.0000000+00:00' 'RFC-2822 CST must map to -06:00 -> UTC'
+        Assert-Equal ([MMPodcastRssParser]::NormalizePublishedUtc('Thu, 27 Nov 2025 12:00:00 UTC')) '2025-11-27T12:00:00.0000000+00:00' 'RFC-2822 UTC must map to +00:00'
+        Assert-Equal ([MMPodcastRssParser]::NormalizePublishedUtc('Thu, 27 Nov 2025 12:00:00 UT')) '2025-11-27T12:00:00.0000000+00:00' 'RFC-2822 UT must map to +00:00'
+        Assert-Equal ([MMPodcastRssParser]::NormalizePublishedUtc('Thu, 27 Nov 2025 12:00:00 CET')) '2025-11-27T11:00:00.0000000+00:00' 'RFC-2822 CET must map to +01:00 -> UTC'
+        Assert-Equal ([MMPodcastRssParser]::NormalizePublishedUtc('Thu, 27 Nov 2025 12:00:00 AEST')) '2025-11-27T02:00:00.0000000+00:00' 'RFC-2822 AEST must map to +10:00 -> UTC'
+        Assert-Equal ([MMPodcastRssParser]::NormalizePublishedUtc('Thu, 27 Nov 2025 12:00:00 -0500 (EST)')) '2025-11-27T17:00:00.0000000+00:00' 'RFC-2822 parenthesized comment must be stripped cleanly'
+        Assert-Equal ([MMPodcastRssParser]::NormalizePublishedUtc('Thu, 27 Nov 2025 14:00:00 GMT+0200')) '2025-11-27T12:00:00.0000000+00:00' 'GMT+0200 offset prefix must parse cleanly'
+        Assert-Equal ([MMPodcastRssParser]::NormalizePublishedUtc('Mon, 5 Sept 2025 08:30 PDT')) '2025-09-05T15:30:00.0000000+00:00' 'Mismatched weekday, Sept, missing seconds, and PDT must normalize'
+
+        [String]$FallbackXml = @'
+<?xml version="1.0" encoding="UTF-8"?>
+<rss version="2.0"
+     xmlns:dc="http://purl.org/dc/elements/1.1/"
+     xmlns:dcterms="http://purl.org/dc/terms/"
+     xmlns:atom="http://www.w3.org/2005/Atom">
+  <channel>
+    <title>Date Fallback Pod</title>
+    <item>
+      <title>Ep Lower PubDate</title>
+      <guid>d1</guid>
+      <enclosure url="https://example.invalid/1.mp3" type="audio/mpeg" length="100" />
+      <pubdate>Thu, 27 Nov 2025 12:00:00 PST</pubdate>
+    </item>
+    <item>
+      <title>Ep DC Date</title>
+      <guid>d2</guid>
+      <enclosure url="https://example.invalid/2.mp3" type="audio/mpeg" length="100" />
+      <dc:date>2025-11-26T15:00:00Z</dc:date>
+    </item>
+    <item>
+      <title>Ep Atom Published</title>
+      <guid>d3</guid>
+      <enclosure url="https://example.invalid/3.mp3" type="audio/mpeg" length="100" />
+      <atom:published>2025-11-25T10:00:00-05:00</atom:published>
+    </item>
+    <item>
+      <title>Ep DC Terms Issued</title>
+      <guid>d4</guid>
+      <enclosure url="https://example.invalid/4.mp3" type="audio/mpeg" length="100" />
+      <dcterms:issued>2025-11-24T09:00:00Z</dcterms:issued>
+    </item>
+    <item>
+      <title>Ep Atom Updated</title>
+      <guid>d5</guid>
+      <enclosure url="https://example.invalid/5.mp3" type="audio/mpeg" length="100" />
+      <atom:updated>2025-11-23T08:00:00Z</atom:updated>
+    </item>
+    <item>
+      <title>Ep Unprefixed Published</title>
+      <guid>d6</guid>
+      <enclosure url="https://example.invalid/6.mp3" type="audio/mpeg" length="100" />
+      <published>2025-11-22</published>
+    </item>
+    <item>
+      <title>Ep No Date</title>
+      <guid>d7</guid>
+      <enclosure url="https://example.invalid/7.mp3" type="audio/mpeg" length="100" />
+    </item>
+  </channel>
+</rss>
+'@
+        [Hashtable]$Parsed = [MMPodcastRssParser]::ParseFeedXml($FallbackXml, 'https://example.invalid/dates.xml')
+        Assert-True $Parsed.Success 'Date fallback RSS XML must parse successfully'
+        Assert-Equal $Parsed.Feed.Episodes[0].PublishedUtc '2025-11-27T20:00:00.0000000+00:00' 'Lowercase pubdate must parse'
+        Assert-Equal $Parsed.Feed.Episodes[1].PublishedUtc '2025-11-26T15:00:00.0000000+00:00' 'dc:date fallback must parse'
+        Assert-Equal $Parsed.Feed.Episodes[2].PublishedUtc '2025-11-25T15:00:00.0000000+00:00' 'atom:published fallback must parse'
+        Assert-Equal $Parsed.Feed.Episodes[3].PublishedUtc '2025-11-24T09:00:00.0000000+00:00' 'dcterms:issued fallback must parse'
+        Assert-Equal $Parsed.Feed.Episodes[4].PublishedUtc '2025-11-23T08:00:00.0000000+00:00' 'atom:updated fallback must parse'
+        Assert-Equal $Parsed.Feed.Episodes[5].PublishedUtc '2025-11-22T00:00:00.0000000+00:00' 'Unprefixed published fallback must parse'
+        Assert-Equal $Parsed.Feed.Episodes[6].PublishedUtc '' 'Truly undated episode remains empty string'
+
+        [UIVisualizerCanvas]$TmpCanv = [UIVisualizerCanvas]::new(100, 28, 1, 1)
+        [UITerminalArtworkRenderer]$TmpArt = [UITerminalArtworkRenderer]::new($null)
+        [UIPodcastFullscreenPanel]$FsPanel = [UIPodcastFullscreenPanel]::new(100, 28, $TmpCanv, $TmpArt)
+        $FsPanel.SetEpisode($Parsed.Feed.Episodes[6], '')
+        $FsPanel.Draw($null, $Parsed.Feed)
+        Assert-False $FsPanel.Dirty 'Fullscreen draw with undated episode must complete cleanly'
+    }
+        } Finally {
+            [PBConfigService]::ConfigDirectoryOverride                 = ''
+            [PBConfigService]::DefaultPodcastDownloadDirectoryOverride = ''
+            [MMPodcastCacheService]::ArtworkCacheDirectoryOverride     = ''
+            [MMEqualizerService]::ConfigDirectoryOverride              = ''
+            [UIThemeService]::ConfigDirectoryOverride                  = ''
             [ColorLibrary]::ResetSemanticDefaults()
             If([Directory]::Exists($IsolatedConfigDir) -EQ $true) {
                 Remove-Item -Path $IsolatedConfigDir -Recurse -Force -ErrorAction SilentlyContinue
@@ -2185,6 +2891,12 @@ Export-ModuleMember -Function 'New-BurntToastNotification', 'Remove-BTNotificati
             }
             If([Directory]::Exists($IsolatedThemeConfigDir) -EQ $true) {
                 Remove-Item -Path $IsolatedThemeConfigDir -Recurse -Force -ErrorAction SilentlyContinue
+            }
+            If([Directory]::Exists($IsolatedPodcastDlDir) -EQ $true) {
+                Remove-Item -Path $IsolatedPodcastDlDir -Recurse -Force -ErrorAction SilentlyContinue
+            }
+            If([Directory]::Exists($IsolatedPodcastArtDir) -EQ $true) {
+                Remove-Item -Path $IsolatedPodcastArtDir -Recurse -Force -ErrorAction SilentlyContinue
             }
         }
     })

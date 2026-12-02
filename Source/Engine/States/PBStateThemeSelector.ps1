@@ -36,10 +36,7 @@ Class PBStateThemeSelector : SMState {
                 $Core.IsSuspendedForResize = $false
                 $Core.PendingScreenClear   = $true
 
-                $Core.PlaybackPanel.SetAllElementsDirty()
-                $Core.DirectoryPanel.SetAllElementsDirty()
-                $Core.PlaylistPanel.SetAllElementsDirty()
-                $Core.FooterPanel.SetAllElementsDirty()
+                $Core.SetPrimaryPanelsDirty()
                 $Core.ThemeModal.MarkAllDirtyForThemeChange()
 
                 Return
@@ -47,17 +44,7 @@ Class PBStateThemeSelector : SMState {
 
             $SelfState.OriginalTheme = $Core.ThemeService.ActiveTheme
 
-            $Core.PlaybackPanel.UnfocusAllElements($Context)
-            $Core.DirectoryPanel.UnfocusAllElements($Context)
-            $Core.PlaylistPanel.UnfocusAllElements($Context)
-
-            $Core.PlaybackPanel.SetFocusedBorderHighlight($false)
-            $Core.DirectoryPanel.SetFocusedBorderHighlight($false)
-            $Core.PlaylistPanel.SetFocusedBorderHighlight($false)
-
-            $Core.PlaybackPanel.SetAllElementsDirty()
-            $Core.DirectoryPanel.SetAllElementsDirty()
-            $Core.PlaylistPanel.SetAllElementsDirty()
+            $Core.PreparePrimaryPanelsForModal($Context, $false)
 
             $Core.PendingScreenClear = $true
 
@@ -83,10 +70,7 @@ Class PBStateThemeSelector : SMState {
 
             $Core.PendingScreenClear = $true
 
-            $Core.PlaybackPanel.SetAllElementsDirty()
-            $Core.DirectoryPanel.SetAllElementsDirty()
-            $Core.PlaylistPanel.SetAllElementsDirty()
-            $Core.FooterPanel.SetAllElementsDirty()
+            $Core.SetPrimaryPanelsDirty()
             $Core.SyncAllPanelsFromState()
         }
 
@@ -113,6 +97,8 @@ Class PBStateThemeSelector : SMState {
             }
 
             $Core.MediaPlayer.Update($DeltaTime)
+            $Core.UpdateActivePodcastProgress($DeltaTime)
+            $Core.PodcastService.PollAsyncOperations()
             $Core.PlaybackPanel.SyncFromPlayer($Core.MediaPlayer, $Core.Playlist)
 
             [List[ConsoleKeyInfo]]$EmptyKeys                  = [List[ConsoleKeyInfo]]::new()
@@ -139,9 +125,7 @@ Class PBStateThemeSelector : SMState {
                 $Core.PendingScreenClear = $false
             }
 
-            $Core.PlaybackPanel.Draw()
-            $Core.DirectoryPanel.Draw()
-            $Core.PlaylistPanel.Draw()
+            $Core.DrawPrimaryPanels()
             $Core.ThemeModal.Draw()
             $Core.FooterPanel.Draw()
             Write-Host "$([ATControlSequences]::DrawOptimizeOff)" -NoNewline

@@ -31,6 +31,7 @@ Class AppCore {
     [Int]$TargetFps
     [Double]$TargetFrameTime
     [Boolean]$HighResTimerActive
+    [Object]$TerminalGraphicsCapabilities
     [Stopwatch]$Sw
     [Double]$LastTime
     [SMStateMachine]$AppState
@@ -39,13 +40,14 @@ Class AppCore {
     [PowerShell]$InputPowerShell
 
     AppCore() {
-        $this.IsRunning          = $true
-        $this.IsHeadlessMode     = ([Console]::IsInputRedirected -EQ $true) -OR ([Console]::IsOutputRedirected -EQ $true)
-        $this.AltScreenActive    = $false
-        $this.TargetFps          = 30
-        $this.TargetFrameTime    = 1.0 / $this.TargetFps
-        $this.HighResTimerActive = $false
-        $this.Sw                 = [Stopwatch]::new()
+        $this.IsRunning                    = $true
+        $this.IsHeadlessMode               = ([Console]::IsInputRedirected -EQ $true) -OR ([Console]::IsOutputRedirected -EQ $true)
+        $this.AltScreenActive              = $false
+        $this.TargetFps                    = 30
+        $this.TargetFrameTime              = 1.0 / $this.TargetFps
+        $this.HighResTimerActive           = $false
+        $this.TerminalGraphicsCapabilities = $null
+        $this.Sw                           = [Stopwatch]::new()
         $this.LastTime           = 0.0
         $this.BufferSpec         = [BufferSpecDefinition]::new()
         $this.Janitor            = [Janitor]::new($Global:PSVersionTable)
@@ -101,6 +103,9 @@ Class AppCore {
 
     [Void]Setup() {
         If($this.IsHeadlessMode -EQ $false) {
+            # PROBE KGP / SIXEL / CELL DIMENSIONS BEFORE LAUNCHING INPUT RUNSPACE SO VT REPLIES ARE NEVER STOLEN BY READKEY
+            $this.TerminalGraphicsCapabilities = [MMEqualizerEngineNative]::ProbeTerminalGraphics()
+
             $this.InputRunspace = [RunspaceFactory]::CreateRunspace()
             $this.InputRunspace.Open()
             $this.InputRunspace.SessionStateProxy.SetVariable('InputQueue', $this.InputQueue)

@@ -58,7 +58,7 @@ Class UIEqualizerModal : UIPanel {
         $this.RightBottom = [ATCoordinates]::new(($TopRow + $ModalHeight), ($LeftCol + $ModalWidth))
 
         $this.UpdateDimensions()
-        $this.SetupTitle('Equalizer (10-Band ISO)', [ColorLibrary]::BoomboxModalBorder)
+        $this.SetupTitle('Equalizer', [ColorLibrary]::BoomboxModalBorder)
         $this.SetBorderColor([ColorLibrary]::BoomboxModalBorder)
 
         $this.IsNamingPreset       = $false

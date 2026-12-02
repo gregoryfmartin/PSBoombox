@@ -33,23 +33,14 @@ Class PBStateEqualizer : SMState {
                 $Core.EqualizerModal.InteriorClearDirty  = $true
                 $Core.EqualizerModal.NamingRowClearDirty = $true
 
-                $Core.PlaybackPanel.SetAllElementsDirty()
-                $Core.DirectoryPanel.SetAllElementsDirty()
-                $Core.PlaylistPanel.SetAllElementsDirty()
-                $Core.FooterPanel.SetAllElementsDirty()
+                $Core.SetPrimaryPanelsDirty()
                 $Core.EqualizerModal.SyncFromService($Core.EqualizerService)
                 $Core.EqualizerModal.SetAllElementsDirty()
 
                 Return
             }
 
-            $Core.PlaybackPanel.UnfocusAllElements($Context)
-            $Core.DirectoryPanel.UnfocusAllElements($Context)
-            $Core.PlaylistPanel.UnfocusAllElements($Context)
-
-            $Core.PlaybackPanel.Deactivate($Context)
-            $Core.DirectoryPanel.Deactivate($Context)
-            $Core.PlaylistPanel.Deactivate($Context)
+            $Core.PreparePrimaryPanelsForModal($Context, $true)
 
             Write-Host "$([ATControlSequences]::DrawOptimizeOn)" -NoNewline
 
@@ -61,9 +52,7 @@ Class PBStateEqualizer : SMState {
                 $Core.PendingScreenClear = $false
             }
 
-            $Core.PlaybackPanel.Draw()
-            $Core.DirectoryPanel.Draw()
-            $Core.PlaylistPanel.Draw()
+            $Core.DrawPrimaryPanels()
             $Core.EqualizerModal.ClearInterior()
             Write-Host "$([ATControlSequences]::DrawOptimizeOff)" -NoNewline
 
@@ -114,10 +103,7 @@ Class PBStateEqualizer : SMState {
             $Core.EqualizerModal.Deactivate($Context)
             $Core.EqualizerModal.ClearBoundingBox()
 
-            $Core.PlaybackPanel.SetAllElementsDirty()
-            $Core.DirectoryPanel.SetAllElementsDirty()
-            $Core.PlaylistPanel.SetAllElementsDirty()
-            $Core.FooterPanel.SetAllElementsDirty()
+            $Core.SetPrimaryPanelsDirty()
             $Core.SyncAllPanelsFromState()
         }
 
@@ -144,6 +130,8 @@ Class PBStateEqualizer : SMState {
             }
 
             $Core.MediaPlayer.Update($DeltaTime)
+            $Core.UpdateActivePodcastProgress($DeltaTime)
+            $Core.PodcastService.PollAsyncOperations()
             $Core.EqualizerModal.SyncFromService($Core.EqualizerService)
 
             [List[ConsoleKeyInfo]]$EmptyKeys                  = [List[ConsoleKeyInfo]]::new()
@@ -170,9 +158,7 @@ Class PBStateEqualizer : SMState {
                 $Core.PendingScreenClear = $false
             }
 
-            $Core.PlaybackPanel.Draw()
-            $Core.DirectoryPanel.Draw()
-            $Core.PlaylistPanel.Draw()
+            $Core.DrawPrimaryPanels()
             $Core.EqualizerModal.Draw()
             $Core.FooterPanel.Draw()
             Write-Host "$([ATControlSequences]::DrawOptimizeOff)" -NoNewline

@@ -434,6 +434,13 @@ Class ColorLibrary {
     Static [TrueColor]$BoomboxWarningText             = [TrueColor]::new([ColorLibrary]::GhostWhite)
     Static [TrueColor]$BoomboxWarningDimOk            = [TrueColor]::new([ColorLibrary]::AppleGreenLight)
     Static [TrueColor]$BoomboxWarningDimBad           = [TrueColor]::new([ColorLibrary]::AppleRedLight)
+    Static [TrueColor]$BoomboxPodcastUnplayed         = [TrueColor]::new([ColorLibrary]::AppleCyanLight)
+    Static [TrueColor]$BoomboxPodcastInProgress       = [TrueColor]::new([ColorLibrary]::AppleYellowLight)
+    Static [TrueColor]$BoomboxPodcastPlayed           = [TrueColor]::new([ColorLibrary]::SlateGrey)
+    Static [TrueColor]$BoomboxPodcastDownloaded       = [TrueColor]::new([ColorLibrary]::AppleGreenLight)
+    Static [TrueColor]$BoomboxPodcastStreaming        = [TrueColor]::new([ColorLibrary]::AppleYellowLight)
+    Static [TrueColor]$BoomboxPodcastMetaLabel        = [TrueColor]::new([ColorLibrary]::AppleCyanLight)
+    Static [TrueColor]$BoomboxPodcastMetaValue        = [TrueColor]::new([ColorLibrary]::GhostWhite)
     Static [TrueColor[]]$BoomboxVizSpectrumGradient  = @(
         [TrueColor]::new([ColorLibrary]::DeepSkyBlue),
         [TrueColor]::new([ColorLibrary]::AppleCyanLight),
@@ -571,6 +578,13 @@ Class ColorLibrary {
         [ColorLibrary]::BoomboxWarningText.CopyFrom([ColorLibrary]::GhostWhite)
         [ColorLibrary]::BoomboxWarningDimOk.CopyFrom([ColorLibrary]::AppleGreenLight)
         [ColorLibrary]::BoomboxWarningDimBad.CopyFrom([ColorLibrary]::AppleRedLight)
+        [ColorLibrary]::BoomboxPodcastUnplayed.CopyFrom([ColorLibrary]::AppleCyanLight)
+        [ColorLibrary]::BoomboxPodcastInProgress.CopyFrom([ColorLibrary]::AppleYellowLight)
+        [ColorLibrary]::BoomboxPodcastPlayed.CopyFrom([ColorLibrary]::SlateGrey)
+        [ColorLibrary]::BoomboxPodcastDownloaded.CopyFrom([ColorLibrary]::AppleGreenLight)
+        [ColorLibrary]::BoomboxPodcastStreaming.CopyFrom([ColorLibrary]::AppleYellowLight)
+        [ColorLibrary]::BoomboxPodcastMetaLabel.CopyFrom([ColorLibrary]::AppleCyanLight)
+        [ColorLibrary]::BoomboxPodcastMetaValue.CopyFrom([ColorLibrary]::GhostWhite)
 
         [ColorLibrary]::BoomboxVizSpectrumGradient[0].CopyFrom([ColorLibrary]::DeepSkyBlue)
         [ColorLibrary]::BoomboxVizSpectrumGradient[1].CopyFrom([ColorLibrary]::AppleCyanLight)

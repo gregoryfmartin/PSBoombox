@@ -357,6 +357,14 @@ Class UIThemeService {
         [ColorLibrary]::BoomboxWarningDimOk.CopyFrom($Green)
         [ColorLibrary]::BoomboxWarningDimBad.CopyFrom($Red)
 
+        [ColorLibrary]::BoomboxPodcastUnplayed.CopyFrom($Cyan)
+        [ColorLibrary]::BoomboxPodcastInProgress.CopyFrom($Yellow)
+        [ColorLibrary]::BoomboxPodcastPlayed.CopyFrom($Muted)
+        [ColorLibrary]::BoomboxPodcastDownloaded.CopyFrom($Green)
+        [ColorLibrary]::BoomboxPodcastStreaming.CopyFrom($Yellow)
+        [ColorLibrary]::BoomboxPodcastMetaLabel.CopyFrom($Cyan)
+        [ColorLibrary]::BoomboxPodcastMetaValue.CopyFrom($Fg)
+
         [ColorLibrary]::BoomboxVizSpectrumGradient[0].CopyFrom($Blue)
         [ColorLibrary]::BoomboxVizSpectrumGradient[1].CopyFrom($Cyan)
         [ColorLibrary]::BoomboxVizSpectrumGradient[2].CopyFrom($Mint)

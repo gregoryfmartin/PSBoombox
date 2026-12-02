@@ -24,9 +24,12 @@ If($null -EQ ('PSBoombox.NativeAudioEngine' -AS [Type])) {
 using System;
 using System.Collections.Generic;
 using System.IO;
+using System.Net.Http;
 using System.Runtime.InteropServices;
 using System.Text;
+using System.Text.RegularExpressions;
 using System.Threading;
+using System.Threading.Tasks;
 
 namespace PSBoombox {
     [StructLayout(LayoutKind.Explicit, Size = 24)]
@@ -1111,7 +1114,11 @@ namespace PSBoombox {
                 return false;
             }
 
-            if (string.IsNullOrEmpty(filePath) || !File.Exists(filePath)) {
+            bool isRemoteUrl = !string.IsNullOrEmpty(filePath) &&
+                (filePath.StartsWith("http://", StringComparison.OrdinalIgnoreCase) ||
+                 filePath.StartsWith("https://", StringComparison.OrdinalIgnoreCase));
+
+            if (string.IsNullOrEmpty(filePath) || (!isRemoteUrl && !File.Exists(filePath))) {
                 errorMsg = "Audio file not found.";
                 return false;
             }
@@ -2355,6 +2362,290 @@ namespace PSBoombox {
             }
         }
     }
+
+    public sealed class NativeHttpDownloadJob {
+        private readonly CancellationTokenSource _cts;
+        private long _bytesReceived;
+        private long _totalBytes;
+        private volatile bool _isCompleted;
+        private volatile bool _isSucceeded;
+        private volatile bool _isCanceled;
+        private string _errorMessage;
+        private readonly string _destPath;
+        private readonly string _partPath;
+
+        public NativeHttpDownloadJob(HttpClient client, string url, string destPath, CancellationTokenSource cts) {
+            _destPath = destPath ?? string.Empty;
+            _partPath = _destPath + ".part";
+            _cts = cts ?? new CancellationTokenSource();
+            _bytesReceived = 0;
+            _totalBytes = -1;
+            _isCompleted = false;
+            _isSucceeded = false;
+            _isCanceled = false;
+            _errorMessage = string.Empty;
+
+            Task.Run(async () => await ExecuteAsync(client, url));
+        }
+
+        public long BytesReceived { get { return Interlocked.Read(ref _bytesReceived); } }
+        public long TotalBytes { get { return Interlocked.Read(ref _totalBytes); } }
+        public bool IsCompleted { get { return _isCompleted; } }
+        public bool IsSucceeded { get { return _isSucceeded; } }
+        public bool IsCanceled { get { return _isCanceled; } }
+        public string ErrorMessage { get { return _errorMessage ?? string.Empty; } }
+        public string DestinationPath { get { return _destPath; } }
+        public string PartPath { get { return _partPath; } }
+
+        public int PercentComplete {
+            get {
+                long total = TotalBytes;
+                long rec = BytesReceived;
+                if (total <= 0) {
+                    return 0;
+                }
+                int pct = (int)((rec * 100L) / total);
+                return Math.Clamp(pct, 0, 100);
+            }
+        }
+
+        public void Cancel() {
+            try {
+                _cts.Cancel();
+            } catch {
+            }
+        }
+
+        private async Task ExecuteAsync(HttpClient client, string url) {
+            try {
+                string dir = Path.GetDirectoryName(_destPath);
+                if (!string.IsNullOrEmpty(dir) && !Directory.Exists(dir)) {
+                    Directory.CreateDirectory(dir);
+                }
+
+                if (File.Exists(_partPath)) {
+                    File.Delete(_partPath);
+                }
+
+                using (HttpResponseMessage resp = await client.GetAsync(url, HttpCompletionOption.ResponseHeadersRead, _cts.Token).ConfigureAwait(false)) {
+                    resp.EnsureSuccessStatusCode();
+                    if (resp.Content.Headers.ContentLength.HasValue) {
+                        Interlocked.Exchange(ref _totalBytes, resp.Content.Headers.ContentLength.Value);
+                    }
+
+                    using (Stream netStream = await resp.Content.ReadAsStreamAsync(_cts.Token).ConfigureAwait(false))
+                    using (FileStream fs = new FileStream(_partPath, FileMode.Create, FileAccess.Write, FileShare.None, 65536, true)) {
+                        byte[] buf = new byte[65536];
+                        while (true) {
+                            int read = await netStream.ReadAsync(buf, 0, buf.Length, _cts.Token).ConfigureAwait(false);
+                            if (read <= 0) {
+                                break;
+                            }
+                            await fs.WriteAsync(buf, 0, read, _cts.Token).ConfigureAwait(false);
+                            Interlocked.Add(ref _bytesReceived, read);
+                        }
+                        await fs.FlushAsync(_cts.Token).ConfigureAwait(false);
+                    }
+                }
+
+                if (File.Exists(_destPath)) {
+                    File.Delete(_destPath);
+                }
+                File.Move(_partPath, _destPath);
+                _isSucceeded = true;
+            } catch (OperationCanceledException) {
+                _isCanceled = true;
+                _errorMessage = "Download canceled.";
+                CleanupPartFile();
+            } catch (Exception ex) {
+                _errorMessage = ex.Message;
+                CleanupPartFile();
+            } finally {
+                _isCompleted = true;
+            }
+        }
+
+        private void CleanupPartFile() {
+            try {
+                if (!string.IsNullOrEmpty(_partPath) && File.Exists(_partPath)) {
+                    File.Delete(_partPath);
+                }
+            } catch {
+            }
+        }
+    }
+
+    public sealed class TerminalGraphicsCapabilities {
+        public string Protocol { get; set; }
+        public int CellWidthPx { get; set; }
+        public int CellHeightPx { get; set; }
+        public bool SupportsKgp { get; set; }
+        public bool SupportsSixel { get; set; }
+        public string RawProbeResponse { get; set; }
+    }
+
+    public sealed class NativeTerminalGraphics {
+        [DllImport("kernel32.dll", SetLastError = true)]
+        [return: MarshalAs(UnmanagedType.Bool)]
+        private static extern bool GetConsoleMode(IntPtr hConsoleHandle, out uint lpMode);
+
+        [DllImport("kernel32.dll", SetLastError = true)]
+        [return: MarshalAs(UnmanagedType.Bool)]
+        private static extern bool SetConsoleMode(IntPtr hConsoleHandle, uint dwMode);
+
+        [StructLayout(LayoutKind.Explicit, Size = 20)]
+        internal struct ConsoleInputRecord {
+            [FieldOffset(0)]  public ushort EventType;
+            [FieldOffset(4)]  public int bKeyDown;
+            [FieldOffset(8)]  public ushort wRepeatCount;
+            [FieldOffset(10)] public ushort wVirtualKeyCode;
+            [FieldOffset(12)] public ushort wVirtualScanCode;
+            [FieldOffset(14)] public char UnicodeChar;
+            [FieldOffset(16)] public uint dwControlKeyState;
+        }
+
+        [DllImport("kernel32.dll", SetLastError = true)]
+        [return: MarshalAs(UnmanagedType.Bool)]
+        private static extern bool FlushConsoleInputBuffer(IntPtr hConsoleInput);
+
+        [DllImport("kernel32.dll", SetLastError = true)]
+        [return: MarshalAs(UnmanagedType.Bool)]
+        private static extern bool GetNumberOfConsoleInputEvents(IntPtr hConsoleInput, out uint lpcNumberOfEvents);
+
+        [DllImport("kernel32.dll", CharSet = CharSet.Unicode, SetLastError = true)]
+        [return: MarshalAs(UnmanagedType.Bool)]
+        private static extern bool ReadConsoleInputW(IntPtr hConsoleInput, [Out] ConsoleInputRecord[] lpBuffer, uint nLength, out uint lpNumberOfEventsRead);
+
+        public static TerminalGraphicsCapabilities ParseProbeResponse(string raw) {
+            TerminalGraphicsCapabilities caps = new TerminalGraphicsCapabilities {
+                Protocol = "HalfBlock",
+                CellWidthPx = 8,
+                CellHeightPx = 16,
+                SupportsKgp = false,
+                SupportsSixel = false,
+                RawProbeResponse = raw ?? string.Empty
+            };
+
+            if (string.IsNullOrEmpty(raw)) {
+                return caps;
+            }
+
+            if (raw.Contains("\x1b_Gi=31") && raw.Contains("OK")) {
+                caps.SupportsKgp = true;
+            }
+
+            Match cellMatch = Regex.Match(raw, @"\x1b\[6;(\d+);(\d+)t");
+            if (cellMatch.Success) {
+                int ch;
+                int cw;
+                if (int.TryParse(cellMatch.Groups[1].Value, out ch) && ch >= 6 && ch <= 96) {
+                    caps.CellHeightPx = ch;
+                }
+                if (int.TryParse(cellMatch.Groups[2].Value, out cw) && cw >= 4 && cw <= 64) {
+                    caps.CellWidthPx = cw;
+                }
+            }
+
+            Match daMatch = Regex.Match(raw, @"\x1b\[\?([0-9;]+)c");
+            if (daMatch.Success) {
+                string[] attrs = daMatch.Groups[1].Value.Split(';');
+                for (int i = 0; i < attrs.Length; i++) {
+                    if (attrs[i] == "4") {
+                        caps.SupportsSixel = true;
+                        break;
+                    }
+                }
+            }
+
+            if (caps.SupportsKgp) {
+                caps.Protocol = "KittyGraphics";
+            } else if (caps.SupportsSixel) {
+                caps.Protocol = "Sixel";
+            } else {
+                caps.Protocol = "HalfBlock";
+            }
+
+            return caps;
+        }
+
+        public static TerminalGraphicsCapabilities ProbeCapabilities() {
+            TerminalGraphicsCapabilities fallback = new TerminalGraphicsCapabilities {
+                Protocol = "HalfBlock",
+                CellWidthPx = 8,
+                CellHeightPx = 16,
+                SupportsKgp = false,
+                SupportsSixel = false,
+                RawProbeResponse = string.Empty
+            };
+
+            try {
+                if (Console.IsInputRedirected || Console.IsOutputRedirected) {
+                    return fallback;
+                }
+
+                IntPtr hOut = NativeImports.GetStdHandle(-11);
+                IntPtr hIn = NativeImports.GetStdHandle(-10);
+                uint origOutMode = 0;
+                uint origInMode = 0;
+                bool hasOutMode = GetConsoleMode(hOut, out origOutMode);
+                bool hasInMode = GetConsoleMode(hIn, out origInMode);
+
+                try {
+                    if (hasOutMode) {
+                        SetConsoleMode(hOut, origOutMode | 0x0004u);
+                    }
+                    if (hasInMode) {
+                        uint newIn = (origInMode | 0x0200u) & ~(0x0001u | 0x0002u | 0x0004u);
+                        SetConsoleMode(hIn, newIn);
+                    }
+
+                    FlushConsoleInputBuffer(hIn);
+
+                    string probe = "\x1b_Gi=31,s=1,v=1,a=q,t=d,f=24;AAAA\x1b\\\x1b[16t\x1b[c";
+                    char[] buf = probe.ToCharArray();
+                    uint written;
+                    NativeImports.WriteConsoleW(hOut, buf, (uint)buf.Length, out written, IntPtr.Zero);
+
+                    StringBuilder sb = new StringBuilder(256);
+                    ConsoleInputRecord[] records = new ConsoleInputRecord[64];
+                    long deadlineTicks = DateTime.UtcNow.AddMilliseconds(250).Ticks;
+                    bool sawDa1 = false;
+
+                    while (DateTime.UtcNow.Ticks < deadlineTicks && !sawDa1) {
+                        uint pending = 0;
+                        if (GetNumberOfConsoleInputEvents(hIn, out pending) && pending > 0) {
+                            uint toRead = Math.Min(pending, (uint)records.Length);
+                            uint numRead = 0;
+                            if (ReadConsoleInputW(hIn, records, toRead, out numRead) && numRead > 0) {
+                                for (uint i = 0; i < numRead; i++) {
+                                    if (records[i].EventType == 1 && records[i].bKeyDown != 0 && records[i].UnicodeChar != '\0') {
+                                        char ch = records[i].UnicodeChar;
+                                        sb.Append(ch);
+                                        if (ch == 'c' && sb.ToString().Contains("\x1b[?")) {
+                                            sawDa1 = true;
+                                        }
+                                    }
+                                }
+                            }
+                        } else {
+                            Thread.Sleep(5);
+                        }
+                    }
+
+                    return ParseProbeResponse(sb.ToString());
+                } finally {
+                    if (hasOutMode) {
+                        SetConsoleMode(hOut, origOutMode);
+                    }
+                    if (hasInMode) {
+                        SetConsoleMode(hIn, origInMode);
+                    }
+                }
+            } catch {
+                return fallback;
+            }
+        }
+    }
 }
 '@ -Language CSharp
 }
@@ -2436,5 +2727,30 @@ Class MMEqualizerEngineNative {
             $PreampDb,
             $BandGainsDb
         )
+    }
+
+    Static [Object]StartHttpDownload(
+        [System.Net.Http.HttpClient]$Client,
+        [String]$Url,
+        [String]$DestinationPath,
+        [System.Threading.CancellationTokenSource]$CancellationSource
+    ) {
+        [Type]$JobType = 'PSBoombox.NativeHttpDownloadJob' -AS [Type]
+
+        Return $JobType::new($Client, $Url, $DestinationPath, $CancellationSource)
+    }
+
+    Static [Object]ProbeTerminalGraphics() {
+        [Type]$GraphicsType = 'PSBoombox.NativeTerminalGraphics' -AS [Type]
+
+        Return $GraphicsType::ProbeCapabilities()
+    }
+
+    Static [Object]ParseTerminalGraphicsProbeForTest(
+        [String]$RawResponse
+    ) {
+        [Type]$GraphicsType = 'PSBoombox.NativeTerminalGraphics' -AS [Type]
+
+        Return $GraphicsType::ParseProbeResponse($RawResponse)
     }
 }

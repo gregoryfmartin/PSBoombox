@@ -22,9 +22,10 @@ Set-StrictMode -Version Latest
 ###############################################################################
 
 Class PBConfigService {
-    Static [Int]$SchemaVersion           = 1
-    Static [String]$ConfigFileName       = 'config.json'
-    Static [String]$ConfigDirectoryOverride = ''
+    Static [Int]$SchemaVersion                           = 1
+    Static [String]$ConfigFileName                       = 'config.json'
+    Static [String]$ConfigDirectoryOverride              = ''
+    Static [String]$DefaultPodcastDownloadDirectoryOverride = ''
 
     [String]$ConfigDirectory
     [String]$ConfigFilePath
@@ -39,6 +40,7 @@ Class PBConfigService {
     [Int[]]$EqualizerBands
     [List[Hashtable]]$EqualizerUserPresets
     [Boolean]$BurntToastEnabled
+    [String]$PodcastDownloadDirectory
 
     PBConfigService() {
         $this.Initialize('')
@@ -74,14 +76,39 @@ Class PBConfigService {
     }
 
     [Void]ResetDefaults() {
-        $this.ThemeActiveTheme      = 'PSBoombox Default'
-        $this.ThemeCustomThemePath  = ''
-        $this.EqualizerEnabled      = $false
-        $this.EqualizerActivePreset = 'Flat'
-        $this.EqualizerPreampDb     = 0
-        $this.EqualizerBands        = [Int[]]@(0, 0, 0, 0, 0, 0, 0, 0, 0, 0)
-        $this.EqualizerUserPresets  = [List[Hashtable]]::new()
-        $this.BurntToastEnabled     = $false
+        $this.ThemeActiveTheme         = 'PSBoombox Default'
+        $this.ThemeCustomThemePath     = ''
+        $this.EqualizerEnabled         = $false
+        $this.EqualizerActivePreset    = 'Flat'
+        $this.EqualizerPreampDb        = 0
+        $this.EqualizerBands           = [Int[]]@(0, 0, 0, 0, 0, 0, 0, 0, 0, 0)
+        $this.EqualizerUserPresets     = [List[Hashtable]]::new()
+        $this.BurntToastEnabled        = $false
+        $this.PodcastDownloadDirectory = ''
+    }
+
+    [String]GetDefaultPodcastDownloadDirectory() {
+        [String]$Override = [PBConfigService]::DefaultPodcastDownloadDirectoryOverride
+
+        If(($null -NE $Override) -AND ($Override.Trim().Length -GT 0)) {
+            Return [Path]::GetFullPath($Override.Trim())
+        }
+
+        [String]$UserProfileRoot = [Environment]::GetFolderPath([Environment+SpecialFolder]::UserProfile)
+
+        If(($null -EQ $UserProfileRoot) -OR ($UserProfileRoot.Trim().Length -EQ 0)) {
+            $UserProfileRoot = $this.ConfigDirectory
+        }
+
+        Return [Path]::GetFullPath([Path]::Combine($UserProfileRoot, 'Music', 'PSBoombox', 'Podcasts'))
+    }
+
+    [String]GetResolvedPodcastDownloadDirectory() {
+        If(($null -NE $this.PodcastDownloadDirectory) -AND ($this.PodcastDownloadDirectory.Trim().Length -GT 0)) {
+            Return $this.PodcastDownloadDirectory.Trim()
+        }
+
+        Return $this.GetDefaultPodcastDownloadDirectory()
     }
 
     Static [Boolean]IsNumericValue(
@@ -238,6 +265,22 @@ Class PBConfigService {
         }
     }
 
+    [Void]ApplyPodcastsObject(
+        [Object]$PodsObj
+    ) {
+        If($null -EQ $PodsObj) {
+            Return
+        }
+
+        Try {
+            If(($null -NE $PodsObj.PSObject.Properties['DownloadDirectory']) -AND ($PodsObj.DownloadDirectory -IS [String])) {
+                $this.PodcastDownloadDirectory = ([String]$PodsObj.DownloadDirectory).Trim()
+            }
+        } Catch {
+            # KEEP DEFAULT PODCAST DOWNLOAD DIRECTORY ON MALFORMED VALUE
+        }
+    }
+
     [List[String]]MigrateLegacyFiles() {
         # DEPRECATED: ONE-TIME MIGRATION FROM LEGACY THEME.JSON AND EQUALIZER.JSON; REMOVE IN A FUTURE RELEASE
         [List[String]]$MigratedPaths = [List[String]]::new()
@@ -338,6 +381,10 @@ Class PBConfigService {
             If($null -NE $Parsed.PSObject.Properties['Notifications']) {
                 $this.ApplyNotificationsObject($Parsed.Notifications)
             }
+
+            If($null -NE $Parsed.PSObject.Properties['Podcasts']) {
+                $this.ApplyPodcastsObject($Parsed.Podcasts)
+            }
         } Catch {
             $this.LastError = "Failed to parse config settings: $($_.Exception.Message)"
             $this.ResetDefaults()
@@ -412,6 +459,12 @@ Class PBConfigService {
         $this.BurntToastEnabled = $Enabled
     }
 
+    [Void]SetPodcastDownloadDirectory(
+        [String]$DirectoryPath
+    ) {
+        $this.PodcastDownloadDirectory = ($null -NE $DirectoryPath) ? $DirectoryPath.Trim() : ''
+    }
+
     [Boolean]Save() {
         Try {
             If([Directory]::Exists($this.ConfigDirectory) -EQ $false) {
@@ -433,6 +486,9 @@ Class PBConfigService {
                 }
                 Notifications = [Ordered]@{
                     BurntToastEnabled = $this.BurntToastEnabled
+                }
+                Podcasts      = [Ordered]@{
+                    DownloadDirectory = $this.PodcastDownloadDirectory
                 }
             }
 

@@ -4,7 +4,13 @@
   <img src="Docs/Screenshots/PSBoomboxIcon512.png" />
 </p>
 
-Norman Osborne has ~~officially~~ endorsed PSBoombox.
+## Version 2.0 "Boompod" is Here
+
+<p align="center">
+  <img src="Docs/Screenshots/PSBoomboxBoompodBannerLowRes.png" />
+</p>
+
+Norman Osborne ~~has officially endorsed~~  _still_ endorses PSBoombox.
 
 <p align="center">
   <img src="Docs/Screenshots/PSBoomboxThing.jpg" />
@@ -16,8 +22,6 @@ Norman Osborne has ~~officially~~ endorsed PSBoombox.
 
 PSBoombox will let you boom that box, all in the terminal. Inspired by [MOC](https://terminaltrove.com/moc/), [CMUS](https://cmus.github.io/), and Winamp (because we still gotta whip that llama's azz).
 
-![PSBoombox Main Player](Docs/Screenshots/main-player.png)
-
 ---
 
 ## Features
@@ -28,7 +32,8 @@ PSBoombox will let you boom that box, all in the terminal. Inspired by [MOC](htt
 - Directory browsing with an in-memory playlist. Also supports common playlist formats (listed below).
 - Responsive layout. Will resize with the buffer window/pane. If the buffer drops below certain dimensions, you'll be smacked in your face.
 - Dark and light color themes for your eyelids to enjoy.
-- Optional [Burnt Toast](https://github.com/Windos/BurntToast) integration for "Now Playing" updates.
+- [Burnt Toast](https://github.com/Windos/BurntToast) integration for "Now Playing" updates.
+- Podcast subscriptions!
 
 ---
 
@@ -41,34 +46,17 @@ PSBoombox will let you boom that box, all in the terminal. Inspired by [MOC](htt
 | **Terminal Emulator** | VT/ANSI terminal with **24-bit TrueColor** and **Unicode** glyph support. Tested with `Cascadia Code` and `Consolas` fonts. RMV with other fonts; I can't test everything. |
 | **Terminal Size** | Minimum **80 × 24** cells. Layout scales with your buffer size. |
 | **Audio Output** | Speakers. Your mouth isn't acceptable. |
-| **Dependencies** | A computer, fingers to type with, brains, ears to listen to the music with (you can borrow your friend's if yours are missing). |
+| **Dependencies** | Required: [`BurntToast`](https://github.com/Windos/BurntToast) (`v1.1.0`) for Windows Toast Notifications and [`Sixel`](https://www.powershellgallery.com/packages/Sixel) (`v0.7.1`) for Fullscreen Podcast Album Artwork rendering *(installed automatically via `Install-Module PSBoombox`)*. |
 
 ---
 
 ## Installation & Module Loading
 
-PSBoombox is available on the PowerShell Gallery.
+PSBoombox is available on the PowerShell Gallery. Install, then import. Easy, peasy.
 
-```powershell
-Install-Module PSBoombox
-```
-
-If you want to take advantage of the _optional_ Burnt Toast notification feature, you'll need to also install the Burnt Toast module (PSBoombox doesn't do this for you):
-
-```powershell
-Install-Module BurntToast
-```
-
-Once installed, you import it, then run the `Start-PSBoombox` cmdlet:
-
-```powershell
-Import-Module PSBoombox
-
-# IF USING THE BURNT TOAST NOTIFICATION FEATURE: Import-Module BurntToast
-# YOU COULD ONE-LINE THIS: Import-Module BurntToast, PSBoombox
-
-Start-PSBoombox
-```
+<p align="center">
+  <img src="Docs/Images/PSBoomboxInstallationLight.png" />
+</p>
 
 ---
 
@@ -86,23 +74,9 @@ Starting PSBoombox is really simple: `Start-PSBoombox`. There are several option
 
 ### Examples
 
-```powershell
-# START IN THE CURRENT WORKING DIRECTORY (AUTO-ADDS ANY MEDIA FILES IN CWD)
-Start-PSBoombox
-
-# START IN A SPECIFIC MUSIC FOLDER
-Start-PSBoombox -Path 'D:\Audio\GoodShit'
-
-# START WITH A SAVED PLAYLIST LOADED
-Start-PSBoombox -Playlist '.\Playlists\PissMyNeighborsOffWithThis.m3u8'
-
-# BROWSE ONE FOLDER WHILE PRE-LOADING A PLAYLIST FROM ELSEWHERE
-Start-PSBoombox -Path 'D:\Audio' -Playlist 'D:\Playlists\Favorites.pls'
-
-# LAUNCH WITH A BUILT-IN LIGHT THEME OR CUSTOM GOGH JSON FILE
-Start-PSBoombox -Theme 'Catppuccin Latte'
-Start-PSBoombox -Theme '.\my-custom-gogh-theme.json'
-```
+<p align="center">
+  <img src="Docs/Images/PSBoomboxInvocationLight.png" />
+</p>
 
 ---
 
@@ -135,16 +109,34 @@ Start-PSBoombox -Theme '.\my-custom-gogh-theme.json'
 
 ### Interface Overview
 
-The TUI divides the terminal into four coordinated regions plus centered modal overlays:
+<p align="center">
+  <img src="Docs/Images/PSBoomboxLocalMediaLight.png" />
+</p>
 
-1. **Playback Controls (Top Panel, Rows 1–5)**: Displays the active track title, compact equalizer badge (`[EQ:Off]` or `[EQ:<Preset>]`), state badge (`[STOPPED]`, `[LOADING]`, `[PLAYING]`, `[PAUSED]`, `[ERROR]`), animated braille activity indicator, seekable track progress bar (`MM:SS`), transport buttons (`|◀`, `▶`/`‖`, `■`, `▶|`, `Rpt:Off|All|One`, `Shf:Off|On`), and volume/mute indicator (`VOL`/`MUT`).
+The TUI divides the terminal into four regions:
+
+1. **Playback Controls (Top Panel)**: Displays the active track title, compact equalizer badge (`[EQ:Off]` or `[EQ:<Preset>]`), state badge (`[STOPPED]`, `[LOADING]`, `[PLAYING]`, `[PAUSED]`, `[ERROR]`), animated activity indicator, seekable track progress bar (`HH:MM:SS`), common controls (`|◀`, `▶`/`‖`, `■`, `▶|`, `Rpt:Off|All|One`, `Shf:Off|On`), and volume/mute indicator (`VOL`/`MUT`).
 2. **Directory Browser (Bottom-Left Panel)**: Shows the current path and media file count in the title bar (`Dir: <path> (<count>)`), color-coded by entry type:
    - `.. (Parent Directory)` *(orange)*
    - `[DIR] <Folder>` *(cyan)*
    - `≡ <Playlist>` *(purple)*
    - `♪ <Audio File>` *(white; turns green with `▶` when playing, highlighted with a theme accent background when selected)*
-3. **Playlist (Bottom-Right Panel)**: Shows the active playlist name (when loaded/saved) and track count, with `01.` zero-padded track numbering and a green `▶` marker on the active track.
-4. **Status Footer (Bottom Row)**: Displays the latest action status or error message on the bottom row (press `F1` from the main screen for the tabbed Help menu).
+3. **Playlist (Bottom-Right Panel)**: Shows the active playlist name (when loaded/saved) and track count, track numbering and a green `▶` marker on the active track.
+4. **Status Footer (Bottom Row)**: Displays the latest action status or error message on the bottom row.
+
+### Help Menu
+
+A Help dialog that provides all available keyboard shortcuts for each mode is available by pressing the `F1` key.
+
+<p align="center">
+  <img src="Docs/Images/PSBoomboxHelpDialogLight.png" />
+</p>
+
+The `Left` or `Right` arrow keys will cycle between the active tab (highlighted with italicized font). If the content stretches beyond the boundary of the window, a paging arrow will appear on the bottom-right or top-right side of the list to indicate this. You use the `Up` or `Down` arrow keys to page the list:
+
+<p align="center">
+  <img src="Docs/Images/PSBoomboxHelpNavigationLight.gif" width="75%" />
+</p>
 
 ---
 
@@ -161,21 +153,33 @@ The TUI divides the terminal into four coordinated regions plus centered modal o
 
 ### Controlling Playback, Seeking & Volume
 
-![Playback Controls Focused](Docs/Screenshots/playback-controls.png)
-
-Press `Tab` (or `Shift+Tab`) to cycle focus to the top **PSBoombox** panel (highlighted with a cyan border):
+Press `Tab` (or `Shift+Tab`) to cycle focus to the top **PSBoombox** panel:
 
 - **Transport Row**: Use `Left` / `Right` to move between `|◀`, `▶` / `‖`, `■`, `▶|`, `Rpt:*`, `Shf:*`, and `VOL`. Press `Enter` or `Space` to trigger the focused button.
 - **Track Scrubber**: Press `Up` from any transport button to highlight the progress bar, then use `Left` / `Right` to seek backward or forward in **5-second** steps. Press `Down` to return to the transport row.
-- **Volume Control**: Move focus to `VOL` and press `Up` / `Down` (or press `+`, `-`, `M` globally from any pane) to adjust volume in **5%** increments or toggle mute (`MUT`). The bar renders green up to 80%, amber above 80%, and red when muted. If MCI per-alias volume commands are unavailable for a given format, `PSBoombox` falls back to Windows wave output volume and restores your original system wave level cleanly on exit.
+- **Volume Control**: Move focus to `VOL` and press `Up` / `Down` to adjust volume in **5%** increments or toggle mute (`MUT`). The bar renders green up to 80%, amber above 80%, and red when muted. If MCI per-alias volume commands are unavailable for a given format, `PSBoombox` falls back to Windows wave output volume and restores your original system wave level cleanly on exit.
+
+Alternatively, there are global keys you can press to perform these funcions without needing to navigate to the control panel:
+
+- `N` - Skip to the next track.
+- `P` - Skip to the previous track.
+- `Space` - Pause/Resume current track.
+- `R` - Cycle repeat mode.
+- `H` - Toggle shuffle mode.
+- `+` - Increase volume by 5%.
+- `-` - Decrease volume by 5%.
+
+A full list of keyboard shortcuts can be found in the Help menu by pressing the `F1` key.
 
 ---
 
 ### Jumping Directly to a Directory
 
-![Go to Directory Modal](Docs/Screenshots/directory-prompt.png)
+<p align="center">
+  <img src="Docs/Images/PSBoomboxDirJumpLight.gif" width="75%" />
+</p>
 
-Press `G` or `F2` from anywhere in the main screen to open the centered **Go to Directory** modal:
+Press `G` from anywhere in the main screen to open the centered **Go to Directory** modal:
 
 - Type or edit any absolute or relative directory path (up to 260 characters with horizontal scrolling).
 - Press `Enter` (or `Tab` to `[ Go ]`) to load the directory, or press `Esc` to cancel.
@@ -185,7 +189,9 @@ Press `G` or `F2` from anywhere in the main screen to open the centered **Go to 
 
 ### Saving Playlists
 
-![Save Playlist Modal](Docs/Screenshots/save-playlist.png)
+<p align="center">
+  <img src="Docs/Images/PSBoomboxPlaylistSaveLight.png" />
+</p>
 
 Press `W` at any time on the main screen to open the **Save Playlist** modal:
 
@@ -195,9 +201,11 @@ Press `W` at any time on the main screen to open the **Save Playlist** modal:
 
 ---
 
-### Tuning the 10-Band ISO Equalizer (`E`)
+### Tuning the Equalizer (`E`)
 
-![PSBoombox Equalizer Modal](Docs/Screenshots/equalizer-modal.png)
+<p align="center">
+  <img src="Docs/Images/PSBoomboxEqualizerLight.png" />
+</p>
 
 Press `E` from anywhere on the main screen to open the centered **Equalizer (10-Band ISO)** modal while audio continues playing smoothly:
 
@@ -210,9 +218,9 @@ Press `E` from anywhere on the main screen to open the centered **Equalizer (10-
 
 ### Visualizer Mode (`V`)
 
-![PSBoombox Spectrum Visualizer](Docs/Screenshots/visualizer-mode.png)
-
-![PSBoombox Braille Oscilloscope](Docs/Screenshots/visualizer-oscilloscope.png)
+<p align="center">
+  <img src="Docs/Images/PSBoomboxVisualizationsLight.gif" width="70%" />
+</p>
 
 Press `V` from the main Playlist Mode screen to enter full-screen **Visualizer Mode** (`PSBoombox` always starts in Playlist Mode on launch):
 
@@ -225,7 +233,7 @@ Press `V` from the main Playlist Mode screen to enter full-screen **Visualizer M
   3. **Braille Oscilloscope** — High-resolution `2 × 4` Unicode Braille waveform plotter with bass-reactive gradients.
   4. **Radial Pulse** — Aspect-corrected concentric expanding rings and starburst field driven by live bass, mid, and treble energy.
   5. **Spectrogram Waterfall** — Scrolling time-frequency heat map rendered at 2× vertical resolution with paired half-blocks (`▀`).
-- **Controls & Auto-Return**: Global media controls (`Space`, `N`, `P`, `S`, `+`, `-`, `M`, `R`, `H`, `B`, `Q`) remain active while Equalizer/Modal prompts (`E`, `G`, `F2`, `W`) are disabled. Press `V` to return to Playlist Mode at any time, or stop playback (`S` / end of playlist) to return automatically.
+- **Controls & Auto-Return**: Global media controls (`Space`, `N`, `P`, `S`, `+`, `-`, `M`, `R`, `H`, `B`, `Q`) remain active while Equalizer/Modal prompts (`E`, `G`, `W`) are disabled. Press `V` to return to Playlist Mode at any time, or stop playback (`S` / end of playlist) to return automatically.
 
 ---
 
@@ -242,21 +250,7 @@ Press `T` from the main screen to open the tabbed **Themes** selector modal, org
 
 ## Burnt Toast Notifications
 
-PSBoombox offers optional [Burnt Toast](https://github.com/Windos/BurntToast) notification support. Because it's _optional_, PSBoombox will not _require_ that you install Burnt Toast. If you want to take advantage of it, you'll need to install the module from the PowerShell Gallery yourself and import Burnt Toast into your session _before_ launching PSBoombox.
-
-```powershell
-# INSTALL BURNT TOAST
-Install-Module BurntToast
-
-# ONCE BURNT TOAST IS INSTALLED, IMPORT IT INTO YOUR CURRENT SESSION
-Import-Module BurntToast
-
-# THEN YOU CAN IMPORT/RUN PSBOOMBOX
-Import-Module PSBoombox; Start-PSBoombox
-
-# A ONE-LINER
-Install-Module BurntToast; Import-Module BurntToast, PSBoombox; Start-PSBoombox
-```
+PSBoombox offers [Burnt Toast](https://github.com/Windos/BurntToast) notification support. This used to be optional, but now it's just there. Deal with it. Because it's now a hard dependency, when you install PSBoombox from the Gallery, it'll pull it in for you.
 
 In PSBoombox, you can toggle the notification feature with the `B` key. It defaults to **off** on first launch, and once toggled, your preference is persisted in `%APPDATA%\PSBoombox\config.json` and restored automatically on future runs (provided `BurntToast` is imported in the session).
 
@@ -319,6 +313,9 @@ The configuration is organized into grouped sections:
   },
   "Notifications": {
     "BurntToastEnabled": false
+  },
+  "Podcasts": {
+    "DownloadDirectory": ""
   }
 }
 ```
@@ -334,20 +331,21 @@ The configuration is organized into grouped sections:
 
 | Key | Action |
 | --- | --- |
-| `F1` | Open tabbed **Help** dialog (`Global`, `Playback`, `Viz`, `EQ`, `Themes`) |
-| `Tab` / `Shift+Tab` | Cycle focus pane (`Directory Browser` ↔ `Playlist` ↔ `Playback Controls`) |
+| `F1` | Open tabbed **Help** dialog (`Global`, `Playback`, `Pods`, `Viz`, `EQ`, `Themes`) |
+| `F2` | Toggle between Local Media Mode and **Podcast Mode** *(audio continues playing seamlessly)* |
+| `Tab` / `Shift+Tab` | Cycle focus pane (`Directory Browser` / `Subscriptions` ↔ `Playlist` / `Episodes` ↔ `Playback Controls`) |
 | `Space` | Toggle Play / Pause *(when focused on a Playback Control button, activates that button)* |
-| `N` / `P` | Play Next / Previous track |
+| `N` / `P` | Play Next / Previous track or episode |
 | `S` | Stop playback |
 | `R` | Cycle Repeat mode (`Off` → `Playlist` (`Rpt:All`) → `Track` (`Rpt:One`)) |
 | `H` | Toggle Shuffle (`Off` / `On`) |
 | `+` / `-` | Increase / decrease volume by 5% |
 | `M` | Toggle Mute |
 | `E` | Open **Equalizer (10-Band ISO)** modal |
-| `V` | Enter **Visualizer Mode** *(requires playing non-MIDI audio track)* |
+| `V` | Enter **Visualizer Mode** *(Main)* or **Fullscreen Artwork & Show Notes** *(Podcast Mode)* |
 | `T` | Open **Themes** selector modal (`Dark` / `Light`) |
-| `G` / `F2` | Open **Go to Directory** modal |
-| `W` | Open **Save Playlist** modal |
+| `G` | Open **Go to Directory** modal *(Main Mode)* |
+| `W` | Open **Save Playlist** modal *(Main Mode)* |
 | `Q` / `Esc` | Quit PSBoombox cleanly |
 | `B` | Toggle the optional Burnt Toast notification feature on / off *(persisted to `%APPDATA%\PSBoombox\config.json`)* |
 
@@ -437,3 +435,22 @@ The configuration is organized into grouped sections:
 | `Tab` / `Shift+Tab` | Toggle focus between Tabs and Theme List |
 | `Enter` | Apply selected theme and persist to `%APPDATA%\PSBoombox\config.json` |
 | `Esc` | Cancel selection and revert back to the active theme |
+
+### Podcast Mode (`F2`)
+
+PSBoombox includes a dedicated **Podcast Mode** (`F2`) backed by RSS 2.0 + Podcasting/iTunes feeds, persisted in `%APPDATA%\PSBoombox\podcasts.json`, with persistent cover art and pre-computed terminal graphics sidecars cached under `%APPDATA%\PSBoombox\Podcasts\AlbumArtworkCache\` via the `Sixel` module (**Kitty Graphics Protocol** → **Sixel** → **24-bit Half-Block ANSI**).
+
+- **Video & Unsupported Audio Protection**: Feeds that contain only video (`video/*`, `.m4v`, `<podcast:medium>video</podcast:medium>`) or unsupported audio formats (e.g., Ogg Vorbis, Opus) are rejected cleanly during subscription; hybrid feeds automatically filter out unplayable items.
+- **Stream vs. Download & Custom Download Folder**: Play episodes immediately via HTTP streaming (`Enter`), or download them completely (`D`, `↓` badge) to `%USERPROFILE%\Music\PSBoombox\Podcasts` (configurable via `L` and stored in `config.json` under `Podcasts.DownloadDirectory`).
+
+| Key | Action |
+| --- | --- |
+| `A` | Open **Subscribe / Search Podcast** modal *(enter direct RSS URL or search keywords via iTunes Search API)* |
+| `L` | Set global podcast download directory *(clear input to reset to `%USERPROFILE%\Music\PSBoombox\Podcasts`)* |
+| `Enter` | Play local download if present, otherwise stream episode over HTTP *(auto-resumes saved position)* |
+| `D` | Download selected episode completely to the Podcast Download Directory *(or cancel active download)* |
+| `Delete` / `X` | Unsubscribe selected show *(Subscriptions pane)* or delete local downloaded file *(Episodes pane)* |
+| `F5` / `U` | Refresh selected feed *(or `Shift+F5` to refresh all feeds)* |
+| `K` | Toggle episode **Played** (`✓`) / **Unplayed** (`●`) state |
+| `[` / `]` | Seek backward **15s** / forward **30s** |
+| `V` | Open **Fullscreen Artwork & Show Notes** view *(`Up`/`Down`/`PgUp`/`PgDn` scroll notes; `V`/`Esc` return)* |

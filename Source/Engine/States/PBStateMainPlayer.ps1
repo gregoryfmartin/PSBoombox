@@ -25,17 +25,29 @@ Class PBStateMainPlayer : SMState {
 
             Confirm-Context $Context
 
-            [AppCore]$Core = $Context.References[[SMState]::ContextBoomboxCore]
+            [AppCore]$Core            = $Context.References[[SMState]::ContextBoomboxCore]
+            $Core.ActivePrimaryMode   = 'PBStateMainPlayer'
 
             $Core.EnterAlternateScreen()
 
             $Core.IsSuspendedForResize = $false
             $Core.PendingScreenClear   = $true
 
-            $Core.PlaybackPanel.Activate($Context)
-            $Core.DirectoryPanel.Activate($Context)
-            $Core.PlaylistPanel.Activate($Context)
-            $Core.FooterPanel.Activate($Context)
+            If($Core.PlaybackPanel.IsActive() -EQ $false) {
+                $Core.PlaybackPanel.Activate($Context)
+            }
+
+            If($Core.DirectoryPanel.IsActive() -EQ $false) {
+                $Core.DirectoryPanel.Activate($Context)
+            }
+
+            If($Core.PlaylistPanel.IsActive() -EQ $false) {
+                $Core.PlaylistPanel.Activate($Context)
+            }
+
+            If($Core.FooterPanel.IsActive() -EQ $false) {
+                $Core.FooterPanel.Activate($Context)
+            }
 
             $Core.PlaybackPanel.SetAllElementsDirty()
             $Core.DirectoryPanel.SetAllElementsDirty()
@@ -79,8 +91,15 @@ Class PBStateMainPlayer : SMState {
                         Break
                     }
 
-                    If(($KeyInfo.Key -EQ [ConsoleKey]::G) -OR ($KeyInfo.Key -EQ [ConsoleKey]::F2)) {
+                    If($KeyInfo.Key -EQ [ConsoleKey]::G) {
                         $Core.AppState.Trigger('OpenDirectoryPrompt', $Context)
+                        $DidTransition = $true
+
+                        Break
+                    }
+
+                    If($KeyInfo.Key -EQ [ConsoleKey]::F2) {
+                        $Core.AppState.Trigger('OpenPodcastMode', $Context)
                         $DidTransition = $true
 
                         Break
@@ -262,6 +281,8 @@ Class PBStateMainPlayer : SMState {
             }
 
             $Core.MediaPlayer.Update($DeltaTime)
+            $Core.UpdateActivePodcastProgress($DeltaTime)
+            $Core.PodcastService.PollAsyncOperations()
             $Core.PlaybackPanel.SyncFromPlayer($Core.MediaPlayer, $Core.Playlist)
 
             [List[ConsoleKeyInfo]]$EmptyKeys = [List[ConsoleKeyInfo]]::new()

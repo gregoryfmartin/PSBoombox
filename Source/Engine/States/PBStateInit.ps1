@@ -91,11 +91,13 @@ Class PBStateInit : SMState {
             }
 
             $Core.EqualizerService.Load()
+            $Core.PodcastService.Load()
             $Core.MediaPlayer.ApplyEqualizerFromService()
             $Core.NotificationService.Initialize($Core.IsHeadlessMode)
 
             $Core.DirectoryPanel.SyncFromService($Core.DirectoryService, '')
             $Core.PlaylistPanel.SyncFromPlaylist($Core.Playlist, 0)
+            $Core.SyncPodcastPanelsFromState()
             $Core.PlaybackPanel.SyncFromPlayer($Core.MediaPlayer, $Core.Playlist)
 
             If($Core.PendingStartupError -EQ $true) {

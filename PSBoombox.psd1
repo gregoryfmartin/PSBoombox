@@ -10,7 +10,7 @@
 RootModule = 'PSBoombox.psm1'
 
 # Version number of this module.
-ModuleVersion = '1.7.2'
+ModuleVersion = '2.0.0'
 
 # Supported PSEditions
 CompatiblePSEditions = @('Core')
@@ -33,6 +33,12 @@ Description = 'PSBoombox is a native Windows PowerShell text-based media player.
 # Minimum version of the PowerShell engine required by this module
 PowerShellVersion = '7.0'
 
+# Modules that must be imported into the global environment prior to importing this module
+RequiredModules = @(
+    @{ ModuleName = 'BurntToast'; RequiredVersion = '1.1.0' },
+    @{ ModuleName = 'Sixel';      RequiredVersion = '0.7.1' }
+)
+
 # Functions to export from this module
 FunctionsToExport = @('Start-PSBoombox')
 
@@ -49,7 +55,7 @@ AliasesToExport = @()
 PrivateData = @{
 
     PSData = @{
-        Tags = @('Media', 'Audio', 'Player', 'TUI', 'ANSI', 'Windows')
+        Tags = @('Media', 'Audio', 'Player', 'TUI', 'ANSI', 'Windows', 'Podcasts')
         ProjectUri = 'https://github.com/gregoryfmartin/PSBoombox'
     }
 

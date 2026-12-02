@@ -153,6 +153,22 @@ Class UIListItem : UIBase {
         $this.ApplyVisuals()
     }
 
+    [Void]BindData(
+        [String]$LabelText,
+        [Object]$Tag,
+        [Boolean]$IsSelected,
+        [Boolean]$IsPlaying,
+        [TrueColor]$CustomActiveColor
+    ) {
+        $this.LabelText         = ($null -EQ $LabelText) ? '' : $LabelText
+        $this.Tag               = $Tag
+        $this.IsSelected        = $IsSelected
+        $this.IsPlaying         = $IsPlaying
+        $this.CustomActiveColor = $CustomActiveColor
+
+        $this.ApplyVisuals()
+    }
+
     [TrueColor]ResolveForegroundColor() {
         If($this.IsActive() -EQ $false) {
             Return [ColorLibrary]::UIListItemInactive

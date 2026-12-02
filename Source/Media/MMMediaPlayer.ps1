@@ -371,11 +371,27 @@ Class MMMediaPlayer {
         Return [MMWinMMNative]::GetShortPath($TempPath)
     }
 
+    Static [Boolean]IsRemoteUri(
+        [String]$PathOrUrl
+    ) {
+        If([String]::IsNullOrWhiteSpace($PathOrUrl) -EQ $true) {
+            Return $false
+        }
+
+        [String]$Trimmed = $PathOrUrl.Trim()
+
+        Return ($Trimmed.StartsWith('http://', [StringComparison]::OrdinalIgnoreCase) -EQ $true) -OR ($Trimmed.StartsWith('https://', [StringComparison]::OrdinalIgnoreCase) -EQ $true)
+    }
+
     [Boolean]ShouldUseNativeEngine(
         [MMTrackInfo]$Track
     ) {
         If($null -EQ $Track) {
             Return $false
+        }
+
+        If([MMMediaPlayer]::IsRemoteUri($Track.FullPath) -EQ $true) {
+            Return $true
         }
 
         Return ($Track.Extension -IN [MMDirectoryService]::NativeAudioExtensions)
@@ -416,7 +432,9 @@ Class MMMediaPlayer {
     [Boolean]LoadAndPlay(
         [MMTrackInfo]$Track
     ) {
-        If(($null -EQ $Track) -OR ([File]::Exists($Track.FullPath) -EQ $false)) {
+        [Boolean]$IsRemote = ($null -NE $Track) -AND ([MMMediaPlayer]::IsRemoteUri($Track.FullPath) -EQ $true)
+
+        If(($null -EQ $Track) -OR (($IsRemote -EQ $false) -AND ([File]::Exists($Track.FullPath) -EQ $false))) {
             $this.LastError = ($null -NE $Track) ? "Track file not found: $($Track.FullPath)" : 'No track specified.'
 
             If($this.PlaybackStateMachine.CurrentState -NE [SMPlaybackStateMachine]::StateStopped) {
@@ -454,7 +472,7 @@ Class MMMediaPlayer {
 
             [Boolean]$NativeOpened = $this.NativeEngine.LoadAndPlay($Track.FullPath)
 
-            If(($NativeOpened -EQ $false) -AND ($Track.Extension -EQ '.mp3')) {
+            If(($NativeOpened -EQ $false) -AND ($IsRemote -EQ $false) -AND ($Track.Extension -EQ '.mp3')) {
                 Try {
                     [String]$StagedMp3Path = $this.CreateStagedPlaybackFile($Track.FullPath, $true)
                     $NativeOpened          = $this.NativeEngine.LoadAndPlay($StagedMp3Path)
@@ -463,7 +481,7 @@ Class MMMediaPlayer {
                 }
             }
 
-            If(($NativeOpened -EQ $false) -AND ($Track.FullPath.Length -GT 120)) {
+            If(($NativeOpened -EQ $false) -AND ($IsRemote -EQ $false) -AND ($Track.FullPath.Length -GT 120)) {
                 [String]$ShortPath = [MMWinMMNative]::GetShortPath($Track.FullPath)
 
                 If(($ShortPath.Length -GT 0) -AND ($ShortPath -NE $Track.FullPath)) {
@@ -475,7 +493,7 @@ Class MMMediaPlayer {
                 $this.CleanupStagedFile()
 
                 [String]$NativeErr = $this.NativeEngine.LastError
-                $this.LastError    = "Unable to open '$($Track.FileName)': $($NativeErr)"
+                $this.LastError    = ($IsRemote -EQ $true) ? "Stream failed for '$($Track.DisplayName)': $($NativeErr) (Press D to download episode locally.)" : "Unable to open '$($Track.FileName)': $($NativeErr)"
 
                 $this.PlaybackStateMachine.Trigger([SMPlaybackStateMachine]::TransitionLoadFailed, $Ctx)
                 $this.NotifyStateChanged()
