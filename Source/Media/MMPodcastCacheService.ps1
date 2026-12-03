@@ -339,10 +339,11 @@ Class MMPodcastCacheService {
         Return [Path]::Combine([Environment]::GetFolderPath([Environment+SpecialFolder]::UserProfile), 'Music', 'PSBoombox', 'Podcasts')
     }
 
-    [String]BuildEpisodeDownloadPath(
-        [MMPodcastEpisode]$Episode
+    [String]BuildEpisodeDownloadPathUnderRoot(
+        [MMPodcastEpisode]$Episode,
+        [String]$RootDirectory
     ) {
-        [String]$Root       = $this.GetDownloadRoot()
+        [String]$Root       = ([String]::IsNullOrWhiteSpace($RootDirectory) -EQ $false) ? $RootDirectory.Trim() : $this.GetDownloadRoot()
         [String]$ShowFolder = [MMPodcastCacheService]::SanitizePathSegment($Episode.ShowTitle, 'Podcast')
         [String]$DatePrefix = $Episode.GetPublishedDisplayDate()
         [String]$EpBase     = [MMPodcastCacheService]::SanitizePathSegment($Episode.Title, 'Episode')
@@ -356,6 +357,116 @@ Class MMPodcastCacheService {
         [String]$FileName = "$($Stem)$($Ext)"
 
         Return [Path]::GetFullPath([Path]::Combine($Root, $ShowFolder, $FileName))
+    }
+
+    [String]BuildEpisodeDownloadPath(
+        [MMPodcastEpisode]$Episode
+    ) {
+        Return $this.BuildEpisodeDownloadPathUnderRoot($Episode, $this.GetDownloadRoot())
+    }
+
+    Static [Boolean]IsPathInsideDirectory(
+        [String]$FilePath,
+        [String]$DirectoryPath
+    ) {
+        If(([String]::IsNullOrWhiteSpace($FilePath) -EQ $true) -OR ([String]::IsNullOrWhiteSpace($DirectoryPath) -EQ $true)) {
+            Return $false
+        }
+
+        Try {
+            [String]$FullFile = [Path]::GetFullPath($FilePath.Trim())
+            [String]$FullDir  = [Path]::GetFullPath($DirectoryPath.Trim()).TrimEnd('\', '/')
+
+            If($FullDir.Length -EQ 0) {
+                Return $false
+            }
+
+            [String]$DirPrefix = "$($FullDir)$([Path]::DirectorySeparatorChar)"
+
+            Return $FullFile.StartsWith($DirPrefix, [StringComparison]::OrdinalIgnoreCase)
+        } Catch {
+            Return $false
+        }
+    }
+
+    [Void]TryPruneEmptyParentDirectory(
+        [String]$FilePath,
+        [String]$StopAtRoot
+    ) {
+        If(([String]::IsNullOrWhiteSpace($FilePath) -EQ $true) -OR ([String]::IsNullOrWhiteSpace($StopAtRoot) -EQ $true)) {
+            Return
+        }
+
+        Try {
+            [String]$ParentDir = [Path]::GetDirectoryName([Path]::GetFullPath($FilePath.Trim()))
+            [String]$RootNorm  = [Path]::GetFullPath($StopAtRoot.Trim()).TrimEnd('\', '/')
+
+            If(([String]::IsNullOrWhiteSpace($ParentDir) -EQ $true) -OR ([Directory]::Exists($ParentDir) -EQ $false)) {
+                Return
+            }
+
+            [String]$ParentNorm = $ParentDir.TrimEnd('\', '/')
+
+            If([String]::Equals($ParentNorm, $RootNorm, [StringComparison]::OrdinalIgnoreCase) -EQ $true) {
+                Return
+            }
+
+            If([MMPodcastCacheService]::IsPathInsideDirectory($ParentDir, $StopAtRoot) -EQ $false) {
+                Return
+            }
+
+            If([Directory]::GetFileSystemEntries($ParentDir).Length -EQ 0) {
+                [Directory]::Delete($ParentDir, $false)
+            }
+        } Catch {
+            # IGNORE CLEANUP ERRORS FOR EMPTY SUBDIRECTORIES
+        }
+    }
+
+    [Boolean]MoveManagedEpisodeFile(
+        [String]$SourcePath,
+        [String]$DestinationPath,
+        [String]$OldRootDirectory
+    ) {
+        If(([String]::IsNullOrWhiteSpace($SourcePath) -EQ $true) -OR ([String]::IsNullOrWhiteSpace($DestinationPath) -EQ $true)) {
+            Return $false
+        }
+
+        If([File]::Exists($SourcePath) -EQ $false) {
+            Return $false
+        }
+
+        Try {
+            [String]$FullSource = [Path]::GetFullPath($SourcePath.Trim())
+            [String]$FullDest   = [Path]::GetFullPath($DestinationPath.Trim())
+
+            If([String]::Equals($FullSource, $FullDest, [StringComparison]::OrdinalIgnoreCase) -EQ $true) {
+                Return $true
+            }
+
+            [String]$DestDir = [Path]::GetDirectoryName($FullDest)
+
+            If(([String]::IsNullOrWhiteSpace($DestDir) -EQ $false) -AND ([Directory]::Exists($DestDir) -EQ $false)) {
+                $null = [Directory]::CreateDirectory($DestDir)
+            }
+
+            If([File]::Exists($FullDest) -EQ $true) {
+                [File]::Delete($FullDest)
+            }
+
+            Try {
+                [File]::Move($FullSource, $FullDest)
+            } Catch [IOException] {
+                [File]::Copy($FullSource, $FullDest, $true)
+                [File]::Delete($FullSource)
+            }
+
+            $this.TryPruneEmptyParentDirectory($FullSource, $OldRootDirectory)
+
+            Return $true
+        } Catch {
+            Return $false
+        }
     }
 
     [String]ResolveLocalDownloadPath(

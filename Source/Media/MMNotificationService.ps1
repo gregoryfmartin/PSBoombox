@@ -335,7 +335,8 @@ Class MMNotificationService {
         $this.WorkerAsyncResult = $this.WorkerPowerShell.BeginInvoke()
     }
 
-    [Hashtable]ToggleEnabled(
+    [Hashtable]SetEnabled(
+        [Boolean]$Enabled,
         [String]$CurrentPlayingPath
     ) {
         If($this.IsModuleLoaded -EQ $false) {
@@ -348,7 +349,8 @@ Class MMNotificationService {
             }
         }
 
-        $this.IsEnabled = (-NOT $this.IsEnabled)
+        [Boolean]$DidChange = ($this.IsEnabled -NE $Enabled)
+        $this.IsEnabled     = $Enabled
 
         If($null -NE $this.ConfigService) {
             $this.ConfigService.SetBurntToastEnabled($this.IsEnabled)
@@ -359,7 +361,7 @@ Class MMNotificationService {
             $this.LastNotifiedTrackPath = ($null -EQ $CurrentPlayingPath) ? '' : $CurrentPlayingPath
 
             Return @{
-                Changed = $true
+                Changed = $DidChange
                 Enabled = $true
                 Message = 'BurntToast notifications: On'
             }
@@ -367,11 +369,17 @@ Class MMNotificationService {
             $this.DismissNotification()
 
             Return @{
-                Changed = $true
+                Changed = $DidChange
                 Enabled = $false
                 Message = 'BurntToast notifications: Off'
             }
         }
+    }
+
+    [Hashtable]ToggleEnabled(
+        [String]$CurrentPlayingPath
+    ) {
+        Return $this.SetEnabled((-NOT $this.IsEnabled), $CurrentPlayingPath)
     }
 
     [Void]DisablePersistedSetting() {

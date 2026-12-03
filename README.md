@@ -1,19 +1,19 @@
 # PSBoombox
 
 <p align="center">
-  <img src="Docs/Screenshots/PSBoomboxIcon512.png" />
+  <img src="Docs/Images/PSBoomboxIcon512.png" />
 </p>
 
 ## Version 2.0 "Boompod" is Here
 
 <p align="center">
-  <img src="Docs/Screenshots/PSBoomboxBoompodBannerLowRes.png" />
+  <img src="Docs/Images/PSBoomboxBoompodBannerLowRes.png" />
 </p>
 
 Norman Osborne ~~has officially endorsed~~  _still_ endorses PSBoombox.
 
 <p align="center">
-  <img src="Docs/Screenshots/PSBoomboxThing.jpg" />
+  <img src="Docs/Images/PSBoomboxThing.jpg" />
 </p>
 
 ---
@@ -33,7 +33,8 @@ PSBoombox will let you boom that box, all in the terminal. Inspired by [MOC](htt
 - Responsive layout. Will resize with the buffer window/pane. If the buffer drops below certain dimensions, you'll be smacked in your face.
 - Dark and light color themes for your eyelids to enjoy.
 - [Burnt Toast](https://github.com/Windos/BurntToast) integration for "Now Playing" updates.
-- Podcast subscriptions!
+- **Podcast Mode** (`F2`) with RSS + iTunes search/subscriptions, alphabetical sorting (`L`), complete offline downloads, and **Fullscreen Artwork & Show Notes** (`V`).
+- Centralized **Options Menu** (`F3`) with configurable Windows notifications, quit confirmation prompt, startup background feed refresh, and automatic completed episode cleanup.
 
 ---
 
@@ -43,7 +44,7 @@ PSBoombox will let you boom that box, all in the terminal. Inspired by [MOC](htt
 | --- | --- |
 | **Operating System** | **Windows 10 / Windows 11** - Plans to look at Mac and Linux are forthcoming. |
 | **PowerShell** | **PowerShell Core 7.0+** Windows PowerShell 5.1 is not supported and likely won't be due to impending deprecation by Microsoft. |
-| **Terminal Emulator** | VT/ANSI terminal with **24-bit TrueColor** and **Unicode** glyph support. Tested with `Cascadia Code` and `Consolas` fonts. RMV with other fonts; I can't test everything. |
+| **Terminal Emulator** | VT/ANSI terminal with **24-bit TrueColor** and **Unicode** glyph support. Tested with `Cascadia Code`, `Consolas`, and `GeistMono Nerd Font` fonts. RMV with other fonts; I can't test everything. |
 | **Terminal Size** | Minimum **80 × 24** cells. Layout scales with your buffer size. |
 | **Audio Output** | Speakers. Your mouth isn't acceptable. |
 | **Dependencies** | Required: [`BurntToast`](https://github.com/Windos/BurntToast) (`v1.1.0`) for Windows Toast Notifications and [`Sixel`](https://www.powershellgallery.com/packages/Sixel) (`v0.7.1`) for Fullscreen Podcast Album Artwork rendering *(installed automatically via `Install-Module PSBoombox`)*. |
@@ -55,7 +56,11 @@ PSBoombox will let you boom that box, all in the terminal. Inspired by [MOC](htt
 PSBoombox is available on the PowerShell Gallery. Install, then import. Easy, peasy.
 
 <p align="center">
-  <img src="Docs/Images/PSBoomboxInstallationLight.png" />
+  <picture>
+    <source media="(prefers-color-scheme:dark") srcset="Docs/Images/PSBoomboxInstallationDark.png">
+    <source media="(prefers-color-scheme:light") srcset="Docs/Images/PSBoomboxInstallationLight.png">
+    <img alt="PSBoombox Installation" src="Docs/Images/PSBoomboxInstallationLight.png" />
+  </picture>
 </p>
 
 ---
@@ -75,7 +80,11 @@ Starting PSBoombox is really simple: `Start-PSBoombox`. There are several option
 ### Examples
 
 <p align="center">
-  <img src="Docs/Images/PSBoomboxInvocationLight.png" />
+  <picture>
+    <source media="(prefers-color-scheme:dark") srcset="Docs/Images/PSBoomboxInvocationDark.png">
+    <source media="(prefers-color-scheme:light") srcset="Docs/Images/PSBoomboxInvocationLight.png">
+    <img alt="PSBoombox Invocation" src="Docs/Images/PSBoomboxInvocationLight.png" />
+  </picture>
 </p>
 
 ---
@@ -110,7 +119,11 @@ Starting PSBoombox is really simple: `Start-PSBoombox`. There are several option
 ### Interface Overview
 
 <p align="center">
-  <img src="Docs/Images/PSBoomboxLocalMediaLight.png" />
+  <picture>
+    <source media="(prefers-color-scheme:dark") srcset="Docs/Images/PSBoomboxLocalMediaDark.png">
+    <source media="(prefers-color-scheme:light") srcset="Docs/Images/PSBoomboxLocalMediaLight.png">
+    <img alt="PSBoombox Local Media" src="Docs/Images/PSBoomboxLocalMediaLight.png" />
+  </picture>
 </p>
 
 The TUI divides the terminal into four regions:
@@ -129,13 +142,21 @@ The TUI divides the terminal into four regions:
 A Help dialog that provides all available keyboard shortcuts for each mode is available by pressing the `F1` key.
 
 <p align="center">
-  <img src="Docs/Images/PSBoomboxHelpDialogLight.png" />
+  <picture>
+    <source media="(prefers-color-scheme:dark") srcset="Docs/Images/PSBoomboxHelpDialogDark.png">
+    <source media="(prefers-color-scheme:light") srcset="Docs/Images/PSBoomboxHelpDialogLight.png">
+    <img alt="PSBoombox Help Dialog" src="Docs/Images/PSBoomboxHelpDialogLight.png" />
+  </picture>
 </p>
 
 The `Left` or `Right` arrow keys will cycle between the active tab (highlighted with italicized font). If the content stretches beyond the boundary of the window, a paging arrow will appear on the bottom-right or top-right side of the list to indicate this. You use the `Up` or `Down` arrow keys to page the list:
 
 <p align="center">
-  <img src="Docs/Images/PSBoomboxHelpNavigationLight.gif" width="75%" />
+  <picture>
+    <source media="(prefers-color-scheme:dark") srcset="Docs/Images/PSBoomboxHelpNavigationDark.gif" width="70%">
+    <source media="(prefers-color-scheme:light") srcset="Docs/Images/PSBoomboxHelpNavigationLight.gif" width="70%">
+    <img alt="PSBoombox Help Navigation" src="Docs/Images/PSBoomboxHelpNavigationLight.gif" width="70%" />
+  </picture>
 </p>
 
 ---
@@ -176,7 +197,11 @@ A full list of keyboard shortcuts can be found in the Help menu by pressing the 
 ### Jumping Directly to a Directory
 
 <p align="center">
-  <img src="Docs/Images/PSBoomboxDirJumpLight.gif" width="75%" />
+  <picture>
+    <source media="(prefers-color-scheme:dark") srcset="Docs/Images/PSBoomboxDirJumpDark.gif" width="70%">
+    <source media="(prefers-color-scheme:light") srcset="Docs/Images/PSBoomboxDirJumpLight.gif" width="70%">
+    <img alt="PSBoombox Directory Jump" src="Docs/Images/PSBoomboxDirJumpLight.gif" width="70%" />
+  </picture>
 </p>
 
 Press `G` from anywhere in the main screen to open the centered **Go to Directory** modal:
@@ -190,7 +215,11 @@ Press `G` from anywhere in the main screen to open the centered **Go to Director
 ### Saving Playlists
 
 <p align="center">
-  <img src="Docs/Images/PSBoomboxPlaylistSaveLight.png" />
+  <picture>
+    <source media="(prefers-color-scheme:dark") srcset="Docs/Images/PSBoomboxPlaylistSaveDark.png">
+    <source media="(prefers-color-scheme:light") srcset="Docs/Images/PSBoomboxPlaylistSaveLight.png">
+    <img alt="PSBoombox Playlist Save" src="Docs/Images/PSBoomboxPlaylistSaveLight.png" />
+  </picture>
 </p>
 
 Press `W` at any time on the main screen to open the **Save Playlist** modal:
@@ -204,7 +233,11 @@ Press `W` at any time on the main screen to open the **Save Playlist** modal:
 ### Tuning the Equalizer (`E`)
 
 <p align="center">
-  <img src="Docs/Images/PSBoomboxEqualizerLight.png" />
+  <picture>
+    <source media="(prefers-color-scheme:dark") srcset="Docs/Images/PSBoomboxEqualizerDark.png">
+    <source media="(prefers-color-scheme:light") srcset="Docs/Images/PSBoomboxEqualizerLight.png">
+    <img alt="PSBoombox Equalizer" src="Docs/Images/PSBoomboxEqualizerLight.png" />
+  </picture>
 </p>
 
 Press `E` from anywhere on the main screen to open the centered **Equalizer (10-Band ISO)** modal while audio continues playing smoothly:
@@ -219,7 +252,11 @@ Press `E` from anywhere on the main screen to open the centered **Equalizer (10-
 ### Visualizer Mode (`V`)
 
 <p align="center">
-  <img src="Docs/Images/PSBoomboxVisualizationsLight.gif" width="70%" />
+  <picture>
+    <source media="(prefers-color-scheme:dark") srcset="Docs/Images/PSBoomboxVisualizationsDark.gif" width="70%">
+    <source media="(prefers-color-scheme:light") srcset="Docs/Images/PSBoomboxVisualizationsLight.gif" width="70%">
+    <img alt="PSBoombox Visualizations" src="Docs/Images/PSBoomboxVisualizationsLight.gif" width="70%"/>
+  </picture>
 </p>
 
 Press `V` from the main Playlist Mode screen to enter full-screen **Visualizer Mode** (`PSBoombox` always starts in Playlist Mode on launch):
@@ -233,13 +270,21 @@ Press `V` from the main Playlist Mode screen to enter full-screen **Visualizer M
   3. **Braille Oscilloscope** — High-resolution `2 × 4` Unicode Braille waveform plotter with bass-reactive gradients.
   4. **Radial Pulse** — Aspect-corrected concentric expanding rings and starburst field driven by live bass, mid, and treble energy.
   5. **Spectrogram Waterfall** — Scrolling time-frequency heat map rendered at 2× vertical resolution with paired half-blocks (`▀`).
-- **Controls & Auto-Return**: Global media controls (`Space`, `N`, `P`, `S`, `+`, `-`, `M`, `R`, `H`, `B`, `Q`) remain active while Equalizer/Modal prompts (`E`, `G`, `W`) are disabled. Press `V` to return to Playlist Mode at any time, or stop playback (`S` / end of playlist) to return automatically.
+- **Controls & Auto-Return**: Global media controls (`Space`, `N`, `P`, `S`, `+`, `-`, `M`, `R`, `H`, `Q`) remain active while Equalizer/Modal prompts (`E`, `G`, `W`) are disabled. Press `V` to return to Playlist Mode at any time, or stop playback (`S` / end of playlist) to return automatically. *(Visualizer Mode applies to Local Media Mode; pressing `V` in Podcast Mode opens Fullscreen Artwork & Show Notes instead.)*
 
 ---
 
 ### Customizing Color Themes (`T`)
 
-Press `T` from the main screen to open the tabbed **Themes** selector modal, organizing 21 embedded palettes (all 20 [Gogh](https://github.com/Gogh-Co/Gogh) schemes plus `PSBoombox Default`) across **Dark** and **Light** tabs:
+<p align="center">
+  <picture>
+    <source media="(prefers-color-scheme:dark") srcset="Docs/Images/PSBoomboxThemesDark.png">
+    <source media="(prefers-color-scheme:light") srcset="Docs/Images/PSBoomboxThemesLight.png">
+    <img alt="PSBoombox Themes" src="Docs/Images/PSBoomboxThemesLight.png" />
+  </picture>
+</p>
+
+Press `T` from the main or Podcast screen to open the tabbed **Themes** selector modal, organizing 21 embedded palettes (20 [Gogh](https://github.com/Gogh-Co/Gogh) schemes plus `PSBoombox Default`) across **Dark** and **Light** tabs:
 
 - **Dark Tab (`11`)**: `PSBoombox Default`, `Catppuccin Mocha`, `Dracula`, `Gruvbox Dark`, `Nord`, `One Dark`, `Tokyo Night`, `Solarized Dark`, `Everforest Dark`, `Rose Pine`, `Monokai Dark`.
 - **Light Tab (`10`)**: `Catppuccin Latte`, `Gruvbox Light`, `Solarized Light`, `One Light`, `GitHub Light`, `Tokyo Night Light`, `Everforest Light`, `Rose Pine Dawn`, `Nord Light`, `Ayu Light`.
@@ -248,36 +293,110 @@ Press `T` from the main screen to open the tabbed **Themes** selector modal, org
 
 ---
 
+### Options Menu (`F3`)
+
+Press `F3` from either Local Media Mode or Podcast Mode to open the tabbed **Options** modal with explicit **`[ Save ]`** and **`[ Cancel ]`** controls. Changes only persist to `%APPDATA%\PSBoombox\config.json` when you select **Save** (pressing `Esc` or `Cancel` discards unsaved edits).
+
+#### General Tab
+
+<p align="center">
+  <picture>
+    <source media="(prefers-color-scheme:dark") srcset="Docs/Images/PSBoomboxOptionsGeneralDark.png">
+    <source media="(prefers-color-scheme:light") srcset="Docs/Images/PSBoomboxOptionsGeneralLight.png">
+    <img alt="PSBoombox Options General" src="Docs/Images/PSBoomboxOptionsGeneralLight.png" />
+  </picture>
+</p>
+
+- **Enable BurntToast desktop notifications**: Turns Windows "Now Playing" toast notifications on or off (defaults to **off**).
+- **Prompt before quitting**: Intercepts quit requests (`Q`, or `Esc` on the main/Podcast screens) with a confirmation dialog (defaults to **on**). Focusing defaults to **`[ Cancel ]`** to prevent accidental exits:
+
+<p align="center">
+  <picture>
+    <source media="(prefers-color-scheme:dark") srcset="Docs/Images/PSBoomboxQuitConfirmDark.png">
+    <source media="(prefers-color-scheme:light") srcset="Docs/Images/PSBoomboxQuitConfirmLight.png">
+    <img alt="PSBoombox Quit Confirm" src="Docs/Images/PSBoomboxQuitConfirmLight.png" />
+  </picture>
+</p>
+
+#### Podcasts Tab
+
+<p align="center">
+  <picture>
+    <source media="(prefers-color-scheme:dark") srcset="Docs/Images/PSBoomboxOptionsPodcastsDark.png">
+    <source media="(prefers-color-scheme:light") srcset="Docs/Images/PSBoomboxOptionsPodcastsLight.png">
+    <img alt="PSBoombox Options Podcasts" src="Docs/Images/PSBoomboxOptionsPodcastsLight.png" />
+  </picture>
+</p>
+
+- **Refresh podcast feeds on program start**: When enabled, asynchronously refreshes all subscribed feeds in the background at launch and reports progress in the status footer (defaults to **off**).
+- **Keep completed downloads (`0`–`99` days)**: Numeric dial controlling automatic cleanup of local downloaded episodes after completion—triggered when an episode finishes naturally or is manually marked played (`K`). Defaults to **`7` days**; setting **`0`** enables permanent retention. Active playing episodes are always skipped.
+- **Podcast download directory**: Configures where complete episode downloads are saved (leave blank to reset to `%USERPROFILE%\Music\PSBoombox\Podcasts`). If previously managed podcast files exist in the outgoing folder when changing paths, PSBoombox prompts you to either **Move Files** (relocating tracked podcast files and stopping active playback/downloads if needed) or **Leave Orphaned** (clearing references in `podcasts.json` while leaving the old files untouched on disk).
+
+---
+
+### Podcast Mode (`F2`)
+
+<p align="center">
+  <picture>
+    <source media="(prefers-color-scheme:dark") srcset="Docs/Images/PSBoomboxPodcastModeDark.png">
+    <source media="(prefers-color-scheme:light") srcset="Docs/Images/PSBoomboxPodcastModeLight.png">
+    <img alt="PSBoombox Podcast Mode" src="Docs/Images/PSBoomboxPodcastModeLight.png" />
+  </picture>
+</p>
+
+PSBoombox includes a dedicated **Podcast Mode** (`F2`) backed by RSS/iTunes feeds, persisted in `%APPDATA%\PSBoombox\podcasts.json`, with persistent cover art and pre-computed terminal graphics sidecars cached under `%APPDATA%\PSBoombox\Podcasts\AlbumArtworkCache\` via the `Sixel` module (**Kitty Graphics Protocol** → **Sixel** → **24-bit Half-Block ANSI**).
+
+- **Video & Unsupported Audio Protection**: Feeds that contain only video (`video/*`, `.m4v`, `<podcast:medium>video</podcast:medium>`) or unsupported audio formats (e.g., Ogg Vorbis, Opus) are rejected during subscription; hybrid feeds automatically filter out unplayable items.
+- **Stream vs. Download & Custom Download Folder**: Play episodes immediately via HTTP streaming (`Enter`), or download them completely (`D`, `↓` badge) to `%USERPROFILE%\Music\PSBoombox\Podcasts` (configurable via **`F3` Options → Podcasts** and stored in `config.json` under `Podcasts.DownloadDirectory`). Changing the download directory prompts to **Move Files** (relocating previously managed downloads cleanly, stopping active playback/download if needed) or **Leave Orphaned** (clearing references and leaving existing files unmanaged on disk).
+- **Startup Feed Refresh & Completed Download Retention**: Configure **`F3` Options → Podcasts** to optionally refresh all subscribed feeds asynchronously in the background at launch (`RefreshOnStartup`, default `false`), and set how many days (`0–99`, default `7`, `0` = permanent retention) to keep local downloads after episodes finish or are manually marked played (`CompletedRetentionDays`).
+- **Subscriptions & Episodes Panes**: Browse subscribed shows on the left (`Subscriptions`) with unplayed episode counts (`(N)`), and browse episodes on the right (`Episodes`) via a virtualized row list with status badges (`▶` playing, `↓` downloaded locally, `●` unplayed, `✓` played). Press **`L`** in Podcast Mode to sort subscribed shows alphabetically (**`A → Z`**) and persist the order to `podcasts.json`.
+- **Subscribing & Searching (`A`)**: Press `A` to subscribe by direct RSS 2.0 feed URL or search keywords live via the iTunes Search API. PSBoombox rejects video-only feeds, and filters unsupported audio formats automatically.
+
+<p align="center">
+  <picture>
+    <source media="(prefers-color-scheme:dark") srcset="Docs/Images/PSBoomboxPodcastSubscribeDark.png">
+    <source media="(prefers-color-scheme:light") srcset="Docs/Images/PSBoomboxPodcastSubscribeLight.png">
+    <img alt="PSBoombox Podcast Subscribe" src="Docs/Images/PSBoomboxPodcastSubscribeLight.png" />
+  </picture>
+</p>
+
+- **Streaming & Full Downloads**: Press `Enter` on an episode to play its local download or stream directly over HTTP (auto-resuming saved playback positions). Press `D` to download an episode completely to your Podcast download directory (or cancel an active download), and press `Delete` / `X` to delete local downloads or unsubscribe from a show.
+- **Fullscreen Artwork & Show Notes (`V`)**: Press `V` in Podcast Mode on a playing or selected episode to enter Fullscreen Artwork & Show Notes view. Cover art is converted via the **`Sixel`** module (**Kitty Graphics Protocol** → **Sixel** → **24-bit Half-Block ANSI**) with disk sidecar caching, displayed alongside a five-line metadata block (Show, Episode, Author, Date, and color-coded `Source`—green for local downloads, yellow for HTTP streams), seek bar, and scrollable show notes.
+
+<p align="center">
+  <picture>
+    <source media="(prefers-color-scheme:dark") srcset="Docs/Images/PSBoomboxPodcastFullscreenDark.png">
+    <source media="(prefers-color-scheme:light") srcset="Docs/Images/PSBoomboxPodcastFullscreenLight.png">
+    <img alt="PSBoombox Podcast Fullscreen" src="Docs/Images/PSBoomboxPodcastFullscreenLight.png" />
+  </picture>
+</p>
+
+---
+
 ## Burnt Toast Notifications
 
-PSBoombox offers [Burnt Toast](https://github.com/Windos/BurntToast) notification support. This used to be optional, but now it's just there. Deal with it. Because it's now a hard dependency, when you install PSBoombox from the Gallery, it'll pull it in for you.
+PSBoombox offers [Burnt Toast](https://github.com/Windos/BurntToast) notification support. Because `BurntToast` (`v1.1.0`) is a hard dependency, installing PSBoombox from the Gallery pulls it in automatically.
 
-In PSBoombox, you can toggle the notification feature with the `B` key. It defaults to **off** on first launch, and once toggled, your preference is persisted in `%APPDATA%\PSBoombox\config.json` and restored automatically on future runs (provided `BurntToast` is imported in the session).
+In PSBoombox, you can enable or disable desktop notifications inside the **Options** menu (`F3` → **General** tab → `Enable BurntToast desktop notifications` → **Save**). It defaults to **off** on first launch, and once saved, your preference is persisted in `%APPDATA%\PSBoombox\config.json` and restored automatically on future runs (provided `BurntToast` is imported in the session).
 
-![PSBoombox BT Turn On](Docs/Screenshots/PSBoomboxBT0003.png)
-
-If the Burnt Toast module isn't available in your current session when you press `B`, you'll get a status warning instead:
-
-![PSBoombox BT Unavailable](Docs/Screenshots/PSBoomboxBT0005.png)
-
-If Burnt Toast notifications are enabled in `config.json`, but `BurntToast` was **not** imported before launching PSBoombox, a startup **BurntToast Not Loaded** notice modal is displayed:
-
-![PSBoombox BT Mismatch Notification](Docs/Screenshots/PSBoomboxBT0006.png)
-
-- Press `Q` to quit cleanly so you can import `BurntToast` and relaunch (keeping notifications enabled in `config.json`).
-- Press `Enter`, `Space`, or `Esc` to continue without notifications (which silently sets `BurntToastEnabled` back to `false` in `config.json`).
-
-You also use the `B` key to toggle the feature **off**:
-
-![PSBoombox BT Turn Off](Docs/Screenshots/PSBoomboxBT0004.png)
+<p align="center">
+  <picture>
+    <source media="(prefers-color-scheme:dark") srcset="Docs/Images/PSBoomboxOptionsGeneralDark.png">
+    <source media="(prefers-color-scheme:light") srcset="Docs/Images/PSBoomboxOptionsGeneralLight.png">
+    <img alt="PSBoombox Options General" src="Docs/Images/PSBoomboxOptionsGeneralLight.png" />
+  </picture>
+</p>
 
 With the feature turned **on**, a notification will appear in the Notification Center **only when a song starts (or changes):**
 
-![PSBoombox BT Notification Sample A](Docs/Screenshots/PSBoomboxBT0001.png)
+<p align="center">
+  <picture>
+    <source media="(prefers-color-scheme:dark") srcset="Docs/Images/PSBoomboxNotificationDark.png">
+    <source media="(prefers-color-scheme:light") srcset="Docs/Images/PSBoomboxNotificationLight.png">
+    <img alt="PSBoombox Notification" src="Docs/Images/PSBoomboxNotificationLight.png" />
+  </picture>
+</p>
 
-Windows will tuck this notification into the Notification Center:
-
-![PSBoombox BT Notification Sample B](Docs/Screenshots/PSBoomboxBT0002.png)
 
 A few notes on Burnt Toast functionality:
 
@@ -287,7 +406,7 @@ A few notes on Burnt Toast functionality:
 
 ### Technical Note on Burnt Toast
 
-Burnt Toast has been marked as archived by the original author. PSBoombox has been tested and works against the 1.1.0 version. If a new maintainer takes over the project, PSBoombox will be tested against future versions since it's a weak dependency.
+Burnt Toast has been marked as archived by the original author. PSBoombox is tested and version-locked against **`BurntToast` v1.1.0** via `RequiredModules` in `PSBoombox.psd1`.
 
 ---
 
@@ -297,28 +416,13 @@ PSBoombox stores all persisted application settings in a single centralized file
 
 The configuration is organized into grouped sections:
 
-```json
-{
-  "Version": 1,
-  "Theme": {
-    "ActiveTheme": "PSBoombox Default",
-    "CustomThemePath": ""
-  },
-  "Equalizer": {
-    "Enabled": false,
-    "ActivePreset": "Flat",
-    "PreampDb": 0,
-    "Bands": [0, 0, 0, 0, 0, 0, 0, 0, 0, 0],
-    "UserPresets": []
-  },
-  "Notifications": {
-    "BurntToastEnabled": false
-  },
-  "Podcasts": {
-    "DownloadDirectory": ""
-  }
-}
-```
+<p align="center">
+  <picture>
+    <source media="(prefers-color-scheme:dark") srcset="Docs/Images/PSBoomboxConfigurationDark.png">
+    <source media="(prefers-color-scheme:light") srcset="Docs/Images/PSBoomboxConfigurationLight.png">
+    <img alt="PSBoombox Configuration" src="Docs/Images/PSBoomboxConfigurationLight.png" />
+  </picture>
+</p>
 
 - **Legacy Migration *(Deprecated)*:** When launching without an existing `config.json`, PSBoombox automatically imports settings from any legacy `%APPDATA%\PSBoombox\theme.json` and `equalizer.json` files into `config.json` and removes the legacy files once migrated. This one-time migration path is deprecated and will be removed in a future release.
 - **Malformed JSON Resilience:** If `config.json` (or an individual section/field) contains invalid JSON or unexpected types after a manual edit, PSBoombox falls back to in-memory defaults for the affected values without blocking startup or overwriting the file on load.
@@ -333,6 +437,7 @@ The configuration is organized into grouped sections:
 | --- | --- |
 | `F1` | Open tabbed **Help** dialog (`Global`, `Playback`, `Pods`, `Viz`, `EQ`, `Themes`) |
 | `F2` | Toggle between Local Media Mode and **Podcast Mode** *(audio continues playing seamlessly)* |
+| `F3` | Open tabbed **Options** dialog (`General`: BurntToast notifications & prompt before quitting / `Podcasts`: startup refresh, completed retention, download folder) |
 | `Tab` / `Shift+Tab` | Cycle focus pane (`Directory Browser` / `Subscriptions` ↔ `Playlist` / `Episodes` ↔ `Playback Controls`) |
 | `Space` | Toggle Play / Pause *(when focused on a Playback Control button, activates that button)* |
 | `N` / `P` | Play Next / Previous track or episode |
@@ -346,8 +451,7 @@ The configuration is organized into grouped sections:
 | `T` | Open **Themes** selector modal (`Dark` / `Light`) |
 | `G` | Open **Go to Directory** modal *(Main Mode)* |
 | `W` | Open **Save Playlist** modal *(Main Mode)* |
-| `Q` / `Esc` | Quit PSBoombox cleanly |
-| `B` | Toggle the optional Burnt Toast notification feature on / off *(persisted to `%APPDATA%\PSBoombox\config.json`)* |
+| `Q` / `Esc` | Quit PSBoombox *(shows confirmation prompt when `Prompt before quitting` is enabled)* |
 
 ### Directory Browser (`Tab` → Left Pane)
 
@@ -395,6 +499,25 @@ The configuration is organized into grouped sections:
 | `Enter` | Submit modal (or invoke focused button) |
 | `Esc` | Cancel modal and return to Main Screen |
 
+### Options Modal (`F3`)
+
+| Key | Action |
+| --- | --- |
+| `Tab` / `Shift+Tab` / `Up` / `Down` | Move focus between Tab bar, option controls, `[ Save ]`, and `[ Cancel ]` |
+| `Left` / `Right` | Switch between **General** / **Podcasts** tabs *(on Tab bar)*, adjust retention days *(on dial)*, move text cursor, or toggle `[ Save ]` / `[ Cancel ]` |
+| `PageUp` / `PageDown` / `Home` / `End` | Step retention dial by ±10 days or jump to `0` (`Permanent`) / `99` |
+| `Space` / `Enter` | Toggle checkbox or activate focused `[ Save ]` / `[ Cancel ]` button |
+| `F3` / `Esc` | Cancel and discard unsaved changes |
+
+### Quit Confirmation (`Q`)
+
+| Key | Action |
+| --- | --- |
+| `Y` | Confirm quit and exit PSBoombox |
+| `N` / `Esc` | Cancel quit and return to the previous screen |
+| `Left` / `Right` / `Tab` | Switch between `[ Quit ]` and `[ Cancel ]` *(defaults to `[ Cancel ]`)* |
+| `Enter` / `Space` | Activate focused button |
+
 ### Equalizer Modal (`E`)
 
 | Key | Action |
@@ -423,7 +546,6 @@ The configuration is organized into grouped sections:
 | `S` | Stop playback and automatically return to Playlist Mode |
 | `+` / `-` / `M` | Adjust volume ±5% or toggle Mute |
 | `R` / `H` | Cycle Repeat mode / Toggle Shuffle |
-| `B` | Toggle Burnt Toast notifications on / off *(persisted to `%APPDATA%\PSBoombox\config.json`)* |
 | `Q` | Quit PSBoombox cleanly |
 
 ### Theme Selector Modal (`T`)
@@ -438,15 +560,11 @@ The configuration is organized into grouped sections:
 
 ### Podcast Mode (`F2`)
 
-PSBoombox includes a dedicated **Podcast Mode** (`F2`) backed by RSS 2.0 + Podcasting/iTunes feeds, persisted in `%APPDATA%\PSBoombox\podcasts.json`, with persistent cover art and pre-computed terminal graphics sidecars cached under `%APPDATA%\PSBoombox\Podcasts\AlbumArtworkCache\` via the `Sixel` module (**Kitty Graphics Protocol** → **Sixel** → **24-bit Half-Block ANSI**).
-
-- **Video & Unsupported Audio Protection**: Feeds that contain only video (`video/*`, `.m4v`, `<podcast:medium>video</podcast:medium>`) or unsupported audio formats (e.g., Ogg Vorbis, Opus) are rejected cleanly during subscription; hybrid feeds automatically filter out unplayable items.
-- **Stream vs. Download & Custom Download Folder**: Play episodes immediately via HTTP streaming (`Enter`), or download them completely (`D`, `↓` badge) to `%USERPROFILE%\Music\PSBoombox\Podcasts` (configurable via `L` and stored in `config.json` under `Podcasts.DownloadDirectory`).
-
 | Key | Action |
 | --- | --- |
 | `A` | Open **Subscribe / Search Podcast** modal *(enter direct RSS URL or search keywords via iTunes Search API)* |
-| `L` | Set global podcast download directory *(clear input to reset to `%USERPROFILE%\Music\PSBoombox\Podcasts`)* |
+| `F3` | Open **Options** modal *(configure startup feed refresh, completed download retention, and download directory)* |
+| `L` | Sort subscribed podcasts alphabetically (`A → Z`) *(persisted to `podcasts.json`)* |
 | `Enter` | Play local download if present, otherwise stream episode over HTTP *(auto-resumes saved position)* |
 | `D` | Download selected episode completely to the Podcast Download Directory *(or cancel active download)* |
 | `Delete` / `X` | Unsubscribe selected show *(Subscriptions pane)* or delete local downloaded file *(Episodes pane)* |

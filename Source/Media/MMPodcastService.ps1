@@ -152,9 +152,10 @@ Class MMPodcastService {
         }
 
         If($this.PlaybackProgress.ContainsKey($Episode.Guid) -EQ $true) {
-            [Hashtable]$Prog = $this.PlaybackProgress[$Episode.Guid]
-            $Episode.PositionMs = [Math]::Max(0, [Int]$Prog.PositionMs)
-            $Episode.Played     = [Boolean]$Prog.Played
+            [Hashtable]$Prog      = $this.PlaybackProgress[$Episode.Guid]
+            $Episode.PositionMs   = [Math]::Max(0, [Int]$Prog.PositionMs)
+            $Episode.Played       = [Boolean]$Prog.Played
+            $Episode.CompletedUtc = ($Prog.ContainsKey('CompletedUtc') -EQ $true) ? [String]$Prog.CompletedUtc : ''
 
             If(($Episode.DurationMs -LE 0) -AND ([Int]$Prog.DurationMs -GT 0)) {
                 $Episode.DurationMs = [Int]$Prog.DurationMs
@@ -201,13 +202,15 @@ Class MMPodcastService {
                     [Boolean]$Played  = ($null -NE $Entry.PSObject.Properties['Played']) ? [Boolean]$Entry.Played : $false
                     [String]$FId      = ($null -NE $Entry.PSObject.Properties['FeedId']) ? [String]$Entry.FeedId : ''
                     [String]$UpdUtc   = ($null -NE $Entry.PSObject.Properties['UpdatedUtc']) ? [String]$Entry.UpdatedUtc : ''
+                    [String]$CompUtc  = ($null -NE $Entry.PSObject.Properties['CompletedUtc']) ? [String]$Entry.CompletedUtc : ''
 
                     $this.PlaybackProgress[$Key] = @{
-                        FeedId     = $FId
-                        PositionMs = $PosMs
-                        DurationMs = $DurMs
-                        Played     = $Played
-                        UpdatedUtc = $UpdUtc
+                        FeedId       = $FId
+                        PositionMs   = $PosMs
+                        DurationMs   = $DurMs
+                        Played       = $Played
+                        UpdatedUtc   = $UpdUtc
+                        CompletedUtc = $CompUtc
                     }
                 }
             }
@@ -308,11 +311,12 @@ Class MMPodcastService {
 
             Foreach($Kv in $this.PlaybackProgress.GetEnumerator()) {
                 $ProgressMap[$Kv.Key] = [Ordered]@{
-                    FeedId     = $Kv.Value.FeedId
-                    PositionMs = $Kv.Value.PositionMs
-                    DurationMs = $Kv.Value.DurationMs
-                    Played     = $Kv.Value.Played
-                    UpdatedUtc = $Kv.Value.UpdatedUtc
+                    FeedId       = $Kv.Value.FeedId
+                    PositionMs   = $Kv.Value.PositionMs
+                    DurationMs   = $Kv.Value.DurationMs
+                    Played       = $Kv.Value.Played
+                    UpdatedUtc   = $Kv.Value.UpdatedUtc
+                    CompletedUtc = ($Kv.Value.ContainsKey('CompletedUtc') -EQ $true) ? [String]$Kv.Value.CompletedUtc : ''
                 }
             }
 
@@ -439,17 +443,55 @@ Class MMPodcastService {
             }
         }
 
+        [String]$NowUtc = [DateTimeOffset]::UtcNow.ToString('o')
+
+        If($IsFinished -EQ $true) {
+            If([String]::IsNullOrWhiteSpace($Episode.CompletedUtc) -EQ $true) {
+                $Episode.CompletedUtc = $NowUtc
+            }
+        } Else {
+            $Episode.CompletedUtc = ''
+        }
+
         $Episode.PositionMs = $SafePos
         $Episode.DurationMs = $SafeDur
         $Episode.Played     = $IsFinished
 
         $this.PlaybackProgress[$Episode.Guid] = @{
-            FeedId     = $Episode.FeedId
-            PositionMs = $SafePos
-            DurationMs = $SafeDur
-            Played     = $IsFinished
-            UpdatedUtc = [DateTimeOffset]::UtcNow.ToString('o')
+            FeedId       = $Episode.FeedId
+            PositionMs   = $SafePos
+            DurationMs   = $SafeDur
+            Played       = $IsFinished
+            UpdatedUtc   = $NowUtc
+            CompletedUtc = $Episode.CompletedUtc
         }
+    }
+
+    [Void]MarkEpisodeCompleted(
+        [MMPodcastEpisode]$Episode
+    ) {
+        If(($null -EQ $Episode) -OR ([String]::IsNullOrWhiteSpace($Episode.Guid) -EQ $true)) {
+            Return
+        }
+
+        [String]$NowUtc = [DateTimeOffset]::UtcNow.ToString('o')
+
+        If([String]::IsNullOrWhiteSpace($Episode.CompletedUtc) -EQ $true) {
+            $Episode.CompletedUtc = $NowUtc
+        }
+
+        $Episode.Played = $true
+
+        $this.PlaybackProgress[$Episode.Guid] = @{
+            FeedId       = $Episode.FeedId
+            PositionMs   = $Episode.PositionMs
+            DurationMs   = $Episode.DurationMs
+            Played       = $true
+            UpdatedUtc   = $NowUtc
+            CompletedUtc = $Episode.CompletedUtc
+        }
+
+        $null = $this.Save()
     }
 
     [Boolean]ToggleEpisodePlayed(
@@ -459,23 +501,249 @@ Class MMPodcastService {
             Return $false
         }
 
+        [String]$NowUtc = [DateTimeOffset]::UtcNow.ToString('o')
         $Episode.Played = ($Episode.Played -EQ $false)
 
         If($Episode.Played -EQ $false) {
-            $Episode.PositionMs = 0
+            $Episode.PositionMs   = 0
+            $Episode.CompletedUtc = ''
+        } Else {
+            $Episode.CompletedUtc = $NowUtc
         }
 
         $this.PlaybackProgress[$Episode.Guid] = @{
-            FeedId     = $Episode.FeedId
-            PositionMs = $Episode.PositionMs
-            DurationMs = $Episode.DurationMs
-            Played     = $Episode.Played
-            UpdatedUtc = [DateTimeOffset]::UtcNow.ToString('o')
+            FeedId       = $Episode.FeedId
+            PositionMs   = $Episode.PositionMs
+            DurationMs   = $Episode.DurationMs
+            Played       = $Episode.Played
+            UpdatedUtc   = $NowUtc
+            CompletedUtc = $Episode.CompletedUtc
         }
 
         $null = $this.Save()
 
         Return $Episode.Played
+    }
+
+    [Int]CleanupExpiredCompletedDownloads(
+        [String]$ActivePlayingGuid
+    ) {
+        [Int]$RetentionDays = ($null -NE $this.ConfigService) ? $this.ConfigService.PodcastCompletedRetentionDays : [PBConfigService]::DefaultPodcastRetentionDays
+
+        If($RetentionDays -LE 0) {
+            Return 0
+        }
+
+        [DateTimeOffset]$CutoffUtc = [DateTimeOffset]::UtcNow.AddDays(-$RetentionDays)
+        [String]$DownloadRoot      = $this.CacheService.GetDownloadRoot()
+        [Int]$DeletedCount         = 0
+
+        Foreach($Feed in $this.Subscriptions) {
+            If($null -EQ $Feed) {
+                Continue
+            }
+
+            Foreach($Ep in $Feed.Episodes) {
+                If(($null -EQ $Ep) -OR ($Ep.Played -EQ $false)) {
+                    Continue
+                }
+
+                If(([String]::IsNullOrWhiteSpace($ActivePlayingGuid) -EQ $false) -AND ([String]::Equals($Ep.Guid, $ActivePlayingGuid, [StringComparison]::Ordinal) -EQ $true)) {
+                    Continue
+                }
+
+                [String]$LocalPath = $this.CacheService.ResolveLocalDownloadPath($Ep)
+
+                If($LocalPath.Length -EQ 0) {
+                    Continue
+                }
+
+                [DateTimeOffset]$CompletedAt = [DateTimeOffset]::MinValue
+                [Boolean]$HasCompletedAt     = $false
+
+                If(([String]::IsNullOrWhiteSpace($Ep.CompletedUtc) -EQ $false) -AND ([DateTimeOffset]::TryParse($Ep.CompletedUtc, [Ref]$CompletedAt) -EQ $true)) {
+                    $HasCompletedAt = $true
+                } Elseif($this.PlaybackProgress.ContainsKey($Ep.Guid) -EQ $true) {
+                    [Hashtable]$Prog = $this.PlaybackProgress[$Ep.Guid]
+
+                    If(($Prog.ContainsKey('UpdatedUtc') -EQ $true) -AND ([String]::IsNullOrWhiteSpace([String]$Prog['UpdatedUtc']) -EQ $false)) {
+                        If([DateTimeOffset]::TryParse([String]$Prog['UpdatedUtc'], [Ref]$CompletedAt) -EQ $true) {
+                            $HasCompletedAt = $true
+                        }
+                    }
+                }
+
+                If($HasCompletedAt -EQ $false) {
+                    Try {
+                        [DateTime]$WriteUtc = [File]::GetLastWriteTimeUtc($LocalPath)
+                        $CompletedAt        = [DateTimeOffset]::new($WriteUtc, [TimeSpan]::Zero)
+                        $HasCompletedAt     = $true
+                    } Catch {
+                        $HasCompletedAt = $false
+                    }
+                }
+
+                If(($HasCompletedAt -EQ $true) -AND ($CompletedAt -LE $CutoffUtc)) {
+                    If($this.CacheService.DeleteDownloadedEpisode($LocalPath) -EQ $true) {
+                        $this.CacheService.TryPruneEmptyParentDirectory($LocalPath, $DownloadRoot)
+                        $Ep.LocalFilePath = ''
+                        $DeletedCount++
+                    }
+                }
+            }
+        }
+
+        If($DeletedCount -GT 0) {
+            $null = $this.Save()
+        }
+
+        Return $DeletedCount
+    }
+
+    [List[Hashtable]]GetManagedDownloadsInDirectory(
+        [String]$DirectoryPath
+    ) {
+        [List[Hashtable]]$Matches    = [List[Hashtable]]::new()
+        [HashSet[String]]$SeenPaths  = [HashSet[String]]::new([StringComparer]::OrdinalIgnoreCase)
+
+        If([String]::IsNullOrWhiteSpace($DirectoryPath) -EQ $true) {
+            Return $Matches
+        }
+
+        Foreach($Feed in $this.Subscriptions) {
+            If($null -EQ $Feed) {
+                Continue
+            }
+
+            Foreach($Ep in $Feed.Episodes) {
+                If($null -EQ $Ep) {
+                    Continue
+                }
+
+                [String]$FoundPath = ''
+
+                If(($Ep.LocalFilePath.Length -GT 0) -AND ([MMPodcastCacheService]::IsPathInsideDirectory($Ep.LocalFilePath, $DirectoryPath) -EQ $true) -AND ([File]::Exists($Ep.LocalFilePath) -EQ $true)) {
+                    $FoundPath = [Path]::GetFullPath($Ep.LocalFilePath)
+                } Else {
+                    [String]$Candidate = $this.CacheService.BuildEpisodeDownloadPathUnderRoot($Ep, $DirectoryPath)
+
+                    If([File]::Exists($Candidate) -EQ $true) {
+                        $FoundPath = [Path]::GetFullPath($Candidate)
+                    }
+                }
+
+                If(($FoundPath.Length -GT 0) -AND ($SeenPaths.Add($FoundPath) -EQ $true)) {
+                    $Matches.Add(@{
+                        Episode    = $Ep
+                        SourcePath = $FoundPath
+                    })
+                }
+            }
+        }
+
+        Return $Matches
+    }
+
+    [Hashtable]RelocateManagedDownloads(
+        [String]$OldDirectory,
+        [String]$NewDirectory
+    ) {
+        [List[Hashtable]]$Targets = $this.GetManagedDownloadsInDirectory($OldDirectory)
+        [Int]$MovedCount          = 0
+        [Int]$FailedCount         = 0
+
+        Foreach($Entry in $Targets) {
+            [MMPodcastEpisode]$Ep = $Entry.Episode
+            [String]$SrcPath      = [String]$Entry.SourcePath
+            [String]$DestPath     = $this.CacheService.BuildEpisodeDownloadPathUnderRoot($Ep, $NewDirectory)
+
+            If($this.CacheService.MoveManagedEpisodeFile($SrcPath, $DestPath, $OldDirectory) -EQ $true) {
+                $Ep.LocalFilePath = $DestPath
+                $MovedCount++
+            } Else {
+                $FailedCount++
+            }
+        }
+
+        $null = $this.Save()
+
+        Return @{
+            MovedCount  = $MovedCount
+            FailedCount = $FailedCount
+        }
+    }
+
+    [Boolean]SortSubscriptionsAscending() {
+        If($this.Subscriptions.Count -EQ 0) {
+            Return $false
+        }
+
+        [Comparison[MMPodcastFeed]]$Comparator = {
+            Param(
+                [MMPodcastFeed]$LeftFeed,
+                [MMPodcastFeed]$RightFeed
+            )
+
+            [String]$LeftTitle  = (($null -NE $LeftFeed) -AND ($null -NE $LeftFeed.Title)) ? $LeftFeed.Title : ''
+            [String]$RightTitle = (($null -NE $RightFeed) -AND ($null -NE $RightFeed.Title)) ? $RightFeed.Title : ''
+            [Int]$TitleCmp      = [String]::Compare($LeftTitle, $RightTitle, [StringComparison]::OrdinalIgnoreCase)
+
+            If($TitleCmp -NE 0) {
+                Return $TitleCmp
+            }
+
+            [String]$LeftId  = (($null -NE $LeftFeed) -AND ($null -NE $LeftFeed.Id)) ? $LeftFeed.Id : ''
+            [String]$RightId = (($null -NE $RightFeed) -AND ($null -NE $RightFeed.Id)) ? $RightFeed.Id : ''
+
+            Return [String]::Compare($LeftId, $RightId, [StringComparison]::OrdinalIgnoreCase)
+        }
+
+        $this.Subscriptions.Sort($Comparator)
+
+        $null = $this.Save()
+
+        Return $true
+    }
+
+    [Int]DetachManagedDownloadsInDirectory(
+        [String]$OldDirectory
+    ) {
+        [Int]$DetachedCount = 0
+
+        Foreach($Feed in $this.Subscriptions) {
+            If($null -EQ $Feed) {
+                Continue
+            }
+
+            Foreach($Ep in $Feed.Episodes) {
+                If($null -EQ $Ep) {
+                    Continue
+                }
+
+                [Boolean]$WasManagedInOld = $false
+
+                If(($Ep.LocalFilePath.Length -GT 0) -AND ([MMPodcastCacheService]::IsPathInsideDirectory($Ep.LocalFilePath, $OldDirectory) -EQ $true)) {
+                    $WasManagedInOld = $true
+                } Elseif($Ep.LocalFilePath.Length -EQ 0) {
+                    [String]$OldConventional = $this.CacheService.BuildEpisodeDownloadPathUnderRoot($Ep, $OldDirectory)
+
+                    If([File]::Exists($OldConventional) -EQ $true) {
+                        $WasManagedInOld = $true
+                    }
+                }
+
+                If($WasManagedInOld -EQ $true) {
+                    $Ep.LocalFilePath = ''
+                    $DetachedCount++
+                }
+
+                $this.HydrateEpisodeRuntimeFields($Ep)
+            }
+        }
+
+        $null = $this.Save()
+
+        Return $DetachedCount
     }
 
     [String]GetCachedArtworkPathForEpisode(

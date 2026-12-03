@@ -111,7 +111,7 @@ Class PBStateVisualizer : SMState {
             If($null -NE $KeysPressed) {
                 Foreach($KeyInfo in $KeysPressed) {
                     If($KeyInfo.Key -EQ [ConsoleKey]::Q) {
-                        $Core.AppState.Trigger('Quit', $Context)
+                        $Core.RequestQuit($Context)
                         $DidTransition = $true
 
                         Break
@@ -185,12 +185,6 @@ Class PBStateVisualizer : SMState {
 
                     If($KeyInfo.Key -EQ [ConsoleKey]::H) {
                         $Core.ToggleShuffle()
-
-                        Continue
-                    }
-
-                    If($KeyInfo.Key -EQ [ConsoleKey]::B) {
-                        $Core.ToggleNotifications()
 
                         Continue
                     }

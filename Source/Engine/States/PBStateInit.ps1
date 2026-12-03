@@ -92,6 +92,7 @@ Class PBStateInit : SMState {
 
             $Core.EqualizerService.Load()
             $Core.PodcastService.Load()
+            $null = $Core.PodcastService.CleanupExpiredCompletedDownloads('')
             $Core.MediaPlayer.ApplyEqualizerFromService()
             $Core.NotificationService.Initialize($Core.IsHeadlessMode)
 
@@ -118,6 +119,7 @@ Class PBStateInit : SMState {
                 $Core.AppState.Trigger('BufferTooSmall', $Context)
             } Else {
                 $Core.AppState.Trigger('Ready', $Context)
+                $Core.StartStartupPodcastRefreshIfEnabled()
 
                 If($Core.NotificationService.NeedsMissingModuleNotice -EQ $true) {
                     $Core.OpenBurntToastMissingNotice($Context)

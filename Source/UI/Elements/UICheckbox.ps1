@@ -1,4 +1,5 @@
 using namespace System
+using namespace System.Collections.Generic
 
 Set-StrictMode -Version Latest
 
@@ -13,15 +14,17 @@ Set-StrictMode -Version Latest
 ###############################################################################
 
 Class UICheckbox : UIBase {
-    Static [String]$UnicodeBoxUnchecked = "`u{2610}"
-    Static [String]$UnicodeBoxChecked   = "`u{2611}"
+    Static [String]$UnicodeBoxUnchecked = '[ ]'
+    Static [String]$UnicodeBoxChecked   = "[`u{2713}]"
 
     [UICheckboxState]$State
     [ATCoordinates]$DrawCoordinates
+    [ScriptBlock]$OnToggle
 
     UICheckbox() : base() {
         $this.State                  = [UICheckboxState]::Unchecked
         $this.DrawCoordinates        = [ATCoordinates]::new(1, 1)
+        $this.OnToggle               = $null
         $this.Dirty                  = $true
         $this.Behavior.CanHaveFocus  = $true
         $this.Prefix.ForegroundColor = [ATForegroundColor24]::new([ColorLibrary]::UICheckboxInactiveColor)
@@ -34,6 +37,7 @@ Class UICheckbox : UIBase {
         $this.Dirty                  = $true
         $this.State                  = [UICheckboxState]::Unchecked
         $this.DrawCoordinates        = [ATCoordinates]::new(1, 1)
+        $this.OnToggle               = $null
         $this.Behavior.CanHaveFocus  = $true
         $this.Prefix.ForegroundColor = [ATForegroundColor24]::new([ColorLibrary]::UICheckboxInactiveColor)
         $this.SetUserData($LabelText)
@@ -47,6 +51,7 @@ Class UICheckbox : UIBase {
         $this.Dirty                  = $true
         $this.State                  = [UICheckboxState]::Unchecked
         $this.DrawCoordinates        = $DrawCoordinates
+        $this.OnToggle               = $null
         $this.Behavior.CanHaveFocus  = $true
         $this.Prefix.ForegroundColor = [ATForegroundColor24]::new([ColorLibrary]::UICheckboxInactiveColor)
         $this.SetUserData($LabelText)
@@ -98,7 +103,46 @@ Class UICheckbox : UIBase {
                 $SelfElement.Prefix.Decorations = [ATDecorationNone]::new()
                 $SelfElement.Dirty              = $true
             }
+            'SMUiElementFocused_OnUpdate' = {
+                Param(
+                    [Context]$Context
+                )
+
+                [UICheckbox]$SelfElement = $Context.References[[SMUiElementStateMachine]::ContextSelfElement]
+
+                If(($null -NE $Context) -AND ($Context.References.ContainsKey([SMState]::ContextKeysPressed) -EQ $true)) {
+                    [List[ConsoleKeyInfo]]$KeysPressed = $Context.References[[SMState]::ContextKeysPressed]
+
+                    If($null -NE $KeysPressed) {
+                        Foreach($KeyInfo in $KeysPressed) {
+                            $SelfElement.HandleKey($KeyInfo)
+                        }
+                    }
+                }
+            }
         })
+    }
+
+    [Void]SetCoordinates(
+        [ATCoordinates]$DrawCoordinates
+    ) {
+        $this.DrawCoordinates = ($null -EQ $DrawCoordinates) ? [ATCoordinates]::new(1, 1) : $DrawCoordinates
+        $this.Dirty           = $true
+    }
+
+    [Boolean]IsChecked() {
+        Return ($this.State -EQ [UICheckboxState]::Checked)
+    }
+
+    [Void]SetChecked(
+        [Boolean]$Checked
+    ) {
+        [UICheckboxState]$TargetState = ($Checked -EQ $true) ? [UICheckboxState]::Checked : [UICheckboxState]::Unchecked
+
+        If($this.State -NE $TargetState) {
+            $this.State = $TargetState
+            $this.Dirty = $true
+        }
     }
 
     [Void]ToggleCheckbox() {
@@ -121,6 +165,18 @@ Class UICheckbox : UIBase {
         }
 
         $this.Dirty = $true
+
+        If($null -NE $this.OnToggle) {
+            $this.OnToggle.Invoke($this)
+        }
+    }
+
+    [Void]HandleKey(
+        [ConsoleKeyInfo]$KeyInfo
+    ) {
+        If(($KeyInfo.Key -EQ [ConsoleKey]::Spacebar) -OR ($KeyInfo.Key -EQ [ConsoleKey]::Enter)) {
+            $this.ToggleCheckbox()
+        }
     }
 
     [String]ToAnsiControlSequenceString() {

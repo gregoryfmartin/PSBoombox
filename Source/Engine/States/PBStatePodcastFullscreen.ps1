@@ -93,7 +93,7 @@ Class PBStatePodcastFullscreen : SMState {
             If($null -NE $KeysPressed) {
                 Foreach($KeyInfo in $KeysPressed) {
                     If($KeyInfo.Key -EQ [ConsoleKey]::Q) {
-                        $Core.AppState.Trigger('Quit', $Context)
+                        $Core.RequestQuit($Context)
                         $DidTransition = $true
 
                         Break
@@ -181,12 +181,6 @@ Class PBStatePodcastFullscreen : SMState {
 
                     If($KeyInfo.Key -EQ [ConsoleKey]::M) {
                         $Core.ToggleMute()
-
-                        Continue
-                    }
-
-                    If($KeyInfo.Key -EQ [ConsoleKey]::B) {
-                        $Core.ToggleNotifications()
 
                         Continue
                     }

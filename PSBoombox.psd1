@@ -6,59 +6,59 @@
 
 @{
 
-# Script module or binary module file associated with this manifest.
-RootModule = 'PSBoombox.psm1'
+    # Script module or binary module file associated with this manifest.
+    RootModule = 'PSBoombox.psm1'
 
-# Version number of this module.
-ModuleVersion = '2.0.0'
+    # Version number of this module.
+    ModuleVersion = '2.0.0'
 
-# Supported PSEditions
-CompatiblePSEditions = @('Core')
+    # Supported PSEditions
+    CompatiblePSEditions = @('Core')
 
-# ID used to uniquely identify this module
-GUID = '4c2f8a1e-9d3b-47b2-8c6e-1f5a7b9d0e3c'
+    # ID used to uniquely identify this module
+    GUID = '4c2f8a1e-9d3b-47b2-8c6e-1f5a7b9d0e3c'
 
-# Author of this module
-Author = 'Not Gary (Gregory F Martin)'
+    # Author of this module
+    Author = 'Not Gary (Gregory F Martin)'
 
-# Company or vendor of this module
-CompanyName = 'PSBoombox'
+    # Company or vendor of this module
+    CompanyName = 'PSBoombox'
 
-# Copyright statement for this module
-Copyright = '(c) Not Gary (Gregory F Martin). All rights reserved.'
+    # Copyright statement for this module
+    Copyright = '(c) Not Gary (Gregory F Martin). All rights reserved.'
 
-# Description of the functionality provided by this module
-Description = 'PSBoombox is a native Windows PowerShell text-based media player.'
+    # Description of the functionality provided by this module
+    Description = 'PSBoombox is a native Windows PowerShell text-based media player.'
 
-# Minimum version of the PowerShell engine required by this module
-PowerShellVersion = '7.0'
+    # Minimum version of the PowerShell engine required by this module
+    PowerShellVersion = '7.0'
 
-# Modules that must be imported into the global environment prior to importing this module
-RequiredModules = @(
-    @{ ModuleName = 'BurntToast'; RequiredVersion = '1.1.0' },
-    @{ ModuleName = 'Sixel';      RequiredVersion = '0.7.1' }
-)
+    # Modules that must be imported into the global environment prior to importing this module
+    RequiredModules = @(
+        @{ ModuleName = 'BurntToast'; RequiredVersion = '1.1.0' },
+        @{ ModuleName = 'Sixel';      RequiredVersion = '0.7.1' }
+    )
 
-# Functions to export from this module
-FunctionsToExport = @('Start-PSBoombox')
+    # Functions to export from this module
+    FunctionsToExport = @('Start-PSBoombox')
 
-# Cmdlets to export from this module
-CmdletsToExport = @()
+    # Cmdlets to export from this module
+    CmdletsToExport = @()
 
-# Variables to export from this module
-VariablesToExport = @()
+    # Variables to export from this module
+    VariablesToExport = @()
 
-# Aliases to export from this module
-AliasesToExport = @()
+    # Aliases to export from this module
+    AliasesToExport = @()
 
-# Private data to pass to the module specified in RootModule/ModuleToProcess
-PrivateData = @{
+    # Private data to pass to the module specified in RootModule/ModuleToProcess
+    PrivateData = @{
 
-    PSData = @{
-        Tags = @('Media', 'Audio', 'Player', 'TUI', 'ANSI', 'Windows', 'Podcasts')
-        ProjectUri = 'https://github.com/gregoryfmartin/PSBoombox'
+        PSData = @{
+            Tags = @('Media', 'Audio', 'Player', 'TUI', 'ANSI', 'Windows', 'Podcasts')
+            ProjectUri = 'https://github.com/gregoryfmartin/PSBoombox'
+        }
+
     }
-
-}
 
 }

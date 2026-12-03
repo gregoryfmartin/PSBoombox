@@ -1,5 +1,6 @@
 using namespace System
 using namespace System.Collections.Generic
+using namespace System.IO
 
 Set-StrictMode -Version Latest
 
@@ -47,6 +48,8 @@ Class BoomboxCore : AppCore {
     [UIEqualizerModal]$EqualizerModal
     [UIThemeModal]$ThemeModal
     [UIHelpModal]$HelpModal
+    [UIOptionsModal]$OptionsModal
+    [UIQuitConfirmModal]$QuitConfirmModal
     [UINoticeModal]$NoticeModal
     [UIPodcastSubscribeModal]$PodcastSubscribeModal
     [UIVisualizerCanvas]$VisualizerCanvas
@@ -59,6 +62,7 @@ Class BoomboxCore : AppCore {
     [BoomboxFocusZone]$ActiveFocusZone
     [PodcastFocusZone]$ActivePodcastFocusZone
     [String]$ActivePrimaryMode
+    [String]$QuitPromptReturnState
     [MMPodcastEpisode]$ActivePodcastEpisode
     [Boolean]$IsPlayingPodcast
     [Boolean]$PodcastPanelsSyncDirty
@@ -121,6 +125,7 @@ Class BoomboxCore : AppCore {
         $this.ActiveFocusZone              = [BoomboxFocusZone]::DirectoryBrowser
         $this.ActivePodcastFocusZone       = [PodcastFocusZone]::Subscriptions
         $this.ActivePrimaryMode            = 'PBStateMainPlayer'
+        $this.QuitPromptReturnState        = ''
         $this.ActivePodcastEpisode         = $null
         $this.IsPlayingPodcast             = $false
         $this.PodcastPanelsSyncDirty       = $true
@@ -204,6 +209,8 @@ Class BoomboxCore : AppCore {
         $this.EqualizerModal.Resize($this.LayoutWidth, $this.LayoutHeight)
         $this.ThemeModal.Resize($this.LayoutWidth, $this.LayoutHeight)
         $this.HelpModal.Resize($this.LayoutWidth, $this.LayoutHeight)
+        $this.OptionsModal.Resize($this.LayoutWidth, $this.LayoutHeight)
+        $this.QuitConfirmModal.Resize($this.LayoutWidth, $this.LayoutHeight)
         $this.NoticeModal.Resize($this.LayoutWidth, $this.LayoutHeight)
         $this.PodcastSubscribeModal.Resize($this.LayoutWidth, $this.LayoutHeight)
         $this.VisualizerCanvas.Initialize($this.LayoutWidth, [Math]::Max(6, ($this.LayoutHeight - 1)), 1, 1)
@@ -333,6 +340,8 @@ Class BoomboxCore : AppCore {
         $this.EqualizerModal         = [UIEqualizerModal]::new($this.LayoutWidth, $this.LayoutHeight)
         $this.ThemeModal             = [UIThemeModal]::new($this.LayoutWidth, $this.LayoutHeight)
         $this.HelpModal              = [UIHelpModal]::new($this.LayoutWidth, $this.LayoutHeight)
+        $this.OptionsModal           = [UIOptionsModal]::new($this.LayoutWidth, $this.LayoutHeight)
+        $this.QuitConfirmModal       = [UIQuitConfirmModal]::new($this.LayoutWidth, $this.LayoutHeight)
         $this.NoticeModal            = [UINoticeModal]::new($this.LayoutWidth, $this.LayoutHeight)
         $this.PodcastSubscribeModal  = [UIPodcastSubscribeModal]::new($this.LayoutWidth, $this.LayoutHeight)
         $this.VisualizerCanvas       = [UIVisualizerCanvas]::new($this.LayoutWidth, [Math]::Max(6, ($this.LayoutHeight - 1)), 1, 1)
@@ -586,6 +595,50 @@ Class BoomboxCore : AppCore {
             $SelfCore.TriggerCloseModal('CloseHelp', [Context]::new(@{ [SMState]::ContextBoomboxCore = $SelfCore }))
         }.GetNewClosure()
 
+        $this.OptionsModal.OnSaveRequested = {
+            Param(
+                [Hashtable]$DraftOptions,
+                [Context]$ActionContext
+            )
+
+            $SelfCore.ApplyOptionsSave($DraftOptions, 'Prompt', $ActionContext)
+        }.GetNewClosure()
+
+        $this.OptionsModal.OnRelocationDecision = {
+            Param(
+                [Hashtable]$DraftOptions,
+                [String]$Decision,
+                [Context]$ActionContext
+            )
+
+            $SelfCore.ApplyOptionsSave($DraftOptions, $Decision, $ActionContext)
+        }.GetNewClosure()
+
+        $this.OptionsModal.OnCancelRequested = {
+            Param(
+                [Context]$ActionContext
+            )
+
+            $SelfCore.FooterPanel.SetStatus('Options cancelled')
+            $SelfCore.TriggerCloseModal('CloseOptions', [Context]::new(@{ [SMState]::ContextBoomboxCore = $SelfCore }))
+        }.GetNewClosure()
+
+        $this.QuitConfirmModal.OnConfirmQuit = {
+            Param(
+                [Context]$ActionContext
+            )
+
+            $SelfCore.AppState.Trigger('Quit', [Context]::new(@{ [SMState]::ContextBoomboxCore = $SelfCore }))
+        }.GetNewClosure()
+
+        $this.QuitConfirmModal.OnCancelQuit = {
+            Param(
+                [Context]$ActionContext
+            )
+
+            $SelfCore.CancelQuitPrompt($ActionContext)
+        }.GetNewClosure()
+
         $this.PodcastListPanel.PodcastList.OnSelectionChanged = {
             Param(
                 [UIList]$SourceList
@@ -766,6 +819,8 @@ Class BoomboxCore : AppCore {
         $this.EqualizerModal.SetAllElementsDirty()
         $this.ThemeModal.MarkAllDirtyForThemeChange()
         $this.HelpModal.MarkAllDirtyForThemeChange()
+        $this.OptionsModal.MarkAllDirtyForThemeChange()
+        $this.QuitConfirmModal.MarkAllDirtyForThemeChange()
         $this.NoticeModal.SetAllElementsDirty()
         $this.PodcastSubscribeModal.SetAllElementsDirty()
         $this.PodcastFullscreenPanel.Dirty = $true
@@ -792,13 +847,14 @@ Class BoomboxCore : AppCore {
             [PBStateMainPlayer]::new(),
             [PBStatePodcastPlayer]::new(),
             [PBStatePodcastSubscribe]::new(),
-            [PBStatePodcastDownloadDirPrompt]::new(),
             [PBStatePodcastFullscreen]::new(),
             [PBStateDirectoryPrompt]::new(),
             [PBStatePlaylistSavePrompt]::new(),
             [PBStateEqualizer]::new(),
             [PBStateThemeSelector]::new(),
             [PBStateHelp]::new(),
+            [PBStateOptions]::new(),
+            [PBStateQuitConfirm]::new(),
             [PBStateNoticeModal]::new(),
             [PBStateVisualizer]::new(),
             [PBStateBufferTooSmall]::new(),
@@ -813,10 +869,9 @@ Class BoomboxCore : AppCore {
             [SMTransition]::new('PBStatePodcastPlayer', 'ClosePodcastMode', 'PBStateMainPlayer'),
             [SMTransition]::new('PBStatePodcastPlayer', 'OpenPodcastSubscribe', 'PBStatePodcastSubscribe'),
             [SMTransition]::new('PBStatePodcastSubscribe', 'ClosePodcastSubscribe', 'PBStatePodcastPlayer'),
-            [SMTransition]::new('PBStatePodcastPlayer', 'OpenPodcastDownloadDirPrompt', 'PBStatePodcastDownloadDirPrompt'),
-            [SMTransition]::new('PBStatePodcastDownloadDirPrompt', 'ClosePodcastDownloadDirPrompt', 'PBStatePodcastPlayer'),
             [SMTransition]::new('PBStatePodcastPlayer', 'OpenPodcastFullscreen', 'PBStatePodcastFullscreen'),
             [SMTransition]::new('PBStatePodcastFullscreen', 'ClosePodcastFullscreen', 'PBStatePodcastPlayer'),
+            [SMTransition]::new('PBStatePodcastFullscreen', 'OpenQuitConfirm', 'PBStateQuitConfirm'),
             [SMTransition]::new('PBStatePodcastFullscreen', 'Quit', 'PBStateShutdown'),
             [SMTransition]::new('PBStatePodcastPlayer', 'OpenEqualizer', 'PBStateEqualizer'),
             [SMTransition]::new('PBStateEqualizer', 'CloseEqualizerToPodcast', 'PBStatePodcastPlayer'),
@@ -824,8 +879,11 @@ Class BoomboxCore : AppCore {
             [SMTransition]::new('PBStateThemeSelector', 'CloseThemeSelectorToPodcast', 'PBStatePodcastPlayer'),
             [SMTransition]::new('PBStatePodcastPlayer', 'OpenHelp', 'PBStateHelp'),
             [SMTransition]::new('PBStateHelp', 'CloseHelpToPodcast', 'PBStatePodcastPlayer'),
+            [SMTransition]::new('PBStatePodcastPlayer', 'OpenOptions', 'PBStateOptions'),
+            [SMTransition]::new('PBStateOptions', 'CloseOptionsToPodcast', 'PBStatePodcastPlayer'),
             [SMTransition]::new('PBStatePodcastPlayer', 'OpenNoticeModal', 'PBStateNoticeModal'),
             [SMTransition]::new('PBStateNoticeModal', 'CloseNoticeModalToPodcast', 'PBStatePodcastPlayer'),
+            [SMTransition]::new('PBStatePodcastPlayer', 'OpenQuitConfirm', 'PBStateQuitConfirm'),
             [SMTransition]::new('PBStatePodcastPlayer', 'Quit', 'PBStateShutdown'),
             [SMTransition]::new('PBStateMainPlayer', 'OpenDirectoryPrompt', 'PBStateDirectoryPrompt'),
             [SMTransition]::new('PBStateDirectoryPrompt', 'CloseDirectoryPrompt', 'PBStateMainPlayer'),
@@ -837,36 +895,47 @@ Class BoomboxCore : AppCore {
             [SMTransition]::new('PBStateThemeSelector', 'CloseThemeSelector', 'PBStateMainPlayer'),
             [SMTransition]::new('PBStateMainPlayer', 'OpenHelp', 'PBStateHelp'),
             [SMTransition]::new('PBStateHelp', 'CloseHelp', 'PBStateMainPlayer'),
+            [SMTransition]::new('PBStateMainPlayer', 'OpenOptions', 'PBStateOptions'),
+            [SMTransition]::new('PBStateOptions', 'CloseOptions', 'PBStateMainPlayer'),
             [SMTransition]::new('PBStateMainPlayer', 'OpenNoticeModal', 'PBStateNoticeModal'),
             [SMTransition]::new('PBStateNoticeModal', 'CloseNoticeModal', 'PBStateMainPlayer'),
             [SMTransition]::new('PBStateNoticeModal', 'Quit', 'PBStateShutdown'),
             [SMTransition]::new('PBStateMainPlayer', 'OpenVisualizer', 'PBStateVisualizer'),
             [SMTransition]::new('PBStateVisualizer', 'CloseVisualizer', 'PBStateMainPlayer'),
             [SMTransition]::new('PBStateVisualizer', 'VisualizerToNoticeModal', 'PBStateNoticeModal'),
+            [SMTransition]::new('PBStateVisualizer', 'OpenQuitConfirm', 'PBStateQuitConfirm'),
             [SMTransition]::new('PBStateVisualizer', 'Quit', 'PBStateShutdown'),
+            [SMTransition]::new('PBStateMainPlayer', 'OpenQuitConfirm', 'PBStateQuitConfirm'),
             [SMTransition]::new('PBStateMainPlayer', 'Quit', 'PBStateShutdown'),
+            [SMTransition]::new('PBStateQuitConfirm', 'Quit', 'PBStateShutdown'),
+            [SMTransition]::new('PBStateQuitConfirm', 'CloseQuitConfirmToMain', 'PBStateMainPlayer'),
+            [SMTransition]::new('PBStateQuitConfirm', 'CloseQuitConfirmToPodcast', 'PBStatePodcastPlayer'),
+            [SMTransition]::new('PBStateQuitConfirm', 'CloseQuitConfirmToVisualizer', 'PBStateVisualizer'),
+            [SMTransition]::new('PBStateQuitConfirm', 'CloseQuitConfirmToPodcastFullscreen', 'PBStatePodcastFullscreen'),
             [SMTransition]::new('PBStateMainPlayer', 'BufferTooSmall', 'PBStateBufferTooSmall'),
             [SMTransition]::new('PBStatePodcastPlayer', 'BufferTooSmall', 'PBStateBufferTooSmall'),
             [SMTransition]::new('PBStatePodcastSubscribe', 'BufferTooSmall', 'PBStateBufferTooSmall'),
-            [SMTransition]::new('PBStatePodcastDownloadDirPrompt', 'BufferTooSmall', 'PBStateBufferTooSmall'),
             [SMTransition]::new('PBStatePodcastFullscreen', 'BufferTooSmall', 'PBStateBufferTooSmall'),
             [SMTransition]::new('PBStateDirectoryPrompt', 'BufferTooSmall', 'PBStateBufferTooSmall'),
             [SMTransition]::new('PBStatePlaylistSavePrompt', 'BufferTooSmall', 'PBStateBufferTooSmall'),
             [SMTransition]::new('PBStateEqualizer', 'BufferTooSmall', 'PBStateBufferTooSmall'),
             [SMTransition]::new('PBStateThemeSelector', 'BufferTooSmall', 'PBStateBufferTooSmall'),
             [SMTransition]::new('PBStateHelp', 'BufferTooSmall', 'PBStateBufferTooSmall'),
+            [SMTransition]::new('PBStateOptions', 'BufferTooSmall', 'PBStateBufferTooSmall'),
+            [SMTransition]::new('PBStateQuitConfirm', 'BufferTooSmall', 'PBStateBufferTooSmall'),
             [SMTransition]::new('PBStateNoticeModal', 'BufferTooSmall', 'PBStateBufferTooSmall'),
             [SMTransition]::new('PBStateVisualizer', 'BufferTooSmall', 'PBStateBufferTooSmall'),
             [SMTransition]::new('PBStateBufferTooSmall', 'Resume_PBStateMainPlayer', 'PBStateMainPlayer'),
             [SMTransition]::new('PBStateBufferTooSmall', 'Resume_PBStatePodcastPlayer', 'PBStatePodcastPlayer'),
             [SMTransition]::new('PBStateBufferTooSmall', 'Resume_PBStatePodcastSubscribe', 'PBStatePodcastSubscribe'),
-            [SMTransition]::new('PBStateBufferTooSmall', 'Resume_PBStatePodcastDownloadDirPrompt', 'PBStatePodcastDownloadDirPrompt'),
             [SMTransition]::new('PBStateBufferTooSmall', 'Resume_PBStatePodcastFullscreen', 'PBStatePodcastFullscreen'),
             [SMTransition]::new('PBStateBufferTooSmall', 'Resume_PBStateDirectoryPrompt', 'PBStateDirectoryPrompt'),
             [SMTransition]::new('PBStateBufferTooSmall', 'Resume_PBStatePlaylistSavePrompt', 'PBStatePlaylistSavePrompt'),
             [SMTransition]::new('PBStateBufferTooSmall', 'Resume_PBStateEqualizer', 'PBStateEqualizer'),
             [SMTransition]::new('PBStateBufferTooSmall', 'Resume_PBStateThemeSelector', 'PBStateThemeSelector'),
             [SMTransition]::new('PBStateBufferTooSmall', 'Resume_PBStateHelp', 'PBStateHelp'),
+            [SMTransition]::new('PBStateBufferTooSmall', 'Resume_PBStateOptions', 'PBStateOptions'),
+            [SMTransition]::new('PBStateBufferTooSmall', 'Resume_PBStateQuitConfirm', 'PBStateQuitConfirm'),
             [SMTransition]::new('PBStateBufferTooSmall', 'Resume_PBStateNoticeModal', 'PBStateNoticeModal'),
             [SMTransition]::new('PBStateBufferTooSmall', 'Resume_PBStateVisualizer', 'PBStateVisualizer'),
             [SMTransition]::new('PBStateBufferTooSmall', 'Quit', 'PBStateShutdown')
@@ -951,6 +1020,40 @@ Class BoomboxCore : AppCore {
         [String]$ResolvedTransition = ($this.ActivePrimaryMode -EQ 'PBStatePodcastPlayer') ? "$($BaseCloseTransition)ToPodcast" : $BaseCloseTransition
 
         $this.AppState.Trigger($ResolvedTransition, $Context)
+    }
+
+    [Void]RequestQuit(
+        [Context]$Context
+    ) {
+        [Context]$ResolvedContext = [Context]::new(@{ [SMState]::ContextBoomboxCore = $this })
+
+        If(($null -NE $this.ConfigService) -AND ($this.ConfigService.GeneralPromptToQuit -EQ $true)) {
+            $this.QuitPromptReturnState = $this.AppState.CurrentState
+
+            $this.AppState.Trigger('OpenQuitConfirm', $ResolvedContext)
+        } Else {
+            $this.AppState.Trigger('Quit', $ResolvedContext)
+        }
+    }
+
+    [Void]CancelQuitPrompt(
+        [Context]$Context
+    ) {
+        [String]$ReturnState        = $this.QuitPromptReturnState
+        $this.QuitPromptReturnState = ''
+        [Context]$ResolvedContext   = [Context]::new(@{ [SMState]::ContextBoomboxCore = $this })
+        [String]$TransitionName     = 'CloseQuitConfirmToMain'
+
+        If($ReturnState -EQ 'PBStateVisualizer') {
+            $TransitionName = ($this.MediaPlayer.IsStopped() -EQ $true) ? 'CloseQuitConfirmToMain' : 'CloseQuitConfirmToVisualizer'
+        } Elseif($ReturnState -EQ 'PBStatePodcastFullscreen') {
+            $TransitionName = 'CloseQuitConfirmToPodcastFullscreen'
+        } Elseif($ReturnState -EQ 'PBStatePodcastPlayer') {
+            $TransitionName = 'CloseQuitConfirmToPodcast'
+        }
+
+        $this.FooterPanel.SetStatus('Quit cancelled')
+        $this.AppState.Trigger($TransitionName, $ResolvedContext)
     }
 
     [Void]SyncAllPanelsFromState() {
@@ -1183,8 +1286,8 @@ Class BoomboxCore : AppCore {
             If(($null -NE $this.ActivePodcastEpisode) -AND ($null -NE $this.PodcastService)) {
                 [Int]$EndPos = ($this.MediaPlayer.DurationMs -GT 0) ? $this.MediaPlayer.DurationMs : $this.MediaPlayer.PositionMs
                 $this.PodcastService.UpdatePlaybackProgress($this.ActivePodcastEpisode, $EndPos, $this.MediaPlayer.DurationMs)
-                $this.ActivePodcastEpisode.Played = $true
-                $null = $this.PodcastService.Save()
+                $this.PodcastService.MarkEpisodeCompleted($this.ActivePodcastEpisode)
+                $null = $this.PodcastService.CleanupExpiredCompletedDownloads('')
             }
 
             $this.NotificationService.DismissNotification()
@@ -1253,6 +1356,150 @@ Class BoomboxCore : AppCore {
 
         $this.PlaybackPanel.SyncFromPlayer($this.MediaPlayer, $this.Playlist)
         $this.FooterPanel.SetStatus(($Enabled -EQ $true) ? 'Shuffle: On' : 'Shuffle: Off')
+    }
+
+    [Void]StartStartupPodcastRefreshIfEnabled() {
+        If(($null -EQ $this.ConfigService) -OR ($null -EQ $this.PodcastService)) {
+            Return
+        }
+
+        If(($this.ConfigService.PodcastRefreshOnStartup -EQ $true) -AND ($this.PodcastService.Subscriptions.Count -GT 0)) {
+            $this.PodcastService.StartRefreshAllAsync()
+
+            If($this.PendingStartupError -EQ $false) {
+                $this.FooterPanel.SetStatus("Refreshing $($this.PodcastService.Subscriptions.Count) podcast feed(s) in background...")
+            }
+        }
+    }
+
+    [Void]ApplyOptionsSave(
+        [Hashtable]$Draft,
+        [String]$RelocationAction,
+        [Context]$Context
+    ) {
+        If($null -EQ $Draft) {
+            Return
+        }
+
+        [String]$RawDir         = ($null -NE $Draft.DownloadDirectory) ? ([String]$Draft.DownloadDirectory).Trim() : ''
+        [String]$OldResolvedDir = [Path]::GetFullPath($this.ConfigService.GetResolvedPodcastDownloadDirectory())
+        [String]$NewStoredDir   = ''
+        [String]$NewResolvedDir = ''
+
+        If($RawDir.Length -EQ 0) {
+            $NewStoredDir   = ''
+            $NewResolvedDir = [Path]::GetFullPath($this.ConfigService.GetDefaultPodcastDownloadDirectory())
+        } Else {
+            Try {
+                [Char[]]$InvalidChars = [Path]::GetInvalidPathChars()
+
+                If(($RawDir.IndexOfAny($InvalidChars) -GE 0) -OR ($RawDir -MATCH '[*?<>|"]') -OR (($RawDir.Length -GT 2) -AND ($RawDir.Substring(2).Contains(':') -EQ $true))) {
+                    Throw [ArgumentException]::new('Path contains illegal characters.')
+                }
+
+                $NewResolvedDir = [Path]::GetFullPath($RawDir)
+                $NewStoredDir   = $NewResolvedDir
+            } Catch {
+                $this.OptionsModal.SetError("Invalid download path: $($_.Exception.Message)")
+
+                Return
+            }
+        }
+
+        [Boolean]$DirChanged = ([String]::Equals($OldResolvedDir.TrimEnd('\', '/'), $NewResolvedDir.TrimEnd('\', '/'), [StringComparison]::OrdinalIgnoreCase) -EQ $false)
+
+        If(($DirChanged -EQ $true) -AND ($RelocationAction -EQ 'Prompt')) {
+            [List[Hashtable]]$ManagedFiles = $this.PodcastService.GetManagedDownloadsInDirectory($OldResolvedDir)
+
+            If($ManagedFiles.Count -GT 0) {
+                [Boolean]$ActiveDownloadInProgress = $this.PodcastService.HasActiveDownload()
+                [Boolean]$PlayingFromOldDir        = ($this.IsPlayingPodcast -EQ $true) -AND ($null -NE $this.ActivePodcastEpisode) -AND ($this.MediaPlayer.IsStopped() -EQ $false) -AND ([MMPodcastCacheService]::IsPathInsideDirectory($this.ActivePodcastEpisode.LocalFilePath, $OldResolvedDir) -EQ $true)
+                [Boolean]$WillInterrupt            = ($ActiveDownloadInProgress -EQ $true) -OR ($PlayingFromOldDir -EQ $true)
+
+                $this.OptionsModal.EnterRelocationPrompt($Draft, $OldResolvedDir, $NewResolvedDir, $ManagedFiles.Count, $WillInterrupt, $Context)
+
+                Return
+            }
+        }
+
+        If($DirChanged -EQ $true) {
+            Try {
+                If([Directory]::Exists($NewResolvedDir) -EQ $false) {
+                    $null = [Directory]::CreateDirectory($NewResolvedDir)
+                }
+            } Catch {
+                $this.OptionsModal.SetError("Invalid download path: $($_.Exception.Message)")
+
+                Return
+            }
+        }
+
+        [Hashtable]$NotifRes = $this.NotificationService.SetEnabled([Boolean]$Draft.BurntToastEnabled, $this.GetCurrentPlayingPath())
+
+        $this.ConfigService.SetGeneralPromptToQuit([Boolean]$Draft.PromptToQuit)
+        $this.ConfigService.SetPodcastRefreshOnStartup([Boolean]$Draft.RefreshOnStartup)
+        $this.ConfigService.SetPodcastCompletedRetentionDays([Int]$Draft.CompletedRetentionDays)
+        $this.ConfigService.SetPodcastDownloadDirectory($NewStoredDir)
+        $null = $this.ConfigService.Save()
+
+        [Int]$MovedCount    = 0
+        [Int]$FailedCount   = 0
+        [Int]$DetachedCount = 0
+
+        If($DirChanged -EQ $true) {
+            If($RelocationAction -EQ 'Move') {
+                If($this.PodcastService.HasActiveDownload() -EQ $true) {
+                    $this.PodcastService.CancelActiveDownload()
+                }
+
+                If(($this.IsPlayingPodcast -EQ $true) -AND ($null -NE $this.ActivePodcastEpisode) -AND ($this.MediaPlayer.IsStopped() -EQ $false) -AND ([MMPodcastCacheService]::IsPathInsideDirectory($this.ActivePodcastEpisode.LocalFilePath, $OldResolvedDir) -EQ $true)) {
+                    $this.StopPlayback()
+                }
+
+                [Hashtable]$RelocRes = $this.PodcastService.RelocateManagedDownloads($OldResolvedDir, $NewResolvedDir)
+                $MovedCount          = [Int]$RelocRes.MovedCount
+                $FailedCount         = [Int]$RelocRes.FailedCount
+            } Elseif($RelocationAction -EQ 'Leave') {
+                $DetachedCount = $this.PodcastService.DetachManagedDownloadsInDirectory($OldResolvedDir)
+            }
+
+            $this.RefreshAllEpisodeDownloadPaths()
+        }
+
+        [String]$ActiveGuid = (($this.IsPlayingPodcast -EQ $true) -AND ($null -NE $this.ActivePodcastEpisode) -AND ($this.MediaPlayer.IsStopped() -EQ $false)) ? $this.ActivePodcastEpisode.Guid : ''
+        [Int]$PrunedCount   = $this.PodcastService.CleanupExpiredCompletedDownloads($ActiveGuid)
+
+        If(($DirChanged -EQ $true) -OR ($PrunedCount -GT 0)) {
+            $this.SyncPodcastPanelsFromState('')
+        }
+
+        [List[String]]$StatusParts = [List[String]]::new()
+        $StatusParts.Add('Options saved')
+
+        If(($Draft.BurntToastEnabled -EQ $true) -AND ($this.NotificationService.IsModuleLoaded -EQ $false)) {
+            $StatusParts.Add('BurntToast unavailable in session')
+        } Elseif($NotifRes.Changed -EQ $true) {
+            $StatusParts.Add($NotifRes.Message)
+        }
+
+        If($MovedCount -GT 0) {
+            $StatusParts.Add("moved $($MovedCount) podcast file(s)")
+        }
+
+        If($FailedCount -GT 0) {
+            $StatusParts.Add("$($FailedCount) move failure(s)")
+        }
+
+        If($DetachedCount -GT 0) {
+            $StatusParts.Add("orphaned $($DetachedCount) podcast file(s)")
+        }
+
+        If($PrunedCount -GT 0) {
+            $StatusParts.Add("removed $($PrunedCount) expired download(s)")
+        }
+
+        $this.FooterPanel.SetStatus(($StatusParts -join '; '))
+        $this.TriggerCloseModal('CloseOptions', [Context]::new(@{ [SMState]::ContextBoomboxCore = $this }))
     }
 
     [Void]ToggleNotifications() {
@@ -1948,6 +2195,21 @@ Class BoomboxCore : AppCore {
         $this.PodcastService.StartRefreshAllAsync()
     }
 
+    [Void]SortPodcastSubscriptionsAscending() {
+        If(($null -EQ $this.PodcastService) -OR ($this.PodcastService.Subscriptions.Count -EQ 0)) {
+            $this.FooterPanel.SetStatus('No subscribed podcasts to sort.')
+
+            Return
+        }
+
+        [MMPodcastFeed]$CurFeed = $this.PodcastListPanel.GetSelectedFeed()
+        [String]$SelectedId     = ($null -NE $CurFeed) ? $CurFeed.Id : ''
+
+        $null = $this.PodcastService.SortSubscriptionsAscending()
+        $this.SyncPodcastPanelsFromState($SelectedId)
+        $this.FooterPanel.SetStatus('Podcasts sorted alphabetically (A-Z)')
+    }
+
     [Void]ToggleSelectedPodcastEpisodePlayed() {
         [MMPodcastEpisode]$Ep = $this.PodcastEpisodePanel.GetSelectedEpisode()
 
@@ -1956,8 +2218,20 @@ Class BoomboxCore : AppCore {
         }
 
         [Boolean]$NowPlayed = $this.PodcastService.ToggleEpisodePlayed($Ep)
+        [Int]$PrunedCount   = 0
+
+        If($NowPlayed -EQ $true) {
+            [String]$ActiveGuid = (($this.IsPlayingPodcast -EQ $true) -AND ($null -NE $this.ActivePodcastEpisode) -AND ($this.MediaPlayer.IsStopped() -EQ $false)) ? $this.ActivePodcastEpisode.Guid : ''
+            $PrunedCount        = $this.PodcastService.CleanupExpiredCompletedDownloads($ActiveGuid)
+        }
+
         $this.SyncPodcastPanelsFromState('')
-        $this.FooterPanel.SetStatus(($NowPlayed -EQ $true) ? "Marked '$($Ep.Title)' as played" : "Marked '$($Ep.Title)' as unplayed")
+
+        If($PrunedCount -GT 0) {
+            $this.FooterPanel.SetStatus("Marked '$($Ep.Title)' as played (removed $($PrunedCount) expired download(s))")
+        } Else {
+            $this.FooterPanel.SetStatus(($NowPlayed -EQ $true) ? "Marked '$($Ep.Title)' as played" : "Marked '$($Ep.Title)' as unplayed")
+        }
     }
 
     [Void]SeekPodcastRelative(

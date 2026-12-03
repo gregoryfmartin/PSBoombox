@@ -466,7 +466,10 @@ If($null -NE $ModuleScope) {
 
             $Core.EnqueueSyntheticKey([ConsoleKeyInfo]::new([Char]'q', [ConsoleKey]::Q, $false, $false, $false))
             $Core.Logic(0.033)
-            Assert-Equal $Core.AppState.CurrentState 'PBStateShutdown' 'Q transitions to Shutdown'
+            Assert-Equal $Core.AppState.CurrentState 'PBStateQuitConfirm' 'Q with default PromptToQuit opens PBStateQuitConfirm'
+            $Core.EnqueueSyntheticKey([ConsoleKeyInfo]::new([Char]'y', [ConsoleKey]::Y, $false, $false, $false))
+            $Core.Logic(0.033)
+            Assert-Equal $Core.AppState.CurrentState 'PBStateShutdown' 'Confirming Quit transitions to Shutdown'
             Assert-False $Core.IsRunning 'IsRunning should be false on Shutdown'
 
             $Core.Cleanup()
@@ -1570,12 +1573,24 @@ If($null -NE $ModuleScope) {
             Assert-Equal $Core.AppState.CurrentState 'PBStateMainPlayer' 'Core must reach PBStateMainPlayer'
             $Core.NotificationService.IsModuleLoaded = $true
 
-            # TOGGLE ON VIA B HOTKEY
+            # RETIRED B HOTKEY MUST BE A NO-OP IN MAIN PLAYER
             $Core.EnqueueSyntheticKey([ConsoleKeyInfo]::new([Char]'b', [ConsoleKey]::B, $false, $false, $false))
             $Core.Logic(0.033)
-            Assert-True $Core.NotificationService.IsEnabled 'Pressing B must enable notifications'
+            Assert-False $Core.NotificationService.IsEnabled 'Retired B hotkey must not enable notifications in MainPlayer'
+
+            # ENABLE BURNTTOAST VIA F3 OPTIONS MODAL -> GENERAL TAB -> SAVE
+            $Core.EnqueueSyntheticKey([ConsoleKeyInfo]::new([Char]0, [ConsoleKey]::F3, $false, $false, $false))
+            $Core.Logic(0.033)
+            Assert-Equal $Core.AppState.CurrentState 'PBStateOptions' 'F3 must open PBStateOptions from MainPlayer'
+            $Core.EnqueueSyntheticKey([ConsoleKeyInfo]::new([Char]' ', [ConsoleKey]::Spacebar, $false, $false, $false))
+            $Core.EnqueueSyntheticKey([ConsoleKeyInfo]::new([Char]9, [ConsoleKey]::Tab, $false, $false, $false))
+            $Core.EnqueueSyntheticKey([ConsoleKeyInfo]::new([Char]9, [ConsoleKey]::Tab, $false, $false, $false))
+            $Core.EnqueueSyntheticKey([ConsoleKeyInfo]::new([Char]13, [ConsoleKey]::Enter, $false, $false, $false))
+            $Core.Logic(0.033)
+            Assert-Equal $Core.AppState.CurrentState 'PBStateMainPlayer' 'Saving Options must return to PBStateMainPlayer'
+            Assert-True $Core.NotificationService.IsEnabled 'Saving enabled checkbox in F3 Options must enable notifications'
             Assert-True ($Core.FooterPanel.StatusLabel.UserData.Contains('BurntToast notifications: On')) 'Footer must show notifications enabled'
-            Assert-Equal $CoreEvents.Count 0 'Toggling B on must not emit a toast'
+            Assert-Equal $CoreEvents.Count 0 'Enabling notifications in Options must not emit a toast immediately'
 
             # START PLAYBACK FROM STOPPED -> NOTIFY SONG ONE
             $Core.PlayTrack($Core.Playlist.SelectIndex(0))
@@ -1615,21 +1630,36 @@ If($null -NE $ModuleScope) {
             Assert-Equal $CoreEvents[1].Action 'Notify' 'Next track must emit Notify'
             Assert-Equal $CoreEvents[1].TrackName 'song_two.wav' 'Second track name mismatch'
 
-            # ENTER VISUALIZER AND TOGGLE B OFF THEN ON
+            # ENTER VISUALIZER AND VERIFY RETIRED B IS NO-OP, THEN TOGGLE OFF/ON VIA F3 OPTIONS
             $Core.EnqueueSyntheticKey([ConsoleKeyInfo]::new([Char]'v', [ConsoleKey]::V, $false, $false, $false))
             $Core.Logic(0.033)
             Assert-Equal $Core.AppState.CurrentState 'PBStateVisualizer' 'V enters Visualizer'
             $Core.EnqueueSyntheticKey([ConsoleKeyInfo]::new([Char]'b', [ConsoleKey]::B, $false, $false, $false))
             $Core.Logic(0.033)
-            Assert-False $Core.NotificationService.IsEnabled 'Pressing B in Visualizer must toggle notifications off'
-            Assert-Equal $CoreEvents.Count 3 'Toggling off in Visualizer must dismiss'
-            Assert-Equal $CoreEvents[2].Action 'Dismiss' 'Expected Dismiss on toggle off'
-            $Core.EnqueueSyntheticKey([ConsoleKeyInfo]::new([Char]'b', [ConsoleKey]::B, $false, $false, $false))
-            $Core.Logic(0.033)
-            Assert-True $Core.NotificationService.IsEnabled 'Pressing B in Visualizer must toggle notifications back on'
+            Assert-True $Core.NotificationService.IsEnabled 'Retired B hotkey must be a no-op in Visualizer'
             $Core.EnqueueSyntheticKey([ConsoleKeyInfo]::new([Char]'v', [ConsoleKey]::V, $false, $false, $false))
             $Core.Logic(0.033)
             Assert-Equal $Core.AppState.CurrentState 'PBStateMainPlayer' 'V returns to MainPlayer'
+
+            $Core.EnqueueSyntheticKey([ConsoleKeyInfo]::new([Char]0, [ConsoleKey]::F3, $false, $false, $false))
+            $Core.Logic(0.033)
+            $Core.EnqueueSyntheticKey([ConsoleKeyInfo]::new([Char]' ', [ConsoleKey]::Spacebar, $false, $false, $false))
+            $Core.EnqueueSyntheticKey([ConsoleKeyInfo]::new([Char]9, [ConsoleKey]::Tab, $false, $false, $false))
+            $Core.EnqueueSyntheticKey([ConsoleKeyInfo]::new([Char]9, [ConsoleKey]::Tab, $false, $false, $false))
+            $Core.EnqueueSyntheticKey([ConsoleKeyInfo]::new([Char]13, [ConsoleKey]::Enter, $false, $false, $false))
+            $Core.Logic(0.033)
+            Assert-False $Core.NotificationService.IsEnabled 'Unchecking BurntToast in Options must turn notifications off'
+            Assert-Equal $CoreEvents.Count 3 'Disabling notifications in Options must dismiss'
+            Assert-Equal $CoreEvents[2].Action 'Dismiss' 'Expected Dismiss on disable'
+
+            $Core.EnqueueSyntheticKey([ConsoleKeyInfo]::new([Char]0, [ConsoleKey]::F3, $false, $false, $false))
+            $Core.Logic(0.033)
+            $Core.EnqueueSyntheticKey([ConsoleKeyInfo]::new([Char]' ', [ConsoleKey]::Spacebar, $false, $false, $false))
+            $Core.EnqueueSyntheticKey([ConsoleKeyInfo]::new([Char]9, [ConsoleKey]::Tab, $false, $false, $false))
+            $Core.EnqueueSyntheticKey([ConsoleKeyInfo]::new([Char]9, [ConsoleKey]::Tab, $false, $false, $false))
+            $Core.EnqueueSyntheticKey([ConsoleKeyInfo]::new([Char]13, [ConsoleKey]::Enter, $false, $false, $false))
+            $Core.Logic(0.033)
+            Assert-True $Core.NotificationService.IsEnabled 'Re-enabling BurntToast in Options must turn notifications back on'
 
             # STOP PLAYBACK -> DISMISS, THEN PLAY FROM STOPPED -> NOTIFY AGAIN
             $Core.StopPlayback()
@@ -1938,10 +1968,15 @@ Export-ModuleMember -Function 'New-BurntToastNotification', 'Remove-BTNotificati
             $AfterContJson = [File]::ReadAllText((Join-Path $ModalCfgDir 'config.json')) | ConvertFrom-Json
             Assert-False ([Boolean]$AfterContJson.Notifications.BurntToastEnabled) 'Continuing past startup modal must silently set BurntToastEnabled=false in config.json'
 
-            $ContCore.EnqueueSyntheticKey([ConsoleKeyInfo]::new([Char]'b', [ConsoleKey]::B, $false, $false, $false))
+            $ContCore.EnqueueSyntheticKey([ConsoleKeyInfo]::new([Char]0, [ConsoleKey]::F3, $false, $false, $false))
             $ContCore.Logic(0.033)
-            Assert-False $ContCore.NotificationService.IsEnabled 'Pressing B afterwards without BurntToast loaded must remain disabled'
-            Assert-True ($ContCore.FooterPanel.StatusLabel.UserData.Contains('unavailable')) 'Pressing B afterwards must display standard unavailable message'
+            $ContCore.EnqueueSyntheticKey([ConsoleKeyInfo]::new([Char]' ', [ConsoleKey]::Spacebar, $false, $false, $false))
+            $ContCore.EnqueueSyntheticKey([ConsoleKeyInfo]::new([Char]9, [ConsoleKey]::Tab, $false, $false, $false))
+            $ContCore.EnqueueSyntheticKey([ConsoleKeyInfo]::new([Char]9, [ConsoleKey]::Tab, $false, $false, $false))
+            $ContCore.EnqueueSyntheticKey([ConsoleKeyInfo]::new([Char]13, [ConsoleKey]::Enter, $false, $false, $false))
+            $ContCore.Logic(0.033)
+            Assert-False $ContCore.NotificationService.IsEnabled 'Enabling BurntToast in Options without module loaded must remain disabled'
+            Assert-True ($ContCore.FooterPanel.StatusLabel.UserData.Contains('unavailable')) 'Saving enabled BurntToast without module loaded must display unavailable message'
             $ContCore.Cleanup()
         } Finally {
             [MMNotificationService]::SuppressModuleDiscoveryForTest = $false
@@ -2599,15 +2634,26 @@ Export-ModuleMember -Function 'New-BurntToastNotification', 'Remove-BTNotificati
             $Core.Logic(0.033)
             Assert-Equal $Core.AppState.CurrentState 'PBStatePodcastPlayer' 'F2 must switch to PBStatePodcastPlayer'
 
-            # L SETS CUSTOM PODCAST DOWNLOAD DIRECTORY AND PERSISTS TO CONFIG.JSON
+            # L WITH ZERO SUBSCRIPTIONS REPORTS EMPTY SORT STATUS; F3 OPTIONS SETS CUSTOM PODCAST DOWNLOAD DIRECTORY AND PERSISTS TO CONFIG.JSON
             [String]$CustomPodDl = Join-Path $MediaTemp 'MyPodcasts'
             $Core.EnqueueSyntheticKey([ConsoleKeyInfo]::new([Char]'l', [ConsoleKey]::L, $false, $false, $false))
             $Core.Logic(0.033)
-            Assert-Equal $Core.AppState.CurrentState 'PBStatePodcastDownloadDirPrompt' 'L must open Podcast Download Folder modal'
-            $Core.PathModal.PathInput.SetTextAndMoveEnd($CustomPodDl)
+            Assert-Equal $Core.AppState.CurrentState 'PBStatePodcastPlayer' 'Pressing L must stay in PBStatePodcastPlayer'
+            Assert-True ($Core.FooterPanel.StatusLabel.UserData.Contains('No subscribed podcasts to sort.')) 'Pressing L with zero subscriptions must report empty sort status'
+
+            $Core.EnqueueSyntheticKey([ConsoleKeyInfo]::new([Char]0, [ConsoleKey]::F3, $false, $false, $false))
+            $Core.Logic(0.033)
+            Assert-Equal $Core.AppState.CurrentState 'PBStateOptions' 'F3 must open Options modal from PBStatePodcastPlayer'
+            $Core.EnqueueSyntheticKey([ConsoleKeyInfo]::new([Char]0, [ConsoleKey]::UpArrow, $false, $false, $false))
+            $Core.EnqueueSyntheticKey([ConsoleKeyInfo]::new([Char]0, [ConsoleKey]::RightArrow, $false, $false, $false))
+            $Core.EnqueueSyntheticKey([ConsoleKeyInfo]::new([Char]9, [ConsoleKey]::Tab, $false, $false, $false))
+            $Core.EnqueueSyntheticKey([ConsoleKeyInfo]::new([Char]9, [ConsoleKey]::Tab, $false, $false, $false))
+            $Core.EnqueueSyntheticKey([ConsoleKeyInfo]::new([Char]9, [ConsoleKey]::Tab, $false, $false, $false))
+            $Core.Logic(0.033)
+            $Core.OptionsModal.DownloadDirInput.SetTextAndMoveEnd($CustomPodDl)
             $Core.EnqueueSyntheticKey([ConsoleKeyInfo]::new([Char]13, [ConsoleKey]::Enter, $false, $false, $false))
             $Core.Logic(0.033)
-            Assert-Equal $Core.AppState.CurrentState 'PBStatePodcastPlayer' 'Saving Podcast Download Folder returns to PBStatePodcastPlayer'
+            Assert-Equal $Core.AppState.CurrentState 'PBStatePodcastPlayer' 'Saving Podcast Download Folder via F3 Options returns to PBStatePodcastPlayer'
             Assert-Equal ($Core.ConfigService.GetResolvedPodcastDownloadDirectory()) ([Path]::GetFullPath($CustomPodDl)) 'Custom folder must take effect immediately'
 
             # A SUBSCRIBES VIA LOOPBACK RSS FEED URL
@@ -2875,6 +2921,573 @@ Export-ModuleMember -Function 'New-BurntToastNotification', 'Remove-BTNotificati
         $FsPanel.SetEpisode($Parsed.Feed.Episodes[6], '')
         $FsPanel.Draw($null, $Parsed.Feed)
         Assert-False $FsPanel.Dirty 'Fullscreen draw with undated episode must complete cleanly'
+    }
+
+    & $InvokeCase -Name 'Options Config, UI Controls, Retention Cleanup, Relocation, and Startup Refresh' -Body {
+        [String]$OptRoot = Join-Path ([Path]::GetTempPath()) "PSBoombox_Options_$([Guid]::NewGuid().ToString('N'))"
+        [String]$PrevCfgOv = [PBConfigService]::ConfigDirectoryOverride
+        [String]$PrevDefDlOv = [PBConfigService]::DefaultPodcastDownloadDirectoryOverride
+        $null = New-Item -Path $OptRoot -ItemType Directory -Force
+
+        Try {
+            # 1. PBCONFIGSERVICE DEFAULTS, CLAMPING (0..99), PERSISTENCE, AND MALFORMED FALLBACK
+            [String]$CfgSubDir = Join-Path $OptRoot 'Cfg'
+            [PBConfigService]$Cfg = [PBConfigService]::new($CfgSubDir)
+            $Cfg.Load()
+            Assert-False $Cfg.PodcastRefreshOnStartup 'RefreshOnStartup must default to false'
+            Assert-Equal $Cfg.PodcastCompletedRetentionDays 7 'CompletedRetentionDays must default to 7'
+
+            $Cfg.SetPodcastRefreshOnStartup($true)
+            $Cfg.SetPodcastCompletedRetentionDays(150)
+            Assert-Equal $Cfg.PodcastCompletedRetentionDays 99 'CompletedRetentionDays must clamp to 99 max'
+            $Cfg.SetPodcastCompletedRetentionDays(-5)
+            Assert-Equal $Cfg.PodcastCompletedRetentionDays 0 'CompletedRetentionDays must clamp to 0 min'
+            $Cfg.SetPodcastCompletedRetentionDays(14)
+            Assert-True ($Cfg.Save()) 'ConfigService must save new Podcast options'
+
+            [PBConfigService]$CfgReload = [PBConfigService]::new($CfgSubDir)
+            $CfgReload.Load()
+            Assert-True $CfgReload.PodcastRefreshOnStartup 'RefreshOnStartup must persist across reload'
+            Assert-Equal $CfgReload.PodcastCompletedRetentionDays 14 'CompletedRetentionDays must persist across reload'
+
+            [File]::WriteAllText($Cfg.ConfigFilePath, '{"Version":1,"Podcasts":{"RefreshOnStartup":"bad","CompletedRetentionDays":"nan"}}')
+            [PBConfigService]$CfgBad = [PBConfigService]::new($CfgSubDir)
+            $CfgBad.Load()
+            Assert-False $CfgBad.PodcastRefreshOnStartup 'Malformed RefreshOnStartup must fall back to false'
+            Assert-Equal $CfgBad.PodcastCompletedRetentionDays 7 'Malformed CompletedRetentionDays must fall back to 7'
+
+            # 2. UICHECKBOX & UINUMBERSPINNER ENHANCEMENTS
+            [UICheckbox]$Box = [UICheckbox]::new('Test Check', [ATCoordinates]::new(2, 2))
+            [Hashtable]$ToggleTracker = @{ Fired = $false }
+            $Box.OnToggle = {
+                Param([UICheckbox]$Src)
+                $ToggleTracker.Fired = $true
+            }.GetNewClosure()
+            $Box.Activate($null)
+            $Box.Focus($null)
+            $Box.HandleKey([ConsoleKeyInfo]::new([Char]' ', [ConsoleKey]::Spacebar, $false, $false, $false))
+            Assert-True ($Box.IsChecked()) 'Spacebar must check UICheckbox'
+            Assert-True $ToggleTracker.Fired 'OnToggle callback must fire'
+            [String]$CheckedAnsi = $Box.ToAnsiControlSequenceString()
+            Assert-True ($CheckedAnsi.Contains("[`u{2713}] ")) 'Checked UICheckbox must render monochrome [✓] glyph'
+            Assert-False ($CheckedAnsi.Contains("`u{2611}")) 'Checked UICheckbox must not emit emoji U+2611'
+            $Box.HandleKey([ConsoleKeyInfo]::new([Char]13, [ConsoleKey]::Enter, $false, $false, $false))
+            Assert-False ($Box.IsChecked()) 'Enter must uncheck UICheckbox'
+            [String]$UncheckedAnsi = $Box.ToAnsiControlSequenceString()
+            Assert-True ($UncheckedAnsi.Contains('[ ] ')) 'Unchecked UICheckbox must render [ ]'
+            $Box.SetChecked($true)
+            Assert-True ($Box.IsChecked()) 'SetChecked($true) must check box'
+            $Box.SetCoordinates([ATCoordinates]::new(4, 6))
+            Assert-Equal $Box.DrawCoordinates.Row.Value 4 'Checkbox SetCoordinates must update Row'
+
+            [UINumberSpinner]$Spin = [UINumberSpinner]::new([ATCoordinates]::new(2, 2), 7, 0, 99, 1)
+            $Spin.HandleKey([ConsoleKeyInfo]::new([Char]0, [ConsoleKey]::PageUp, $false, $false, $false))
+            Assert-Equal $Spin.CurrentValue 17 'PageUp on spinner must step +10'
+            $Spin.HandleKey([ConsoleKeyInfo]::new([Char]0, [ConsoleKey]::PageDown, $false, $false, $false))
+            Assert-Equal $Spin.CurrentValue 7 'PageDown on spinner must step -10'
+            $Spin.HandleKey([ConsoleKeyInfo]::new([Char]0, [ConsoleKey]::End, $false, $false, $false))
+            Assert-Equal $Spin.CurrentValue 99 'End on spinner must jump to 99'
+            $Spin.HandleKey([ConsoleKeyInfo]::new([Char]0, [ConsoleKey]::Home, $false, $false, $false))
+            Assert-Equal $Spin.CurrentValue 0 'Home on spinner must jump to 0'
+            $Spin.SetBaseValue(21)
+            Assert-Equal $Spin.CurrentValue 21 'SetBaseValue must update CurrentValue'
+            Assert-Equal $Spin.InitialBaseValue 21 'SetBaseValue must update InitialBaseValue'
+            $Spin.SetCoordinates([ATCoordinates]::new(5, 10))
+            Assert-Equal $Spin.LeftChevron.DrawCoordinates.Column.Value 10 'Spinner SetCoordinates must reposition chevrons'
+
+            # 3. COMPLETED DOWNLOAD RETENTION CLEANUP (0=PERMANENT, 7D DEFAULT, MANUAL K CLOCK, ACTIVE SKIP)
+            [String]$RetCfgDir = Join-Path $OptRoot 'RetCfg'
+            [String]$RetDlDir  = Join-Path $OptRoot 'RetDl'
+            [PBConfigService]$RetCfg = [PBConfigService]::new($RetCfgDir)
+            $RetCfg.Load()
+            $RetCfg.SetPodcastDownloadDirectory($RetDlDir)
+            $null = $RetCfg.Save()
+
+            [MMPodcastService]$RetSvc = [MMPodcastService]::new($RetCfg)
+            [MMPodcastFeed]$RetFeed   = [MMPodcastFeed]::new()
+            $RetFeed.Id      = 'ret-feed'
+            $RetFeed.FeedUrl = 'https://example.invalid/ret.xml'
+            $RetFeed.Title   = 'Retention Show'
+
+            [MMPodcastEpisode]$EpOldPlayed = [MMPodcastEpisode]::new()
+            $EpOldPlayed.Guid         = 'ep-old-played'
+            $EpOldPlayed.FeedId       = $RetFeed.Id
+            $EpOldPlayed.ShowTitle    = $RetFeed.Title
+            $EpOldPlayed.Title        = 'Old Played'
+            $EpOldPlayed.AudioUrl     = 'https://example.invalid/old.mp3'
+            $EpOldPlayed.Played       = $true
+            $EpOldPlayed.CompletedUtc = [DateTimeOffset]::UtcNow.AddDays(-10).ToString('o')
+            [String]$OldPath          = $RetSvc.CacheService.BuildEpisodeDownloadPath($EpOldPlayed)
+            $null = New-Item -Path ([Path]::GetDirectoryName($OldPath)) -ItemType Directory -Force
+            [File]::WriteAllBytes($OldPath, [Byte[]]@(1, 2, 3, 4))
+            $EpOldPlayed.LocalFilePath = $OldPath
+
+            [MMPodcastEpisode]$EpRecentPlayed = [MMPodcastEpisode]::new()
+            $EpRecentPlayed.Guid         = 'ep-recent-played'
+            $EpRecentPlayed.FeedId       = $RetFeed.Id
+            $EpRecentPlayed.ShowTitle    = $RetFeed.Title
+            $EpRecentPlayed.Title        = 'Recent Played'
+            $EpRecentPlayed.AudioUrl     = 'https://example.invalid/recent.mp3'
+            $EpRecentPlayed.Played       = $true
+            $EpRecentPlayed.CompletedUtc = [DateTimeOffset]::UtcNow.AddDays(-2).ToString('o')
+            [String]$RecentPath          = $RetSvc.CacheService.BuildEpisodeDownloadPath($EpRecentPlayed)
+            [File]::WriteAllBytes($RecentPath, [Byte[]]@(5, 6, 7, 8))
+            $EpRecentPlayed.LocalFilePath = $RecentPath
+
+            [MMPodcastEpisode]$EpUnplayedOld = [MMPodcastEpisode]::new()
+            $EpUnplayedOld.Guid      = 'ep-unplayed-old'
+            $EpUnplayedOld.FeedId    = $RetFeed.Id
+            $EpUnplayedOld.ShowTitle = $RetFeed.Title
+            $EpUnplayedOld.Title     = 'Unplayed Old'
+            $EpUnplayedOld.AudioUrl  = 'https://example.invalid/unplayed.mp3'
+            $EpUnplayedOld.Played    = $false
+            [String]$UnplayedPath    = $RetSvc.CacheService.BuildEpisodeDownloadPath($EpUnplayedOld)
+            [File]::WriteAllBytes($UnplayedPath, [Byte[]]@(9, 10, 11, 12))
+            [File]::SetLastWriteTimeUtc($UnplayedPath, [DateTime]::UtcNow.AddDays(-30))
+            $EpUnplayedOld.LocalFilePath = $UnplayedPath
+
+            [MMPodcastEpisode]$EpActivePlaying = [MMPodcastEpisode]::new()
+            $EpActivePlaying.Guid         = 'ep-active-playing'
+            $EpActivePlaying.FeedId       = $RetFeed.Id
+            $EpActivePlaying.ShowTitle    = $RetFeed.Title
+            $EpActivePlaying.Title        = 'Active Old'
+            $EpActivePlaying.AudioUrl     = 'https://example.invalid/active.mp3'
+            $EpActivePlaying.Played       = $true
+            $EpActivePlaying.CompletedUtc = [DateTimeOffset]::UtcNow.AddDays(-12).ToString('o')
+            [String]$ActiveOldPath        = $RetSvc.CacheService.BuildEpisodeDownloadPath($EpActivePlaying)
+            [File]::WriteAllBytes($ActiveOldPath, [Byte[]]@(13, 14, 15, 16))
+            $EpActivePlaying.LocalFilePath = $ActiveOldPath
+
+            $RetFeed.Episodes.Add($EpOldPlayed)
+            $RetFeed.Episodes.Add($EpRecentPlayed)
+            $RetFeed.Episodes.Add($EpUnplayedOld)
+            $RetFeed.Episodes.Add($EpActivePlaying)
+            $RetSvc.Subscriptions.Add($RetFeed)
+
+            # 0 DAYS = PERMANENT RETENTION
+            $RetCfg.SetPodcastCompletedRetentionDays(0)
+            Assert-Equal ($RetSvc.CleanupExpiredCompletedDownloads('')) 0 '0 retention days must not delete any completed downloads'
+            Assert-True ([File]::Exists($OldPath)) 'Old played file must stay when retention=0'
+
+            # 7 DAYS DEFAULT RETENTION (SKIPS ACTIVE PLAYING EPISODE)
+            $RetCfg.SetPodcastCompletedRetentionDays(7)
+            [Int]$Pruned = $RetSvc.CleanupExpiredCompletedDownloads($EpActivePlaying.Guid)
+            Assert-Equal $Pruned 1 'Cleanup at 7 days must remove only old non-playing played episode'
+            Assert-False ([File]::Exists($OldPath)) 'Old played download must be deleted from disk'
+            Assert-Equal $EpOldPlayed.LocalFilePath '' 'Deleted episode LocalFilePath must clear'
+            Assert-True ([File]::Exists($RecentPath)) '2-day-old played episode must remain at 7-day retention'
+            Assert-True ([File]::Exists($UnplayedPath)) 'Unplayed episode must never be deleted by completed retention'
+            Assert-True ([File]::Exists($ActiveOldPath)) 'Currently playing episode must be skipped during retention cleanup'
+
+            # MANUAL K CLOCK CHECK
+            $null = $RetSvc.ToggleEpisodePlayed($EpUnplayedOld)
+            Assert-True ([String]::IsNullOrWhiteSpace($EpUnplayedOld.CompletedUtc) -EQ $false) 'Manually marking episode played must stamp CompletedUtc'
+            $null = $RetSvc.ToggleEpisodePlayed($EpUnplayedOld)
+            Assert-Equal $EpUnplayedOld.CompletedUtc '' 'Toggling episode back to unplayed must clear CompletedUtc'
+
+            # 4. END-TO-END OPTIONS MODAL: F3 MAIN/PODCAST, CANCEL REVERT, INVALID PATH, RELOCATION PROMPT (MOVE / LEAVE), & STARTUP REFRESH
+            [String]$E2ECfgDir  = Join-Path $OptRoot 'E2ECfg'
+            [String]$E2EMedia   = Join-Path $OptRoot 'E2EMedia'
+            [String]$DlDirA     = Join-Path $OptRoot 'PodsA'
+            [String]$DlDirB     = Join-Path $OptRoot 'PodsB'
+            [String]$DlDirC     = Join-Path $OptRoot 'PodsC'
+            [String]$DefDlDir   = Join-Path $OptRoot 'PodsDef'
+            $null = New-Item -Path $E2EMedia -ItemType Directory -Force
+            $null = New-Item -Path $DlDirA -ItemType Directory -Force
+            New-TestWavFile -FilePath (Join-Path $E2EMedia 'opt_bg.wav') -DurationMs 2000
+
+            [PBConfigService]::ConfigDirectoryOverride                 = $E2ECfgDir
+            [PBConfigService]::DefaultPodcastDownloadDirectoryOverride = $DefDlDir
+
+            [BoomboxCore]$OptCore = [BoomboxCore]::new($E2EMedia, '')
+            $OptCore.InitializeStates()
+            $OptCore.Logic(0.016)
+            $OptCore.NotificationService.IsModuleLoaded = $true
+            Assert-Equal $OptCore.AppState.CurrentState 'PBStateMainPlayer' 'OptCore must start in PBStateMainPlayer'
+
+            # CANCEL / ESC REVERTS UNSAVED CHANGES
+            $OptCore.EnqueueSyntheticKey([ConsoleKeyInfo]::new([Char]0, [ConsoleKey]::F3, $false, $false, $false))
+            $OptCore.Logic(0.033)
+            Assert-Equal $OptCore.AppState.CurrentState 'PBStateOptions' 'F3 opens Options'
+            $OptCore.EnqueueSyntheticKey([ConsoleKeyInfo]::new([Char]' ', [ConsoleKey]::Spacebar, $false, $false, $false))
+            $OptCore.EnqueueSyntheticKey([ConsoleKeyInfo]::new([Char]27, [ConsoleKey]::Escape, $false, $false, $false))
+            $OptCore.Logic(0.033)
+            Assert-Equal $OptCore.AppState.CurrentState 'PBStateMainPlayer' 'Esc closes Options'
+            Assert-False $OptCore.ConfigService.BurntToastEnabled 'Esc must not persist checkbox edits'
+
+            # SAVE INVALID PATH SHOWS INLINE ERROR WITHOUT CLOSING; BUFFER TOO SMALL SUSPEND/RESUME
+            $OptCore.EnqueueSyntheticKey([ConsoleKeyInfo]::new([Char]0, [ConsoleKey]::F3, $false, $false, $false))
+            $OptCore.Logic(0.033)
+            $OptCore.EnqueueSyntheticKey([ConsoleKeyInfo]::new([Char]0, [ConsoleKey]::UpArrow, $false, $false, $false))
+            $OptCore.EnqueueSyntheticKey([ConsoleKeyInfo]::new([Char]0, [ConsoleKey]::RightArrow, $false, $false, $false))
+            $OptCore.EnqueueSyntheticKey([ConsoleKeyInfo]::new([Char]9, [ConsoleKey]::Tab, $false, $false, $false))
+            $OptCore.EnqueueSyntheticKey([ConsoleKeyInfo]::new([Char]' ', [ConsoleKey]::Spacebar, $false, $false, $false))
+            $OptCore.EnqueueSyntheticKey([ConsoleKeyInfo]::new([Char]9, [ConsoleKey]::Tab, $false, $false, $false))
+            $OptCore.EnqueueSyntheticKey([ConsoleKeyInfo]::new([Char]0, [ConsoleKey]::RightArrow, $false, $false, $false))
+            $OptCore.EnqueueSyntheticKey([ConsoleKeyInfo]::new([Char]9, [ConsoleKey]::Tab, $false, $false, $false))
+            $OptCore.Logic(0.033)
+            $OptCore.OptionsModal.DownloadDirInput.SetTextAndMoveEnd('C:\bad*folder|name')
+            $OptCore.EnqueueSyntheticKey([ConsoleKeyInfo]::new([Char]13, [ConsoleKey]::Enter, $false, $false, $false))
+            $OptCore.Logic(0.033)
+            Assert-Equal $OptCore.AppState.CurrentState 'PBStateOptions' 'Invalid path must keep Options modal open'
+            Assert-True ($OptCore.OptionsModal.ErrorLabel.RawText.Contains('Invalid download path')) 'Invalid path must display inline error'
+
+            $OptCore.SetSimulatedViewport(79, 23)
+            $OptCore.Logic(0.033)
+            Assert-Equal $OptCore.AppState.CurrentState 'PBStateBufferTooSmall' 'Shrinking viewport suspends PBStateOptions'
+            $OptCore.SetSimulatedViewport(100, 28)
+            $OptCore.Logic(0.033)
+            Assert-Equal $OptCore.AppState.CurrentState 'PBStateOptions' 'Restoring viewport resumes PBStateOptions'
+
+            # VALID SAVE -> DLDIR A + REFRESH ON STARTUP + 8 RETENTION DAYS
+            $OptCore.OptionsModal.DownloadDirInput.SetTextAndMoveEnd($DlDirA)
+            $OptCore.EnqueueSyntheticKey([ConsoleKeyInfo]::new([Char]13, [ConsoleKey]::Enter, $false, $false, $false))
+            $OptCore.Logic(0.033)
+            Assert-Equal $OptCore.AppState.CurrentState 'PBStateMainPlayer' 'Valid Options save returns to MainPlayer'
+            Assert-True $OptCore.ConfigService.PodcastRefreshOnStartup 'RefreshOnStartup must persist true'
+            Assert-Equal $OptCore.ConfigService.PodcastCompletedRetentionDays 8 'Retention spinner right-step must save 8'
+            Assert-Equal ($OptCore.ConfigService.GetResolvedPodcastDownloadDirectory()) ([Path]::GetFullPath($DlDirA)) 'DownloadDirectory must save DlDirA'
+
+            # ADD MANAGED DOWNLOAD + UNRELATED FILE IN DLDIR A, PLAY IT, THEN CHANGE DIRECTORY -> MOVE PROMPT
+            [MMPodcastFeed]$RelFeed = [MMPodcastFeed]::new()
+            $RelFeed.Id      = 'reloc-feed'
+            $RelFeed.FeedUrl = 'https://example.invalid/reloc.xml'
+            $RelFeed.Title   = 'Reloc Show'
+            [MMPodcastEpisode]$RelEp = [MMPodcastEpisode]::new()
+            $RelEp.Guid      = 'rel-ep-1'
+            $RelEp.FeedId    = $RelFeed.Id
+            $RelEp.ShowTitle = $RelFeed.Title
+            $RelEp.Title     = 'Episode Move'
+            $RelEp.AudioUrl  = 'https://example.invalid/rel1.wav'
+            [String]$EpPathA = $OptCore.PodcastService.CacheService.BuildEpisodeDownloadPathUnderRoot($RelEp, $DlDirA)
+            $null = New-Item -Path ([Path]::GetDirectoryName($EpPathA)) -ItemType Directory -Force
+            New-TestWavFile -FilePath $EpPathA -DurationMs 2000
+            $RelEp.LocalFilePath = $EpPathA
+            $RelFeed.Episodes.Add($RelEp)
+            $OptCore.PodcastService.Subscriptions.Add($RelFeed)
+            $null = $OptCore.PodcastService.Save()
+
+            [String]$UnrelatedPathA = Join-Path $DlDirA 'keep_unrelated.txt'
+            [File]::WriteAllText($UnrelatedPathA, 'do not touch')
+
+            $OptCore.StartPodcastEpisodePlayback($RelEp, $EpPathA, $true)
+            Assert-True ($OptCore.MediaPlayer.IsPlaying()) 'Managed episode must play from DlDirA before relocation'
+
+            $OptCore.EnqueueSyntheticKey([ConsoleKeyInfo]::new([Char]0, [ConsoleKey]::F2, $false, $false, $false))
+            $OptCore.Logic(0.033)
+            Assert-Equal $OptCore.AppState.CurrentState 'PBStatePodcastPlayer' 'F2 switches to PodcastPlayer'
+
+            $OptCore.EnqueueSyntheticKey([ConsoleKeyInfo]::new([Char]0, [ConsoleKey]::F3, $false, $false, $false))
+            $OptCore.Logic(0.033)
+            $OptCore.EnqueueSyntheticKey([ConsoleKeyInfo]::new([Char]0, [ConsoleKey]::UpArrow, $false, $false, $false))
+            $OptCore.EnqueueSyntheticKey([ConsoleKeyInfo]::new([Char]0, [ConsoleKey]::RightArrow, $false, $false, $false))
+            $OptCore.EnqueueSyntheticKey([ConsoleKeyInfo]::new([Char]9, [ConsoleKey]::Tab, $false, $false, $false))
+            $OptCore.EnqueueSyntheticKey([ConsoleKeyInfo]::new([Char]9, [ConsoleKey]::Tab, $false, $false, $false))
+            $OptCore.EnqueueSyntheticKey([ConsoleKeyInfo]::new([Char]9, [ConsoleKey]::Tab, $false, $false, $false))
+            $OptCore.Logic(0.033)
+            $OptCore.OptionsModal.DownloadDirInput.SetTextAndMoveEnd($DlDirB)
+            $OptCore.EnqueueSyntheticKey([ConsoleKeyInfo]::new([Char]13, [ConsoleKey]::Enter, $false, $false, $false))
+            $OptCore.Logic(0.033)
+            Assert-Equal $OptCore.AppState.CurrentState 'PBStateOptions' 'Changing folder with managed files must stay in PBStateOptions'
+            Assert-True $OptCore.OptionsModal.IsRelocationPromptActive 'Relocation confirmation prompt must appear'
+
+            # PRESS BACK -> PRESERVES DLDIRB EDIT, THEN SAVE AGAIN -> MOVE FILES
+            $OptCore.EnqueueSyntheticKey([ConsoleKeyInfo]::new([Char]27, [ConsoleKey]::Escape, $false, $false, $false))
+            $OptCore.Logic(0.033)
+            Assert-False $OptCore.OptionsModal.IsRelocationPromptActive 'Esc inside relocation prompt must return to Podcasts tab'
+            Assert-Equal $OptCore.OptionsModal.DownloadDirInput.Text $DlDirB 'Back/Esc must preserve unsaved DlDirB edit'
+
+            $OptCore.EnqueueSyntheticKey([ConsoleKeyInfo]::new([Char]13, [ConsoleKey]::Enter, $false, $false, $false))
+            $OptCore.Logic(0.033)
+            Assert-True $OptCore.OptionsModal.IsRelocationPromptActive 'Saving DlDirB again enters relocation prompt'
+            $OptCore.EnqueueSyntheticKey([ConsoleKeyInfo]::new([Char]13, [ConsoleKey]::Enter, $false, $false, $false))
+            $OptCore.Logic(0.033)
+            Assert-Equal $OptCore.AppState.CurrentState 'PBStatePodcastPlayer' 'Move Files completes and returns to PBStatePodcastPlayer'
+            Assert-True ($OptCore.MediaPlayer.IsStopped()) 'Moving actively playing podcast file must stop playback'
+            [String]$EpPathB = $OptCore.PodcastService.CacheService.BuildEpisodeDownloadPathUnderRoot($RelEp, $DlDirB)
+            Assert-False ([File]::Exists($EpPathA)) 'Old managed file must be moved away from DlDirA'
+            Assert-True ([File]::Exists($EpPathB)) 'Managed file must exist in DlDirB'
+            Assert-Equal ([Path]::GetFullPath($RelEp.LocalFilePath)) ([Path]::GetFullPath($EpPathB)) 'Episode LocalFilePath must update to DlDirB'
+            Assert-True ([File]::Exists($UnrelatedPathA)) 'Unrelated file in DlDirA must remain untouched'
+
+            # CHANGE TO DLDIRC -> LEAVE ORPHANED
+            $OptCore.EnqueueSyntheticKey([ConsoleKeyInfo]::new([Char]0, [ConsoleKey]::F3, $false, $false, $false))
+            $OptCore.Logic(0.033)
+            $OptCore.EnqueueSyntheticKey([ConsoleKeyInfo]::new([Char]0, [ConsoleKey]::UpArrow, $false, $false, $false))
+            $OptCore.EnqueueSyntheticKey([ConsoleKeyInfo]::new([Char]0, [ConsoleKey]::RightArrow, $false, $false, $false))
+            $OptCore.EnqueueSyntheticKey([ConsoleKeyInfo]::new([Char]9, [ConsoleKey]::Tab, $false, $false, $false))
+            $OptCore.EnqueueSyntheticKey([ConsoleKeyInfo]::new([Char]9, [ConsoleKey]::Tab, $false, $false, $false))
+            $OptCore.EnqueueSyntheticKey([ConsoleKeyInfo]::new([Char]9, [ConsoleKey]::Tab, $false, $false, $false))
+            $OptCore.Logic(0.033)
+            $OptCore.OptionsModal.DownloadDirInput.SetTextAndMoveEnd($DlDirC)
+            $OptCore.EnqueueSyntheticKey([ConsoleKeyInfo]::new([Char]13, [ConsoleKey]::Enter, $false, $false, $false))
+            $OptCore.Logic(0.033)
+            Assert-True $OptCore.OptionsModal.IsRelocationPromptActive 'Changing DlDirB -> DlDirC must show relocation prompt'
+            $OptCore.EnqueueSyntheticKey([ConsoleKeyInfo]::new([Char]0, [ConsoleKey]::RightArrow, $false, $false, $false))
+            $OptCore.EnqueueSyntheticKey([ConsoleKeyInfo]::new([Char]13, [ConsoleKey]::Enter, $false, $false, $false))
+            $OptCore.Logic(0.033)
+            Assert-Equal $OptCore.AppState.CurrentState 'PBStatePodcastPlayer' 'Leave Orphaned returns to PBStatePodcastPlayer'
+            Assert-True ([File]::Exists($EpPathB)) 'Orphaned file in DlDirB must remain untouched on disk'
+            Assert-Equal $RelEp.LocalFilePath '' 'Orphaned episode LocalFilePath must be cleared'
+
+            # 4B. L HOTKEY SORTS PODCASTS PANE A->Z ONLY IN PODCAST MODE (NO-OP IN MUSIC MODE)
+            [MMPodcastFeed]$ZebraFeed = [MMPodcastFeed]::new()
+            $ZebraFeed.Id      = 'zebra-feed'
+            $ZebraFeed.FeedUrl = 'https://example.invalid/zebra.xml'
+            $ZebraFeed.Title   = 'Zebra Show'
+            [MMPodcastFeed]$AlphaFeed = [MMPodcastFeed]::new()
+            $AlphaFeed.Id      = 'alpha-feed'
+            $AlphaFeed.FeedUrl = 'https://example.invalid/alpha.xml'
+            $AlphaFeed.Title   = 'alpha cast'
+            $OptCore.PodcastService.Subscriptions.Add($ZebraFeed)
+            $OptCore.PodcastService.Subscriptions.Add($AlphaFeed)
+            $null = $OptCore.PodcastService.Save()
+            $OptCore.SyncPodcastPanelsFromState($RelFeed.Id)
+
+            # IN MUSIC MODE (F2 -> PBSTATEMAINPLAYER), L MUST DO NOTHING
+            $OptCore.EnqueueSyntheticKey([ConsoleKeyInfo]::new([Char]0, [ConsoleKey]::F2, $false, $false, $false))
+            $OptCore.Logic(0.033)
+            Assert-Equal $OptCore.AppState.CurrentState 'PBStateMainPlayer' 'F2 switches back to Music Mode'
+            $OptCore.FooterPanel.SetStatus('Music Mode Idle')
+            $OptCore.EnqueueSyntheticKey([ConsoleKeyInfo]::new([Char]'l', [ConsoleKey]::L, $false, $false, $false))
+            $OptCore.Logic(0.033)
+            Assert-Equal $OptCore.AppState.CurrentState 'PBStateMainPlayer' 'L in Music Mode must stay in PBStateMainPlayer'
+            Assert-Equal $OptCore.PodcastService.Subscriptions[0].Title 'Reloc Show' 'L in Music Mode must not sort podcast subscriptions'
+            Assert-True ($OptCore.FooterPanel.StatusLabel.UserData.Contains('Music Mode Idle')) 'L in Music Mode must not alter footer status'
+
+            # IN PODCAST MODE (F2 -> PBSTATEPODCASTPLAYER), L SORTS A->Z CASE-INSENSITIVELY, KEEPS SELECTION, AND PERSISTS
+            $OptCore.EnqueueSyntheticKey([ConsoleKeyInfo]::new([Char]0, [ConsoleKey]::F2, $false, $false, $false))
+            $OptCore.Logic(0.033)
+            Assert-Equal $OptCore.AppState.CurrentState 'PBStatePodcastPlayer' 'F2 switches to Podcast Mode'
+            $OptCore.EnqueueSyntheticKey([ConsoleKeyInfo]::new([Char]'l', [ConsoleKey]::L, $false, $false, $false))
+            $OptCore.Logic(0.033)
+            Assert-Equal $OptCore.PodcastService.Subscriptions[0].Title 'alpha cast' 'First sorted podcast must be alpha cast (case-insensitive A->Z)'
+            Assert-Equal $OptCore.PodcastService.Subscriptions[1].Title 'Reloc Show' 'Second sorted podcast must be Reloc Show'
+            Assert-Equal $OptCore.PodcastService.Subscriptions[2].Title 'Zebra Show' 'Third sorted podcast must be Zebra Show'
+            Assert-Equal ($OptCore.PodcastListPanel.GetSelectedFeed().Id) $RelFeed.Id 'Sorting must keep the previously selected feed highlighted'
+            Assert-True ($OptCore.FooterPanel.StatusLabel.UserData.Contains('Podcasts sorted alphabetically (A-Z)')) 'Sorting must display confirmation in status footer'
+
+            [MMPodcastService]$ReloadSortedSvc = [MMPodcastService]::new($OptCore.ConfigService)
+            $ReloadSortedSvc.Load()
+            Assert-Equal $ReloadSortedSvc.Subscriptions[0].Title 'alpha cast' 'Sorted subscription order must persist in podcasts.json'
+            Assert-Equal $ReloadSortedSvc.Subscriptions[2].Title 'Zebra Show' 'Last persisted sorted subscription must be Zebra Show'
+
+            $OptCore.Cleanup()
+
+            # 5. STARTUP BACKGROUND REFRESH AGAINST LOOPBACK HTTP RSS SERVER
+            [String]$StartFeedXml = @'
+<?xml version="1.0" encoding="UTF-8"?>
+<rss version="2.0" xmlns:itunes="http://www.itunes.com/dtds/podcast-1.0.dtd">
+  <channel>
+    <title>Startup Refresh Show</title>
+    <item>
+      <title>Fresh Startup Episode</title>
+      <guid>startup-ep-2</guid>
+      <pubDate>Tue, 02 Dec 2025 12:00:00 GMT</pubDate>
+      <itunes:duration>120</itunes:duration>
+      <enclosure url="https://example.invalid/fresh2.mp3" type="audio/mpeg" length="1234" />
+    </item>
+  </channel>
+</rss>
+'@
+            [System.Net.Sockets.TcpListener]$StartListener = [System.Net.Sockets.TcpListener]::new([System.Net.IPAddress]::Loopback, 0)
+            $StartListener.Start()
+            [Int]$StartPort = ([System.Net.IPEndPoint]$StartListener.LocalEndpoint).Port
+            [String]$StartFeedUrl = "http://127.0.0.1:$($StartPort)/startup.xml"
+
+            [PowerShell]$SrvPs = [PowerShell]::Create()
+            $null = $SrvPs.AddScript({
+                Param(
+                    [System.Net.Sockets.TcpListener]$ListenerObj,
+                    [String]$FeedXmlStr
+                )
+
+                Try {
+                    [System.Net.Sockets.TcpClient]$Cli = $ListenerObj.AcceptTcpClient()
+                    Try {
+                        [System.Net.Sockets.NetworkStream]$Stream = $Cli.GetStream()
+                        [Byte[]]$ReqBuf = [Byte[]]::new(2048)
+                        $null = $Stream.Read($ReqBuf, 0, $ReqBuf.Length)
+                        [Byte[]]$Body = [System.Text.Encoding]::UTF8.GetBytes($FeedXmlStr)
+                        [Byte[]]$Hdr  = [System.Text.Encoding]::ASCII.GetBytes("HTTP/1.1 200 OK`r`nContent-Type: application/rss+xml; charset=utf-8`r`nContent-Length: $($Body.Length)`r`nConnection: close`r`n`r`n")
+                        $Stream.Write($Hdr, 0, $Hdr.Length)
+                        $Stream.Write($Body, 0, $Body.Length)
+                        $Stream.Flush()
+                    } Finally {
+                        $Cli.Dispose()
+                    }
+                } Catch {
+                    # LISTENER CLOSED
+                }
+            }).AddArgument($StartListener).AddArgument($StartFeedXml)
+            [IAsyncResult]$SrvAsync = $SrvPs.BeginInvoke()
+
+            Try {
+                [PBConfigService]$SeedCfg = [PBConfigService]::new($E2ECfgDir)
+                $SeedCfg.Load()
+                $SeedCfg.SetPodcastRefreshOnStartup($true)
+                $null = $SeedCfg.Save()
+
+                [MMPodcastService]$SeedPod = [MMPodcastService]::new($SeedCfg)
+                [MMPodcastFeed]$SeedFeed   = [MMPodcastFeed]::new()
+                $SeedFeed.Id      = [MMPodcastRssParser]::ComputeFeedId($StartFeedUrl)
+                $SeedFeed.FeedUrl = $StartFeedUrl
+                $SeedFeed.Title   = 'Startup Refresh Show'
+                $SeedPod.Subscriptions.Clear()
+                $SeedPod.Subscriptions.Add($SeedFeed)
+                $null = $SeedPod.Save()
+
+                [BoomboxCore]$BootCore = [BoomboxCore]::new($E2EMedia, '')
+                $BootCore.InitializeStates()
+                $BootCore.Logic(0.016)
+                Assert-True ($BootCore.FooterPanel.StatusLabel.UserData.Contains('Refreshing 1 podcast feed(s) in background')) 'Startup refresh must update footer status when launching'
+
+                [Int]$WaitTick = 0
+                While(($BootCore.PodcastService.Subscriptions[0].Episodes.Count -EQ 0) -AND ($WaitTick -LT 100)) {
+                    $BootCore.Logic(0.033)
+                    Start-Sleep -Milliseconds 30
+                    $WaitTick++
+                }
+
+                Assert-Equal $BootCore.PodcastService.Subscriptions[0].Episodes.Count 1 'Startup background refresh must populate new episodes'
+                Assert-True ($BootCore.FooterPanel.StatusLabel.UserData.Contains("Refreshed 'Startup Refresh Show'")) 'Footer status must report startup refresh completion'
+                $BootCore.Cleanup()
+            } Finally {
+                Try { $StartListener.Stop() } Catch {}
+                Try { $SrvPs.EndInvoke($SrvAsync) } Catch {}
+                $SrvPs.Dispose()
+            }
+        } Finally {
+            [PBConfigService]::ConfigDirectoryOverride                 = $PrevCfgOv
+            [PBConfigService]::DefaultPodcastDownloadDirectoryOverride = $PrevDefDlOv
+            If([Directory]::Exists($OptRoot) -EQ $true) {
+                Remove-Item -Path $OptRoot -Recurse -Force -ErrorAction SilentlyContinue
+            }
+        }
+    }
+
+    & $InvokeCase -Name 'Prompt Before Quitting (Default Enabled, F3 General Toggle, Multi-State Intercept)' -Body {
+        [String]$QuitRoot  = Join-Path ([Path]::GetTempPath()) "PSBoombox_QuitPrompt_$([Guid]::NewGuid().ToString('N'))"
+        [String]$QuitCfg   = Join-Path $QuitRoot 'Cfg'
+        [String]$QuitMedia = Join-Path $QuitRoot 'Media'
+        [String]$PrevQuitCfgOv = [PBConfigService]::ConfigDirectoryOverride
+        $null = New-Item -Path $QuitMedia -ItemType Directory -Force
+
+        Try {
+            New-TestWavFile -FilePath (Join-Path $QuitMedia 'quit_test.wav') -DurationMs 2000
+
+            # 1. PBCONFIGSERVICE DEFAULTS, PERSISTENCE, AND MALFORMED FALLBACK
+            [PBConfigService]$Cfg = [PBConfigService]::new($QuitCfg)
+            $Cfg.Load()
+            Assert-True $Cfg.GeneralPromptToQuit 'GeneralPromptToQuit must default to true'
+
+            $Cfg.SetGeneralPromptToQuit($false)
+            Assert-True ($Cfg.Save()) 'ConfigService must persist GeneralPromptToQuit=false'
+
+            [PBConfigService]$CfgReload = [PBConfigService]::new($QuitCfg)
+            $CfgReload.Load()
+            Assert-False $CfgReload.GeneralPromptToQuit 'GeneralPromptToQuit=false must persist across reload'
+
+            [File]::WriteAllText($Cfg.ConfigFilePath, '{"Version":1,"General":{"PromptToQuit":"invalid"}}')
+            [PBConfigService]$CfgBad = [PBConfigService]::new($QuitCfg)
+            $CfgBad.Load()
+            Assert-True $CfgBad.GeneralPromptToQuit 'Malformed General.PromptToQuit must fall back to true'
+
+            # 2. DEFAULT ENABLED PROMPT FLOW ACROSS MAIN, PODCAST, VISUALIZER, & BUFFER RESIZE
+            [File]::Delete($Cfg.ConfigFilePath)
+            [PBConfigService]::ConfigDirectoryOverride = $QuitCfg
+
+            [BoomboxCore]$Core = [BoomboxCore]::new($QuitMedia, '')
+            $Core.InitializeStates()
+            $Core.Logic(0.016)
+            Assert-Equal $Core.AppState.CurrentState 'PBStateMainPlayer' 'Core starts in PBStateMainPlayer'
+            Assert-True $Core.ConfigService.GeneralPromptToQuit 'Fresh config starts with GeneralPromptToQuit enabled'
+
+            # Q OPENS QUIT CONFIRM WITH CANCEL BUTTON FOCUSED BY DEFAULT; ENTER CANCELS SAFELY
+            $Core.EnqueueSyntheticKey([ConsoleKeyInfo]::new([Char]'q', [ConsoleKey]::Q, $false, $false, $false))
+            $Core.Logic(0.033)
+            Assert-Equal $Core.AppState.CurrentState 'PBStateQuitConfirm' 'Q must open PBStateQuitConfirm in MainPlayer'
+            Assert-Equal $Core.QuitConfirmModal.ActiveIndex 3 'CancelButton (key 3) must be focused by default'
+            $Core.EnqueueSyntheticKey([ConsoleKeyInfo]::new([Char]13, [ConsoleKey]::Enter, $false, $false, $false))
+            $Core.Logic(0.033)
+            Assert-Equal $Core.AppState.CurrentState 'PBStateMainPlayer' 'Enter on default CancelButton returns to MainPlayer without quitting'
+            Assert-True $Core.IsRunning 'IsRunning must stay true after cancelling quit'
+
+            # PODCAST MODE INTERCEPT + N CANCEL
+            $Core.EnqueueSyntheticKey([ConsoleKeyInfo]::new([Char]0, [ConsoleKey]::F2, $false, $false, $false))
+            $Core.Logic(0.033)
+            Assert-Equal $Core.AppState.CurrentState 'PBStatePodcastPlayer' 'F2 opens Podcast Mode'
+            $Core.EnqueueSyntheticKey([ConsoleKeyInfo]::new([Char]'q', [ConsoleKey]::Q, $false, $false, $false))
+            $Core.Logic(0.033)
+            Assert-Equal $Core.AppState.CurrentState 'PBStateQuitConfirm' 'Q in Podcast Mode opens PBStateQuitConfirm'
+            $Core.EnqueueSyntheticKey([ConsoleKeyInfo]::new([Char]'n', [ConsoleKey]::N, $false, $false, $false))
+            $Core.Logic(0.033)
+            Assert-Equal $Core.AppState.CurrentState 'PBStatePodcastPlayer' 'Pressing N cancels back to PBStatePodcastPlayer'
+
+            # BACK TO MAIN MODE, START PLAYBACK, VISUALIZER INTERCEPT + ESC CANCEL + BUFFER TOO SMALL RESUME
+            $Core.EnqueueSyntheticKey([ConsoleKeyInfo]::new([Char]0, [ConsoleKey]::F2, $false, $false, $false))
+            $Core.Logic(0.033)
+            $Core.PlayTrack($Core.Playlist.SelectIndex(0))
+            $Core.EnqueueSyntheticKey([ConsoleKeyInfo]::new([Char]'v', [ConsoleKey]::V, $false, $false, $false))
+            $Core.Logic(0.033)
+            Assert-Equal $Core.AppState.CurrentState 'PBStateVisualizer' 'V opens Visualizer Mode'
+
+            $Core.EnqueueSyntheticKey([ConsoleKeyInfo]::new([Char]'q', [ConsoleKey]::Q, $false, $false, $false))
+            $Core.Logic(0.033)
+            Assert-Equal $Core.AppState.CurrentState 'PBStateQuitConfirm' 'Q in Visualizer Mode opens PBStateQuitConfirm'
+            $Core.EnqueueSyntheticKey([ConsoleKeyInfo]::new([Char]27, [ConsoleKey]::Escape, $false, $false, $false))
+            $Core.Logic(0.033)
+            Assert-Equal $Core.AppState.CurrentState 'PBStateVisualizer' 'Escape cancels back to PBStateVisualizer'
+
+            $Core.EnqueueSyntheticKey([ConsoleKeyInfo]::new([Char]'v', [ConsoleKey]::V, $false, $false, $false))
+            $Core.Logic(0.033)
+            $Core.EnqueueSyntheticKey([ConsoleKeyInfo]::new([Char]'q', [ConsoleKey]::Q, $false, $false, $false))
+            $Core.Logic(0.033)
+            Assert-Equal $Core.AppState.CurrentState 'PBStateQuitConfirm' 'Entered PBStateQuitConfirm from MainPlayer'
+
+            $Core.SetSimulatedViewport(70, 20)
+            $Core.Logic(0.033)
+            Assert-Equal $Core.AppState.CurrentState 'PBStateBufferTooSmall' 'Shrinking viewport suspends PBStateQuitConfirm'
+            $Core.SetSimulatedViewport(100, 28)
+            $Core.Logic(0.033)
+            Assert-Equal $Core.AppState.CurrentState 'PBStateQuitConfirm' 'Restoring viewport resumes PBStateQuitConfirm'
+
+            # LEFTARROW SELECTS QUIT BUTTON (KEY 2), ENTER QUITS CLEANLY
+            $Core.EnqueueSyntheticKey([ConsoleKeyInfo]::new([Char]0, [ConsoleKey]::LeftArrow, $false, $false, $false))
+            $Core.Logic(0.033)
+            Assert-Equal $Core.QuitConfirmModal.ActiveIndex 2 'LeftArrow must focus QuitButton (key 2)'
+            $Core.EnqueueSyntheticKey([ConsoleKeyInfo]::new([Char]13, [ConsoleKey]::Enter, $false, $false, $false))
+            $Core.Logic(0.033)
+            Assert-Equal $Core.AppState.CurrentState 'PBStateShutdown' 'Enter on QuitButton transitions to PBStateShutdown'
+            Assert-False $Core.IsRunning 'IsRunning must be false after confirming quit'
+            $Core.Cleanup()
+
+            # 3. DISABLE PROMPT BEFORE QUITTING VIA F3 OPTIONS -> GENERAL TAB -> IMMEDIATE QUIT ON Q
+            [BoomboxCore]$BypassCore = [BoomboxCore]::new($QuitMedia, '')
+            $BypassCore.InitializeStates()
+            $BypassCore.Logic(0.016)
+            $BypassCore.EnqueueSyntheticKey([ConsoleKeyInfo]::new([Char]0, [ConsoleKey]::F3, $false, $false, $false))
+            $BypassCore.Logic(0.033)
+            Assert-True ($BypassCore.OptionsModal.PromptToQuitCheckbox.IsChecked()) 'PromptToQuitCheckbox must open checked by default'
+            $BypassCore.EnqueueSyntheticKey([ConsoleKeyInfo]::new([Char]9, [ConsoleKey]::Tab, $false, $false, $false))
+            $BypassCore.EnqueueSyntheticKey([ConsoleKeyInfo]::new([Char]' ', [ConsoleKey]::Spacebar, $false, $false, $false))
+            $BypassCore.EnqueueSyntheticKey([ConsoleKeyInfo]::new([Char]9, [ConsoleKey]::Tab, $false, $false, $false))
+            $BypassCore.EnqueueSyntheticKey([ConsoleKeyInfo]::new([Char]13, [ConsoleKey]::Enter, $false, $false, $false))
+            $BypassCore.Logic(0.033)
+            Assert-Equal $BypassCore.AppState.CurrentState 'PBStateMainPlayer' 'Saving General PromptToQuit=false returns to MainPlayer'
+            Assert-False $BypassCore.ConfigService.GeneralPromptToQuit 'ConfigService.GeneralPromptToQuit must persist false'
+
+            $BypassCore.EnqueueSyntheticKey([ConsoleKeyInfo]::new([Char]'q', [ConsoleKey]::Q, $false, $false, $false))
+            $BypassCore.Logic(0.033)
+            Assert-Equal $BypassCore.AppState.CurrentState 'PBStateShutdown' 'Q must quit immediately without prompt when PromptToQuit is disabled'
+            Assert-False $BypassCore.IsRunning 'IsRunning must be false on immediate quit'
+            $BypassCore.Cleanup()
+        } Finally {
+            [PBConfigService]::ConfigDirectoryOverride = $PrevQuitCfgOv
+            If([Directory]::Exists($QuitRoot) -EQ $true) {
+                Remove-Item -Path $QuitRoot -Recurse -Force -ErrorAction SilentlyContinue
+            }
+        }
     }
         } Finally {
             [PBConfigService]::ConfigDirectoryOverride                 = ''

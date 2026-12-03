@@ -26,6 +26,9 @@ Class PBConfigService {
     Static [String]$ConfigFileName                       = 'config.json'
     Static [String]$ConfigDirectoryOverride              = ''
     Static [String]$DefaultPodcastDownloadDirectoryOverride = ''
+    Static [Int]$DefaultPodcastRetentionDays             = 7
+    Static [Int]$MinPodcastRetentionDays                 = 0
+    Static [Int]$MaxPodcastRetentionDays                 = 99
 
     [String]$ConfigDirectory
     [String]$ConfigFilePath
@@ -39,8 +42,11 @@ Class PBConfigService {
     [Int]$EqualizerPreampDb
     [Int[]]$EqualizerBands
     [List[Hashtable]]$EqualizerUserPresets
+    [Boolean]$GeneralPromptToQuit
     [Boolean]$BurntToastEnabled
     [String]$PodcastDownloadDirectory
+    [Boolean]$PodcastRefreshOnStartup
+    [Int]$PodcastCompletedRetentionDays
 
     PBConfigService() {
         $this.Initialize('')
@@ -76,15 +82,18 @@ Class PBConfigService {
     }
 
     [Void]ResetDefaults() {
-        $this.ThemeActiveTheme         = 'PSBoombox Default'
-        $this.ThemeCustomThemePath     = ''
-        $this.EqualizerEnabled         = $false
-        $this.EqualizerActivePreset    = 'Flat'
-        $this.EqualizerPreampDb        = 0
-        $this.EqualizerBands           = [Int[]]@(0, 0, 0, 0, 0, 0, 0, 0, 0, 0)
-        $this.EqualizerUserPresets     = [List[Hashtable]]::new()
-        $this.BurntToastEnabled        = $false
-        $this.PodcastDownloadDirectory = ''
+        $this.ThemeActiveTheme              = 'PSBoombox Default'
+        $this.ThemeCustomThemePath          = ''
+        $this.EqualizerEnabled              = $false
+        $this.EqualizerActivePreset         = 'Flat'
+        $this.EqualizerPreampDb             = 0
+        $this.EqualizerBands                = [Int[]]@(0, 0, 0, 0, 0, 0, 0, 0, 0, 0)
+        $this.EqualizerUserPresets          = [List[Hashtable]]::new()
+        $this.GeneralPromptToQuit           = $true
+        $this.BurntToastEnabled             = $false
+        $this.PodcastDownloadDirectory      = ''
+        $this.PodcastRefreshOnStartup       = $false
+        $this.PodcastCompletedRetentionDays = [PBConfigService]::DefaultPodcastRetentionDays
     }
 
     [String]GetDefaultPodcastDownloadDirectory() {
@@ -249,6 +258,22 @@ Class PBConfigService {
         }
     }
 
+    [Void]ApplyGeneralObject(
+        [Object]$GeneralObj
+    ) {
+        If($null -EQ $GeneralObj) {
+            Return
+        }
+
+        Try {
+            If(($null -NE $GeneralObj.PSObject.Properties['PromptToQuit']) -AND ($GeneralObj.PromptToQuit -IS [Boolean])) {
+                $this.GeneralPromptToQuit = [Boolean]$GeneralObj.PromptToQuit
+            }
+        } Catch {
+            # KEEP DEFAULT PROMPT TO QUIT ON MALFORMED VALUE
+        }
+    }
+
     [Void]ApplyNotificationsObject(
         [Object]$NotifObj
     ) {
@@ -278,6 +303,26 @@ Class PBConfigService {
             }
         } Catch {
             # KEEP DEFAULT PODCAST DOWNLOAD DIRECTORY ON MALFORMED VALUE
+        }
+
+        Try {
+            If(($null -NE $PodsObj.PSObject.Properties['RefreshOnStartup']) -AND ($PodsObj.RefreshOnStartup -IS [Boolean])) {
+                $this.PodcastRefreshOnStartup = [Boolean]$PodsObj.RefreshOnStartup
+            }
+        } Catch {
+            # KEEP DEFAULT REFRESH ON STARTUP ON MALFORMED VALUE
+        }
+
+        Try {
+            If(($null -NE $PodsObj.PSObject.Properties['CompletedRetentionDays']) -AND ([PBConfigService]::IsNumericValue($PodsObj.CompletedRetentionDays) -EQ $true)) {
+                $this.PodcastCompletedRetentionDays = [Math]::Clamp(
+                    [Int]$PodsObj.CompletedRetentionDays,
+                    [PBConfigService]::MinPodcastRetentionDays,
+                    [PBConfigService]::MaxPodcastRetentionDays
+                )
+            }
+        } Catch {
+            # KEEP DEFAULT RETENTION DAYS ON MALFORMED VALUE
         }
     }
 
@@ -378,6 +423,10 @@ Class PBConfigService {
                 $this.ApplyEqualizerObject($Parsed.Equalizer)
             }
 
+            If($null -NE $Parsed.PSObject.Properties['General']) {
+                $this.ApplyGeneralObject($Parsed.General)
+            }
+
             If($null -NE $Parsed.PSObject.Properties['Notifications']) {
                 $this.ApplyNotificationsObject($Parsed.Notifications)
             }
@@ -453,6 +502,12 @@ Class PBConfigService {
         $this.EqualizerUserPresets = $CopiedUsers
     }
 
+    [Void]SetGeneralPromptToQuit(
+        [Boolean]$Enabled
+    ) {
+        $this.GeneralPromptToQuit = $Enabled
+    }
+
     [Void]SetBurntToastEnabled(
         [Boolean]$Enabled
     ) {
@@ -463,6 +518,22 @@ Class PBConfigService {
         [String]$DirectoryPath
     ) {
         $this.PodcastDownloadDirectory = ($null -NE $DirectoryPath) ? $DirectoryPath.Trim() : ''
+    }
+
+    [Void]SetPodcastRefreshOnStartup(
+        [Boolean]$Enabled
+    ) {
+        $this.PodcastRefreshOnStartup = $Enabled
+    }
+
+    [Void]SetPodcastCompletedRetentionDays(
+        [Int]$Days
+    ) {
+        $this.PodcastCompletedRetentionDays = [Math]::Clamp(
+            $Days,
+            [PBConfigService]::MinPodcastRetentionDays,
+            [PBConfigService]::MaxPodcastRetentionDays
+        )
     }
 
     [Boolean]Save() {
@@ -487,8 +558,13 @@ Class PBConfigService {
                 Notifications = [Ordered]@{
                     BurntToastEnabled = $this.BurntToastEnabled
                 }
+                General       = [Ordered]@{
+                    PromptToQuit = $this.GeneralPromptToQuit
+                }
                 Podcasts      = [Ordered]@{
-                    DownloadDirectory = $this.PodcastDownloadDirectory
+                    DownloadDirectory      = $this.PodcastDownloadDirectory
+                    RefreshOnStartup       = $this.PodcastRefreshOnStartup
+                    CompletedRetentionDays = $this.PodcastCompletedRetentionDays
                 }
             }
 

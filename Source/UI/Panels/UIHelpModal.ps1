@@ -56,6 +56,7 @@ Class UIHelpModal : UITabContainer {
         $this.BuildHelpTab('Global', @(
             [UIHelpModal]::MakeShortcutRow('F1', 'Open this Help dialog'),
             [UIHelpModal]::MakeShortcutRow('F2', 'Toggle Local Media / Podcast Mode'),
+            [UIHelpModal]::MakeShortcutRow('F3', 'Open Options dialog (General / Podcasts)'),
             [UIHelpModal]::MakeShortcutRow('Tab / Shift+Tab', 'Cycle focus pane / controls'),
             [UIHelpModal]::MakeShortcutRow('Space', 'Toggle Play / Pause (or press focused button)'),
             [UIHelpModal]::MakeShortcutRow('N / P', 'Play Next / Previous track or episode'),
@@ -64,7 +65,6 @@ Class UIHelpModal : UITabContainer {
             [UIHelpModal]::MakeShortcutRow('H', 'Toggle Shuffle (Off / On)'),
             [UIHelpModal]::MakeShortcutRow('+ / -', 'Increase / decrease volume by 5%'),
             [UIHelpModal]::MakeShortcutRow('M', 'Toggle Mute'),
-            [UIHelpModal]::MakeShortcutRow('B', 'Toggle BurntToast notifications (persisted)'),
             [UIHelpModal]::MakeShortcutRow('E', 'Open Equalizer (10-Band ISO) modal'),
             [UIHelpModal]::MakeShortcutRow('V', 'Enter Visualizer (Main) / Fullscreen (Pods)'),
             [UIHelpModal]::MakeShortcutRow('T', 'Open Themes selector modal (Dark / Light)'),
@@ -95,7 +95,7 @@ Class UIHelpModal : UITabContainer {
             [UIHelpModal]::MakeIndentedShortcutRow('Left / Right', 'Seek -5s / +5s (when scrubber focused)'),
             [UIHelpModal]::MakeIndentedShortcutRow('Up / Down', 'Adjust volume +/-5% (when VOL focused)'),
             [UIHelpModal]::MakeBlankRow(),
-            [UIHelpModal]::MakeHeaderRow('Path Modals (G / W / L)'),
+            [UIHelpModal]::MakeHeaderRow('Path Modals (G / W)'),
             [UIHelpModal]::MakeIndentedShortcutRow('Tab / Shift+Tab', 'Cycle Path Input, Confirm, and Cancel'),
             [UIHelpModal]::MakeIndentedShortcutRow('Enter / Esc', 'Submit path or cancel modal')
         ), $Bounds)
@@ -103,7 +103,7 @@ Class UIHelpModal : UITabContainer {
         $this.BuildHelpTab('Pods', @(
             [UIHelpModal]::MakeHeaderRow('Podcast Mode (F2)'),
             [UIHelpModal]::MakeIndentedShortcutRow('A', 'Subscribe via RSS URL or keyword search'),
-            [UIHelpModal]::MakeIndentedShortcutRow('L', 'Set global podcast download directory'),
+            [UIHelpModal]::MakeIndentedShortcutRow('L', 'Sort podcasts alphabetically (A-Z)'),
             [UIHelpModal]::MakeIndentedShortcutRow('F5 / U', 'Refresh selected feed (Shift+F5: all feeds)'),
             [UIHelpModal]::MakeIndentedShortcutRow('Delete / X', 'Unsubscribe feed / delete local episode'),
             [UIHelpModal]::MakeBlankRow(),
@@ -130,7 +130,6 @@ Class UIHelpModal : UITabContainer {
             [UIHelpModal]::MakeShortcutRow('+ / -', 'Increase / decrease volume by 5%'),
             [UIHelpModal]::MakeShortcutRow('M', 'Toggle Mute'),
             [UIHelpModal]::MakeShortcutRow('R / H', 'Cycle Repeat mode / Toggle Shuffle'),
-            [UIHelpModal]::MakeShortcutRow('B', 'Toggle BurntToast notifications'),
             [UIHelpModal]::MakeShortcutRow('Q', 'Quit PSBoombox cleanly')
         ), $Bounds)
 

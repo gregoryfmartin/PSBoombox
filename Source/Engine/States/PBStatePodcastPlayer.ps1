@@ -87,7 +87,7 @@ Class PBStatePodcastPlayer : SMState {
             If($null -NE $KeysPressed) {
                 Foreach($KeyInfo in $KeysPressed) {
                     If(($KeyInfo.Key -EQ [ConsoleKey]::Q) -OR ($KeyInfo.Key -EQ [ConsoleKey]::Escape)) {
-                        $Core.AppState.Trigger('Quit', $Context)
+                        $Core.RequestQuit($Context)
                         $DidTransition = $true
 
                         Break
@@ -102,13 +102,6 @@ Class PBStatePodcastPlayer : SMState {
 
                     If($KeyInfo.Key -EQ [ConsoleKey]::A) {
                         $Core.AppState.Trigger('OpenPodcastSubscribe', $Context)
-                        $DidTransition = $true
-
-                        Break
-                    }
-
-                    If($KeyInfo.Key -EQ [ConsoleKey]::L) {
-                        $Core.AppState.Trigger('OpenPodcastDownloadDirPrompt', $Context)
                         $DidTransition = $true
 
                         Break
@@ -130,6 +123,13 @@ Class PBStatePodcastPlayer : SMState {
 
                     If($KeyInfo.Key -EQ [ConsoleKey]::F1) {
                         $Core.AppState.Trigger('OpenHelp', $Context)
+                        $DidTransition = $true
+
+                        Break
+                    }
+
+                    If($KeyInfo.Key -EQ [ConsoleKey]::F3) {
+                        $Core.AppState.Trigger('OpenOptions', $Context)
                         $DidTransition = $true
 
                         Break
@@ -178,12 +178,6 @@ Class PBStatePodcastPlayer : SMState {
                         Continue
                     }
 
-                    If($KeyInfo.Key -EQ [ConsoleKey]::B) {
-                        $Core.ToggleNotifications()
-
-                        Continue
-                    }
-
                     If($KeyInfo.Key -EQ [ConsoleKey]::N) {
                         $Core.PlayNextTrack($true)
 
@@ -220,6 +214,12 @@ Class PBStatePodcastPlayer : SMState {
 
                     If($KeyInfo.Key -EQ [ConsoleKey]::U) {
                         $Core.RefreshSelectedPodcastFeed()
+
+                        Continue
+                    }
+
+                    If($KeyInfo.Key -EQ [ConsoleKey]::L) {
+                        $Core.SortPodcastSubscriptionsAscending()
 
                         Continue
                     }

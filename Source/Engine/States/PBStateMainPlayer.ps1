@@ -85,7 +85,7 @@ Class PBStateMainPlayer : SMState {
             If($null -NE $KeysPressed) {
                 Foreach($KeyInfo in $KeysPressed) {
                     If(($KeyInfo.Key -EQ [ConsoleKey]::Q) -OR ($KeyInfo.Key -EQ [ConsoleKey]::Escape)) {
-                        $Core.AppState.Trigger('Quit', $Context)
+                        $Core.RequestQuit($Context)
                         $DidTransition = $true
 
                         Break
@@ -128,6 +128,13 @@ Class PBStateMainPlayer : SMState {
 
                     If($KeyInfo.Key -EQ [ConsoleKey]::F1) {
                         $Core.AppState.Trigger('OpenHelp', $Context)
+                        $DidTransition = $true
+
+                        Break
+                    }
+
+                    If($KeyInfo.Key -EQ [ConsoleKey]::F3) {
+                        $Core.AppState.Trigger('OpenOptions', $Context)
                         $DidTransition = $true
 
                         Break
@@ -196,12 +203,6 @@ Class PBStateMainPlayer : SMState {
 
                     If($KeyInfo.Key -EQ [ConsoleKey]::H) {
                         $Core.ToggleShuffle()
-
-                        Continue
-                    }
-
-                    If($KeyInfo.Key -EQ [ConsoleKey]::B) {
-                        $Core.ToggleNotifications()
 
                         Continue
                     }

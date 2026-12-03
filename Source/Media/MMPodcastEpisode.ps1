@@ -30,6 +30,7 @@ Class MMPodcastEpisode {
     [String]$LocalFilePath
     [Int]$PositionMs
     [Boolean]$Played
+    [String]$CompletedUtc
 
     MMPodcastEpisode() {
         $this.Guid          = ''
@@ -45,6 +46,7 @@ Class MMPodcastEpisode {
         $this.LocalFilePath = ''
         $this.PositionMs    = 0
         $this.Played        = $false
+        $this.CompletedUtc  = ''
     }
 
     [Boolean]IsDownloaded() {

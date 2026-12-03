@@ -219,6 +219,36 @@ Class UINumberSpinner : UIBase {
         $this.Dirty              = $true
     }
 
+    [Void]SetCoordinates(
+        [ATCoordinates]$DrawCoordinates
+    ) {
+        $this.DrawCoordinates = ($null -EQ $DrawCoordinates) ? [ATCoordinates]::new(1, 1) : $DrawCoordinates
+
+        $this.UpdateValueRenderState()
+
+        $this.LeftChevron.Dirty  = $true
+        $this.RightChevron.Dirty = $true
+        $this.Dirty              = $true
+    }
+
+    [Void]SetBaseValue(
+        [Int]$NewValue
+    ) {
+        [Int]$Clamped          = [Math]::Clamp($NewValue, $this.MinValue, $this.MaxValue)
+        $this.CurrentValue     = $Clamped
+        $this.InitialBaseValue = $Clamped
+
+        If(($null -NE $this.BoundValue) -AND ($this.BoundValue.Value -NE $Clamped)) {
+            $this.BoundValue.SetValue($Clamped)
+        }
+
+        $this.UpdateValueRenderState()
+
+        $this.LeftChevron.Dirty  = $true
+        $this.RightChevron.Dirty = $true
+        $this.Dirty              = $true
+    }
+
     [Void]SetValue(
         [Int]$NewValue
     ) {
@@ -263,6 +293,30 @@ Class UINumberSpinner : UIBase {
 
             ([ConsoleKey]::RightArrow) {
                 $this.Increment()
+
+                Break
+            }
+
+            ([ConsoleKey]::PageUp) {
+                $this.SetValue($this.CurrentValue + ($this.Step * 10))
+
+                Break
+            }
+
+            ([ConsoleKey]::PageDown) {
+                $this.SetValue($this.CurrentValue - ($this.Step * 10))
+
+                Break
+            }
+
+            ([ConsoleKey]::Home) {
+                $this.SetValue($this.MinValue)
+
+                Break
+            }
+
+            ([ConsoleKey]::End) {
+                $this.SetValue($this.MaxValue)
 
                 Break
             }
