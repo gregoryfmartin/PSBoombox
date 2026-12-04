@@ -38,12 +38,17 @@ Class BoomboxCore : AppCore {
     [MMEqualizerService]$EqualizerService
     [MMNotificationService]$NotificationService
     [MMPodcastService]$PodcastService
+    [MMRadioService]$RadioService
     [UIThemeService]$ThemeService
     [UIPlaybackControlPanel]$PlaybackPanel
     [UIDirectoryBrowserPanel]$DirectoryPanel
     [UIPlaylistPanel]$PlaylistPanel
     [UIPodcastListPanel]$PodcastListPanel
     [UIPodcastEpisodePanel]$PodcastEpisodePanel
+    [UIPlaybackControlPanel]$RadioPlaybackPanel
+    [UIRadioBroadcastPanel]$RadioBroadcastPanel
+    [UIPlaylistPanel]$RadioPlaylistPanel
+    [UIRadioEqualizerPanel]$RadioEqualizerPanel
     [UIPathInputModal]$PathModal
     [UIEqualizerModal]$EqualizerModal
     [UIThemeModal]$ThemeModal
@@ -61,8 +66,10 @@ Class BoomboxCore : AppCore {
     [UIStatusFooterPanel]$FooterPanel
     [BoomboxFocusZone]$ActiveFocusZone
     [PodcastFocusZone]$ActivePodcastFocusZone
+    [RadioFocusZone]$ActiveRadioFocusZone
     [String]$ActivePrimaryMode
     [String]$QuitPromptReturnState
+    [String]$RadioPlaylistPromptReturnState
     [MMPodcastEpisode]$ActivePodcastEpisode
     [Boolean]$IsPlayingPodcast
     [Boolean]$PodcastPanelsSyncDirty
@@ -119,13 +126,16 @@ Class BoomboxCore : AppCore {
         $this.EqualizerService             = [MMEqualizerService]::new($this.ConfigService)
         $this.NotificationService          = [MMNotificationService]::new($this.ConfigService)
         $this.PodcastService               = [MMPodcastService]::new($this.ConfigService)
+        $this.RadioService                 = [MMRadioService]::new($this.ConfigService)
         $this.ThemeService                 = [UIThemeService]::new($this.ConfigService)
         $this.MediaPlayer                  = [MMMediaPlayer]::new()
         $this.MediaPlayer.EqualizerService = $this.EqualizerService
         $this.ActiveFocusZone              = [BoomboxFocusZone]::DirectoryBrowser
         $this.ActivePodcastFocusZone       = [PodcastFocusZone]::Subscriptions
+        $this.ActiveRadioFocusZone         = [RadioFocusZone]::BroadcastInfo
         $this.ActivePrimaryMode            = 'PBStateMainPlayer'
         $this.QuitPromptReturnState        = ''
+        $this.RadioPlaylistPromptReturnState = 'PBStateMainPlayer'
         $this.ActivePodcastEpisode         = $null
         $this.IsPlayingPodcast             = $false
         $this.PodcastPanelsSyncDirty       = $true
@@ -195,16 +205,37 @@ Class BoomboxCore : AppCore {
         [ATCoordinates]::SetBounds(($this.LayoutHeight + 4), ($this.LayoutWidth + 4))
     }
 
-    [Void]ResizeUiComponents() {
-        [Int]$BottomTopRow  = 6
+    [Hashtable]ComputeRadioLayoutBounds() {
         [Int]$BottomEndRow  = $this.LayoutHeight - 1
         [Int]$LeftPaneWidth = [Int][Math]::Floor($this.LayoutWidth / 2)
+        [Int]$EqHeight      = 18
+        [Int]$EqTopRow      = [Math]::Max(14, ($BottomEndRow - $EqHeight))
+        [Int]$UpperEndRow   = $EqTopRow - 1
+
+        Return @{
+            UpperTopRow   = 6
+            UpperEndRow   = $UpperEndRow
+            LeftPaneWidth = $LeftPaneWidth
+            EqTopRow      = $EqTopRow
+            BottomEndRow  = $BottomEndRow
+        }
+    }
+
+    [Void]ResizeUiComponents() {
+        [Int]$BottomTopRow      = 6
+        [Int]$BottomEndRow      = $this.LayoutHeight - 1
+        [Int]$LeftPaneWidth     = [Int][Math]::Floor($this.LayoutWidth / 2)
+        [Hashtable]$RadioBounds = $this.ComputeRadioLayoutBounds()
 
         $this.PlaybackPanel.Resize($this.LayoutWidth)
         $this.DirectoryPanel.Resize($BottomTopRow, $BottomEndRow, 1, $LeftPaneWidth)
         $this.PlaylistPanel.Resize($BottomTopRow, $BottomEndRow, ($LeftPaneWidth + 1), $this.LayoutWidth)
         $this.PodcastListPanel.Resize($BottomTopRow, $BottomEndRow, 1, $LeftPaneWidth)
         $this.PodcastEpisodePanel.Resize($BottomTopRow, $BottomEndRow, ($LeftPaneWidth + 1), $this.LayoutWidth)
+        $this.RadioPlaybackPanel.Resize($this.LayoutWidth)
+        $this.RadioBroadcastPanel.Resize($RadioBounds.UpperTopRow, $RadioBounds.UpperEndRow, 1, $RadioBounds.LeftPaneWidth)
+        $this.RadioPlaylistPanel.Resize($RadioBounds.UpperTopRow, $RadioBounds.UpperEndRow, ($RadioBounds.LeftPaneWidth + 1), $this.LayoutWidth)
+        $this.RadioEqualizerPanel.Resize($RadioBounds.EqTopRow, $RadioBounds.BottomEndRow, 1, $this.LayoutWidth)
         $this.PathModal.Resize($this.LayoutWidth, $this.LayoutHeight)
         $this.EqualizerModal.Resize($this.LayoutWidth, $this.LayoutHeight)
         $this.ThemeModal.Resize($this.LayoutWidth, $this.LayoutHeight)
@@ -236,10 +267,33 @@ Class BoomboxCore : AppCore {
         $this.PendingScreenClear = $true
     }
 
+    [Void]UpdateOnAirIndicators() {
+        If($null -EQ $this.RadioService) {
+            Return
+        }
+
+        [Boolean]$OnAir    = $this.RadioService.IsOnAir()
+        [Int]$Listeners    = $this.RadioService.GetActiveListenerCount()
+
+        If($null -NE $this.PlaybackPanel) {
+            $this.PlaybackPanel.SetOnAirIndicator($OnAir, $Listeners)
+        }
+
+        If($null -NE $this.RadioPlaybackPanel) {
+            $this.RadioPlaybackPanel.SetOnAirIndicator($OnAir, $Listeners)
+        }
+    }
+
     [Void]BeforeStateUpdate(
         [Context]$Context
     ) {
         $this.CheckAndHandleViewportResize($Context)
+
+        If($null -NE $this.RadioService) {
+            [Double]$Dt = ($null -NE $Context -AND $null -NE $Context.References[[SMState]::ContextDeltaTime]) ? [Double]$Context.References[[SMState]::ContextDeltaTime] : 0.0
+            $this.RadioService.Poll($Dt)
+            $this.UpdateOnAirIndicators()
+        }
     }
 
     [Void]CheckAndHandleViewportResize(
@@ -336,6 +390,14 @@ Class BoomboxCore : AppCore {
         $this.PlaylistPanel          = [UIPlaylistPanel]::new($BottomTopRow, $BottomEndRow, ($LeftPaneWidth + 1), $this.LayoutWidth)
         $this.PodcastListPanel       = [UIPodcastListPanel]::new($BottomTopRow, $BottomEndRow, 1, $LeftPaneWidth)
         $this.PodcastEpisodePanel    = [UIPodcastEpisodePanel]::new($BottomTopRow, $BottomEndRow, ($LeftPaneWidth + 1), $this.LayoutWidth)
+
+        [Hashtable]$RadioBounds      = $this.ComputeRadioLayoutBounds()
+        $this.RadioPlaybackPanel     = [UIPlaybackControlPanel]::new($this.LayoutWidth)
+        $this.RadioPlaybackPanel.SetBaseTitle('PSBoombox Radio')
+        $this.RadioBroadcastPanel    = [UIRadioBroadcastPanel]::new($RadioBounds.UpperTopRow, $RadioBounds.UpperEndRow, 1, $RadioBounds.LeftPaneWidth)
+        $this.RadioPlaylistPanel     = [UIPlaylistPanel]::new($RadioBounds.UpperTopRow, $RadioBounds.UpperEndRow, ($RadioBounds.LeftPaneWidth + 1), $this.LayoutWidth)
+        $this.RadioEqualizerPanel    = [UIRadioEqualizerPanel]::new($RadioBounds.EqTopRow, $RadioBounds.BottomEndRow, 1, $this.LayoutWidth)
+
         $this.PathModal              = [UIPathInputModal]::new($this.LayoutWidth, $this.LayoutHeight)
         $this.EqualizerModal         = [UIEqualizerModal]::new($this.LayoutWidth, $this.LayoutHeight)
         $this.ThemeModal             = [UIThemeModal]::new($this.LayoutWidth, $this.LayoutHeight)
@@ -796,6 +858,186 @@ Class BoomboxCore : AppCore {
             $SelfCore.FooterPanel.SetStatus("Refreshed $($OkCount) feed(s) ($($FailCount) failed)")
             $SelfCore.SyncPodcastPanelsFromState('')
         }.GetNewClosure()
+
+        # RADIO MODE EVENT WIRING (DECOUPLED FROM LOCAL PLAYBACK)
+        $this.RadioService.OnStateChanged = {
+            Param(
+                [MMRadioService]$ChangedRadio
+            )
+
+            $SelfCore.UpdateOnAirIndicators()
+            $SelfCore.SyncRadioPanelsFromState()
+        }.GetNewClosure()
+
+        $this.RadioService.OnStatusMessage = {
+            Param(
+                [String]$Msg
+            )
+
+            $SelfCore.FooterPanel.SetStatus($Msg)
+        }.GetNewClosure()
+
+        $this.RadioService.OnError = {
+            Param(
+                [String]$ErrMsg
+            )
+
+            $SelfCore.FooterPanel.SetError($ErrMsg)
+        }.GetNewClosure()
+
+        $this.RadioPlaybackPanel.OnPrevClicked = {
+            Param(
+                [Context]$ActionContext
+            )
+
+            $null = $SelfCore.RadioService.PlayPrevious()
+        }.GetNewClosure()
+
+        $this.RadioPlaybackPanel.OnPlayPauseClicked = {
+            Param(
+                [Context]$ActionContext
+            )
+
+            $null = $SelfCore.RadioService.PlayOrTogglePause()
+        }.GetNewClosure()
+
+        $this.RadioPlaybackPanel.OnStopClicked = {
+            Param(
+                [Context]$ActionContext
+            )
+
+            $SelfCore.RadioService.Stop()
+        }.GetNewClosure()
+
+        $this.RadioPlaybackPanel.OnNextClicked = {
+            Param(
+                [Context]$ActionContext
+            )
+
+            $null = $SelfCore.RadioService.PlayNext($true)
+        }.GetNewClosure()
+
+        $this.RadioPlaybackPanel.OnRepeatClicked = {
+            Param(
+                [Context]$ActionContext
+            )
+
+            $null = $SelfCore.RadioService.CycleRepeatMode()
+        }.GetNewClosure()
+
+        $this.RadioPlaybackPanel.OnShuffleClicked = {
+            Param(
+                [Context]$ActionContext
+            )
+
+            $null = $SelfCore.RadioService.ToggleShuffle()
+        }.GetNewClosure()
+
+        $this.RadioPlaybackPanel.Scrubber.OnSeekRequested = {
+            Param(
+                [Int]$DeltaMs
+            )
+
+            $null = $SelfCore.RadioService.SeekRelative($DeltaMs)
+        }.GetNewClosure()
+
+        $this.RadioPlaybackPanel.VolumeControl.OnVolumeChanged = {
+            Param(
+                [Int]$NewPercent
+            )
+
+            $SelfCore.RadioService.SetVolume($NewPercent)
+        }.GetNewClosure()
+
+        $this.RadioPlaybackPanel.VolumeControl.OnMuteToggled = {
+            Param(
+                [Boolean]$Muted
+            )
+
+            $SelfCore.RadioService.SetMuted($Muted)
+        }.GetNewClosure()
+
+        $this.RadioBroadcastPanel.OnToggleBroadcast = {
+            Param(
+                [Context]$ActionContext
+            )
+
+            $SelfCore.ToggleRadioBroadcast()
+        }.GetNewClosure()
+
+        $this.RadioBroadcastPanel.OnLoadPlaylist = {
+            Param(
+                [Context]$ActionContext
+            )
+
+            $SelfCore.OpenRadioPlaylistPrompt($ActionContext)
+        }.GetNewClosure()
+
+        $this.RadioPlaylistPanel.PlaylistList.OnActivate = {
+            Param(
+                [UIList]$SourceList,
+                [Context]$ActionContext
+            )
+
+            $SelfCore.PlaySelectedRadioPlaylistItem()
+        }.GetNewClosure()
+
+        $this.RadioEqualizerPanel.OnToggleEq = {
+            Param(
+                [Context]$ActionContext
+            )
+
+            $SelfCore.ToggleRadioEqualizer()
+        }.GetNewClosure()
+
+        $this.RadioEqualizerPanel.OnCyclePreset = {
+            Param(
+                [Int]$Direction
+            )
+
+            $SelfCore.CycleRadioEqualizerPreset($Direction)
+        }.GetNewClosure()
+
+        $this.RadioEqualizerPanel.OnPreampChanged = {
+            Param(
+                [Int]$GainDb
+            )
+
+            $SelfCore.SetRadioEqualizerPreamp($GainDb)
+        }.GetNewClosure()
+
+        $this.RadioEqualizerPanel.OnBandChanged = {
+            Param(
+                [Int]$BandIndex,
+                [Int]$GainDb
+            )
+
+            $SelfCore.SetRadioEqualizerBand($BandIndex, $GainDb)
+        }.GetNewClosure()
+
+        $this.RadioEqualizerPanel.OnSavePreset = {
+            Param(
+                [String]$PresetName
+            )
+
+            Return $SelfCore.SaveRadioEqualizerUserPreset($PresetName)
+        }.GetNewClosure()
+
+        $this.RadioEqualizerPanel.OnDeletePreset = {
+            Param(
+                [Context]$ActionContext
+            )
+
+            $SelfCore.DeleteActiveRadioEqualizerPreset()
+        }.GetNewClosure()
+
+        $this.RadioEqualizerPanel.OnResetFlat = {
+            Param(
+                [Context]$ActionContext
+            )
+
+            $SelfCore.ResetRadioEqualizerFlat()
+        }.GetNewClosure()
     }
 
     [Void]RefreshAllForThemeChange() {
@@ -815,6 +1057,10 @@ Class BoomboxCore : AppCore {
         $this.PlaylistPanel.SetAllElementsDirty()
         $this.PodcastListPanel.SetAllElementsDirty()
         $this.PodcastEpisodePanel.SetAllElementsDirty()
+        $this.RadioPlaybackPanel.SetAllElementsDirty()
+        $this.RadioBroadcastPanel.SetAllElementsDirty()
+        $this.RadioPlaylistPanel.SetAllElementsDirty()
+        $this.RadioEqualizerPanel.SetAllElementsDirty()
         $this.PathModal.SetAllElementsDirty()
         $this.EqualizerModal.SetAllElementsDirty()
         $this.ThemeModal.MarkAllDirtyForThemeChange()
@@ -848,6 +1094,8 @@ Class BoomboxCore : AppCore {
             [PBStatePodcastPlayer]::new(),
             [PBStatePodcastSubscribe]::new(),
             [PBStatePodcastFullscreen]::new(),
+            [PBStateRadioPlayer]::new(),
+            [PBStateRadioPlaylistPrompt]::new(),
             [PBStateDirectoryPrompt]::new(),
             [PBStatePlaylistSavePrompt]::new(),
             [PBStateEqualizer]::new(),
@@ -867,6 +1115,22 @@ Class BoomboxCore : AppCore {
             [SMTransition]::new('PBStateInit', 'FatalError', 'PBStateShutdown'),
             [SMTransition]::new('PBStateMainPlayer', 'OpenPodcastMode', 'PBStatePodcastPlayer'),
             [SMTransition]::new('PBStatePodcastPlayer', 'ClosePodcastMode', 'PBStateMainPlayer'),
+            [SMTransition]::new('PBStatePodcastPlayer', 'OpenRadioMode', 'PBStateRadioPlayer'),
+            [SMTransition]::new('PBStateRadioPlayer', 'OpenMainPlayer', 'PBStateMainPlayer'),
+            [SMTransition]::new('PBStateRadioPlayer', 'OpenRadioPlaylistPrompt', 'PBStateRadioPlaylistPrompt'),
+            [SMTransition]::new('PBStateRadioPlaylistPrompt', 'CloseRadioPlaylistPromptToRadio', 'PBStateRadioPlayer'),
+            [SMTransition]::new('PBStateRadioPlaylistPrompt', 'CloseRadioPlaylistPromptToMain', 'PBStateMainPlayer'),
+            [SMTransition]::new('PBStateRadioPlaylistPrompt', 'CloseRadioPlaylistPromptToPodcast', 'PBStatePodcastPlayer'),
+            [SMTransition]::new('PBStateRadioPlayer', 'OpenHelp', 'PBStateHelp'),
+            [SMTransition]::new('PBStateHelp', 'CloseHelpToRadio', 'PBStateRadioPlayer'),
+            [SMTransition]::new('PBStateRadioPlayer', 'OpenOptions', 'PBStateOptions'),
+            [SMTransition]::new('PBStateOptions', 'CloseOptionsToRadio', 'PBStateRadioPlayer'),
+            [SMTransition]::new('PBStateRadioPlayer', 'OpenThemeSelector', 'PBStateThemeSelector'),
+            [SMTransition]::new('PBStateThemeSelector', 'CloseThemeSelectorToRadio', 'PBStateRadioPlayer'),
+            [SMTransition]::new('PBStateRadioPlayer', 'OpenNoticeModal', 'PBStateNoticeModal'),
+            [SMTransition]::new('PBStateNoticeModal', 'CloseNoticeModalToRadio', 'PBStateRadioPlayer'),
+            [SMTransition]::new('PBStateRadioPlayer', 'OpenQuitConfirm', 'PBStateQuitConfirm'),
+            [SMTransition]::new('PBStateRadioPlayer', 'Quit', 'PBStateShutdown'),
             [SMTransition]::new('PBStatePodcastPlayer', 'OpenPodcastSubscribe', 'PBStatePodcastSubscribe'),
             [SMTransition]::new('PBStatePodcastSubscribe', 'ClosePodcastSubscribe', 'PBStatePodcastPlayer'),
             [SMTransition]::new('PBStatePodcastPlayer', 'OpenPodcastFullscreen', 'PBStatePodcastFullscreen'),
@@ -910,12 +1174,15 @@ Class BoomboxCore : AppCore {
             [SMTransition]::new('PBStateQuitConfirm', 'Quit', 'PBStateShutdown'),
             [SMTransition]::new('PBStateQuitConfirm', 'CloseQuitConfirmToMain', 'PBStateMainPlayer'),
             [SMTransition]::new('PBStateQuitConfirm', 'CloseQuitConfirmToPodcast', 'PBStatePodcastPlayer'),
+            [SMTransition]::new('PBStateQuitConfirm', 'CloseQuitConfirmToRadio', 'PBStateRadioPlayer'),
             [SMTransition]::new('PBStateQuitConfirm', 'CloseQuitConfirmToVisualizer', 'PBStateVisualizer'),
             [SMTransition]::new('PBStateQuitConfirm', 'CloseQuitConfirmToPodcastFullscreen', 'PBStatePodcastFullscreen'),
             [SMTransition]::new('PBStateMainPlayer', 'BufferTooSmall', 'PBStateBufferTooSmall'),
             [SMTransition]::new('PBStatePodcastPlayer', 'BufferTooSmall', 'PBStateBufferTooSmall'),
             [SMTransition]::new('PBStatePodcastSubscribe', 'BufferTooSmall', 'PBStateBufferTooSmall'),
             [SMTransition]::new('PBStatePodcastFullscreen', 'BufferTooSmall', 'PBStateBufferTooSmall'),
+            [SMTransition]::new('PBStateRadioPlayer', 'BufferTooSmall', 'PBStateBufferTooSmall'),
+            [SMTransition]::new('PBStateRadioPlaylistPrompt', 'BufferTooSmall', 'PBStateBufferTooSmall'),
             [SMTransition]::new('PBStateDirectoryPrompt', 'BufferTooSmall', 'PBStateBufferTooSmall'),
             [SMTransition]::new('PBStatePlaylistSavePrompt', 'BufferTooSmall', 'PBStateBufferTooSmall'),
             [SMTransition]::new('PBStateEqualizer', 'BufferTooSmall', 'PBStateBufferTooSmall'),
@@ -929,6 +1196,8 @@ Class BoomboxCore : AppCore {
             [SMTransition]::new('PBStateBufferTooSmall', 'Resume_PBStatePodcastPlayer', 'PBStatePodcastPlayer'),
             [SMTransition]::new('PBStateBufferTooSmall', 'Resume_PBStatePodcastSubscribe', 'PBStatePodcastSubscribe'),
             [SMTransition]::new('PBStateBufferTooSmall', 'Resume_PBStatePodcastFullscreen', 'PBStatePodcastFullscreen'),
+            [SMTransition]::new('PBStateBufferTooSmall', 'Resume_PBStateRadioPlayer', 'PBStateRadioPlayer'),
+            [SMTransition]::new('PBStateBufferTooSmall', 'Resume_PBStateRadioPlaylistPrompt', 'PBStateRadioPlaylistPrompt'),
             [SMTransition]::new('PBStateBufferTooSmall', 'Resume_PBStateDirectoryPrompt', 'PBStateDirectoryPrompt'),
             [SMTransition]::new('PBStateBufferTooSmall', 'Resume_PBStatePlaylistSavePrompt', 'PBStatePlaylistSavePrompt'),
             [SMTransition]::new('PBStateBufferTooSmall', 'Resume_PBStateEqualizer', 'PBStateEqualizer'),
@@ -951,14 +1220,21 @@ Class BoomboxCore : AppCore {
     }
 
     [Void]SetPrimaryPanelsDirty() {
-        $this.PlaybackPanel.SetAllElementsDirty()
-
-        If($this.ActivePrimaryMode -EQ 'PBStatePodcastPlayer') {
-            $this.PodcastListPanel.SetAllElementsDirty()
-            $this.PodcastEpisodePanel.SetAllElementsDirty()
+        If($this.ActivePrimaryMode -EQ 'PBStateRadioPlayer') {
+            $this.RadioPlaybackPanel.SetAllElementsDirty()
+            $this.RadioBroadcastPanel.SetAllElementsDirty()
+            $this.RadioPlaylistPanel.SetAllElementsDirty()
+            $this.RadioEqualizerPanel.SetAllElementsDirty()
         } Else {
-            $this.DirectoryPanel.SetAllElementsDirty()
-            $this.PlaylistPanel.SetAllElementsDirty()
+            $this.PlaybackPanel.SetAllElementsDirty()
+
+            If($this.ActivePrimaryMode -EQ 'PBStatePodcastPlayer') {
+                $this.PodcastListPanel.SetAllElementsDirty()
+                $this.PodcastEpisodePanel.SetAllElementsDirty()
+            } Else {
+                $this.DirectoryPanel.SetAllElementsDirty()
+                $this.PlaylistPanel.SetAllElementsDirty()
+            }
         }
 
         $this.FooterPanel.SetAllElementsDirty()
@@ -968,6 +1244,28 @@ Class BoomboxCore : AppCore {
         [Context]$Context,
         [Boolean]$DeactivatePanels
     ) {
+        If($this.ActivePrimaryMode -EQ 'PBStateRadioPlayer') {
+            $this.RadioPlaybackPanel.UnfocusAllElements($Context)
+            $this.RadioBroadcastPanel.UnfocusAllElements($Context)
+            $this.RadioPlaylistPanel.UnfocusAllElements($Context)
+            $this.RadioEqualizerPanel.UnfocusAllElements($Context)
+
+            If($DeactivatePanels -EQ $true) {
+                $this.RadioPlaybackPanel.Deactivate($Context)
+                $this.RadioBroadcastPanel.Deactivate($Context)
+                $this.RadioPlaylistPanel.Deactivate($Context)
+                $this.RadioEqualizerPanel.Deactivate($Context)
+            } Else {
+                $this.RadioPlaybackPanel.SetFocusedBorderHighlight($false)
+                $this.RadioBroadcastPanel.SetFocusedBorderHighlight($false)
+                $this.RadioPlaylistPanel.SetFocusedBorderHighlight($false)
+                $this.RadioEqualizerPanel.SetFocusedBorderHighlight($false)
+                $this.SetPrimaryPanelsDirty()
+            }
+
+            Return
+        }
+
         $this.PlaybackPanel.UnfocusAllElements($Context)
 
         If($this.ActivePrimaryMode -EQ 'PBStatePodcastPlayer') {
@@ -1002,6 +1300,15 @@ Class BoomboxCore : AppCore {
     }
 
     [Void]DrawPrimaryPanels() {
+        If($this.ActivePrimaryMode -EQ 'PBStateRadioPlayer') {
+            $this.RadioPlaybackPanel.Draw()
+            $this.RadioBroadcastPanel.Draw()
+            $this.RadioPlaylistPanel.Draw()
+            $this.RadioEqualizerPanel.Draw()
+
+            Return
+        }
+
         $this.PlaybackPanel.Draw()
 
         If($this.ActivePrimaryMode -EQ 'PBStatePodcastPlayer') {
@@ -1017,7 +1324,13 @@ Class BoomboxCore : AppCore {
         [String]$BaseCloseTransition,
         [Context]$Context
     ) {
-        [String]$ResolvedTransition = ($this.ActivePrimaryMode -EQ 'PBStatePodcastPlayer') ? "$($BaseCloseTransition)ToPodcast" : $BaseCloseTransition
+        [String]$ResolvedTransition = $BaseCloseTransition
+
+        If($this.ActivePrimaryMode -EQ 'PBStatePodcastPlayer') {
+            $ResolvedTransition = "$($BaseCloseTransition)ToPodcast"
+        } Elseif($this.ActivePrimaryMode -EQ 'PBStateRadioPlayer') {
+            $ResolvedTransition = "$($BaseCloseTransition)ToRadio"
+        }
 
         $this.AppState.Trigger($ResolvedTransition, $Context)
     }
@@ -1050,6 +1363,8 @@ Class BoomboxCore : AppCore {
             $TransitionName = 'CloseQuitConfirmToPodcastFullscreen'
         } Elseif($ReturnState -EQ 'PBStatePodcastPlayer') {
             $TransitionName = 'CloseQuitConfirmToPodcast'
+        } Elseif($ReturnState -EQ 'PBStateRadioPlayer') {
+            $TransitionName = 'CloseQuitConfirmToRadio'
         }
 
         $this.FooterPanel.SetStatus('Quit cancelled')
@@ -1061,11 +1376,13 @@ Class BoomboxCore : AppCore {
         [String]$PlayingFeedId  = ($this.IsPlayingPodcast -EQ $true -AND $null -NE $this.ActivePodcastEpisode) ? $this.ActivePodcastEpisode.FeedId : ''
         [String]$PlayingEpGuid  = ($this.IsPlayingPodcast -EQ $true -AND $null -NE $this.ActivePodcastEpisode) ? $this.ActivePodcastEpisode.Guid : ''
 
+        $this.UpdateOnAirIndicators()
         $this.PlaybackPanel.SyncFromPlayer($this.MediaPlayer, $this.Playlist)
         $this.DirectoryPanel.UpdatePlayingMarker($PlayingPath)
         $this.PlaylistPanel.UpdatePlayingIndex(($this.IsPlayingPodcast -EQ $false) ? $this.Playlist.CurrentIndex : -1)
         $this.PodcastListPanel.UpdatePlayingMarker($PlayingFeedId)
         $this.PodcastEpisodePanel.UpdatePlayingMarker($PlayingEpGuid)
+        $this.SyncRadioPanelsFromState()
     }
 
     [Void]SetFocusZone(
@@ -1440,7 +1757,26 @@ Class BoomboxCore : AppCore {
         $this.ConfigService.SetPodcastRefreshOnStartup([Boolean]$Draft.RefreshOnStartup)
         $this.ConfigService.SetPodcastCompletedRetentionDays([Int]$Draft.CompletedRetentionDays)
         $this.ConfigService.SetPodcastDownloadDirectory($NewStoredDir)
+
+        If($Draft.ContainsKey('RadioPort') -EQ $true) {
+            $this.ConfigService.SetRadioSection(
+                [Boolean]$Draft.RadioAllowLanConnections,
+                [Int]$Draft.RadioPort,
+                [Int]$Draft.RadioBitrateKbps,
+                [Int]$Draft.RadioMaxListeners,
+                [String]$Draft.RadioMountPath,
+                [String]$Draft.RadioStationName,
+                [Boolean]$Draft.RadioEnableWebPlayer
+            )
+        }
+
         $null = $this.ConfigService.Save()
+
+        [Boolean]$RadioRestartNeeded = $false
+
+        If(($null -NE $this.RadioService) -AND ($this.RadioService.IsOnAir() -EQ $true)) {
+            $RadioRestartNeeded = $this.RadioService.CheckConfigDrift()
+        }
 
         [Int]$MovedCount    = 0
         [Int]$FailedCount   = 0
@@ -1496,6 +1832,10 @@ Class BoomboxCore : AppCore {
 
         If($PrunedCount -GT 0) {
             $StatusParts.Add("removed $($PrunedCount) expired download(s)")
+        }
+
+        If($RadioRestartNeeded -EQ $true) {
+            $StatusParts.Add('Radio is On-Air: restart broadcast to apply stream setting changes')
         }
 
         $this.FooterPanel.SetStatus(($StatusParts -join '; '))
@@ -2330,8 +2670,203 @@ Class BoomboxCore : AppCore {
         $this.AppState.Trigger('OpenVisualizer', $Context)
     }
 
+    [Void]SyncRadioPanelsFromState() {
+        If($null -EQ $this.RadioService) {
+            Return
+        }
+
+        $this.RadioPlaybackPanel.SyncFromRadio($this.RadioService)
+        $this.RadioBroadcastPanel.SyncFromRadio($this.RadioService)
+        $this.RadioEqualizerPanel.SyncFromService($this.RadioService.EqualizerService)
+
+        If($this.RadioPlaylistPanel.PlaylistList.Items.Count -NE $this.RadioService.Playlist.Tracks.Count) {
+            $this.RadioPlaylistPanel.SyncFromPlaylist($this.RadioService.Playlist, -1)
+        } Else {
+            $this.RadioPlaylistPanel.UpdatePlayingIndex($this.RadioService.Playlist.CurrentIndex)
+        }
+    }
+
+    [Void]SetRadioFocusZone(
+        [RadioFocusZone]$Zone,
+        [Context]$Context
+    ) {
+        $this.RadioPlaybackPanel.UnfocusAllElements($Context)
+        $this.RadioBroadcastPanel.UnfocusAllElements($Context)
+        $this.RadioPlaylistPanel.UnfocusAllElements($Context)
+        $this.RadioEqualizerPanel.UnfocusAllElements($Context)
+
+        $this.RadioPlaybackPanel.SetFocusedBorderHighlight($false)
+        $this.RadioBroadcastPanel.SetFocusedBorderHighlight($false)
+        $this.RadioPlaylistPanel.SetFocusedBorderHighlight($false)
+        $this.RadioEqualizerPanel.SetFocusedBorderHighlight($false)
+
+        $this.ActiveRadioFocusZone = $Zone
+
+        Switch($Zone) {
+            ([RadioFocusZone]::PlaybackControls) {
+                $this.RadioPlaybackPanel.SetFocusedBorderHighlight($true)
+                $this.RadioPlaybackPanel.FocusElementByKey(12, $Context)
+
+                Break
+            }
+
+            ([RadioFocusZone]::BroadcastInfo) {
+                $this.RadioBroadcastPanel.SetFocusedBorderHighlight($true)
+                $this.RadioBroadcastPanel.FocusElementByKey(10, $Context)
+
+                Break
+            }
+
+            ([RadioFocusZone]::Playlist) {
+                $this.RadioPlaylistPanel.SetFocusedBorderHighlight($true)
+                $this.RadioPlaylistPanel.FocusFirst($Context)
+
+                Break
+            }
+
+            ([RadioFocusZone]::Equalizer) {
+                $this.RadioEqualizerPanel.SetFocusedBorderHighlight($true)
+                $this.RadioEqualizerPanel.FocusDefaultEntry($Context)
+
+                Break
+            }
+        }
+    }
+
+    [Void]CycleRadioFocusZone(
+        [Boolean]$Reverse,
+        [Context]$Context
+    ) {
+        [RadioFocusZone[]]$Order = @(
+            [RadioFocusZone]::BroadcastInfo,
+            [RadioFocusZone]::Playlist,
+            [RadioFocusZone]::Equalizer,
+            [RadioFocusZone]::PlaybackControls
+        )
+        [Int]$CurIdx = [Array]::IndexOf($Order, $this.ActiveRadioFocusZone)
+
+        If($CurIdx -LT 0) {
+            $CurIdx = 0
+        } Else {
+            [Int]$Step = ($Reverse -EQ $true) ? -1 : 1
+            $CurIdx    = ($CurIdx + $Step + $Order.Length) % $Order.Length
+        }
+
+        $this.SetRadioFocusZone($Order[$CurIdx], $Context)
+    }
+
+    [Void]OpenRadioPlaylistPrompt(
+        [Context]$Context
+    ) {
+        $this.RadioPlaylistPromptReturnState = ($this.ActivePrimaryMode -EQ 'PBStateRadioPlayer') ? 'PBStateRadioPlayer' : (($this.ActivePrimaryMode -EQ 'PBStatePodcastPlayer') ? 'PBStatePodcastPlayer' : 'PBStateMainPlayer')
+        $this.AppState.Trigger('OpenRadioPlaylistPrompt', $Context)
+    }
+
+    [Void]PlaySelectedRadioPlaylistItem() {
+        [Int]$SelectedIdx = $this.RadioPlaylistPanel.GetSelectedTrackIndex()
+
+        If($SelectedIdx -LT 0) {
+            Return
+        }
+
+        $null = $this.RadioService.PlayTrackAtIndex($SelectedIdx)
+        $this.SyncRadioPanelsFromState()
+    }
+
+    [Void]ToggleRadioBroadcast() {
+        $null = $this.RadioService.ToggleBroadcast()
+        $this.UpdateOnAirIndicators()
+        $this.SyncRadioPanelsFromState()
+    }
+
+    [Void]ToggleRadioEqualizer() {
+        [Boolean]$Enabled = $this.RadioService.EqualizerService.ToggleEnabled()
+
+        $this.RadioEqualizerPanel.InlineStatusOverride = ''
+        $this.RadioEqualizerPanel.SyncFromService($this.RadioService.EqualizerService)
+        $this.RadioPlaybackPanel.SyncFromRadio($this.RadioService)
+        $this.FooterPanel.SetStatus(($Enabled -EQ $true) ? "Radio EQ: On ($($this.RadioService.EqualizerService.ActivePresetName))" : 'Radio EQ: Off')
+    }
+
+    [Void]CycleRadioEqualizerPreset(
+        [Int]$Direction
+    ) {
+        [String]$NewPreset = $this.RadioService.EqualizerService.CyclePreset($Direction)
+
+        $this.RadioEqualizerPanel.InlineStatusOverride = ''
+        $this.RadioEqualizerPanel.SyncFromService($this.RadioService.EqualizerService)
+        $this.RadioPlaybackPanel.SyncFromRadio($this.RadioService)
+        $this.FooterPanel.SetStatus("Radio EQ preset: $($NewPreset)")
+    }
+
+    [Void]SetRadioEqualizerPreamp(
+        [Int]$GainDb
+    ) {
+        $this.RadioService.EqualizerService.SetPreampDb($GainDb)
+
+        $this.RadioEqualizerPanel.InlineStatusOverride = ''
+        $this.RadioEqualizerPanel.SyncFromService($this.RadioService.EqualizerService)
+        $this.RadioPlaybackPanel.SyncFromRadio($this.RadioService)
+        $this.FooterPanel.SetStatus("Radio EQ Preamp: $($this.RadioService.EqualizerService.PreampDb) dB (Custom)")
+    }
+
+    [Void]SetRadioEqualizerBand(
+        [Int]$BandIndex,
+        [Int]$GainDb
+    ) {
+        $this.RadioService.EqualizerService.SetBandGainDb($BandIndex, $GainDb)
+
+        [String]$Label = [MMEqualizerService]::BandLabels[$BandIndex]
+
+        $this.RadioEqualizerPanel.InlineStatusOverride = ''
+        $this.RadioEqualizerPanel.SyncFromService($this.RadioService.EqualizerService)
+        $this.RadioPlaybackPanel.SyncFromRadio($this.RadioService)
+        $this.FooterPanel.SetStatus("Radio EQ $($Label) Hz: $($this.RadioService.EqualizerService.BandGainsDb[$BandIndex]) dB (Custom)")
+    }
+
+    [Hashtable]SaveRadioEqualizerUserPreset(
+        [String]$PresetName
+    ) {
+        [Hashtable]$SaveResult = $this.RadioService.EqualizerService.SaveUserPreset($PresetName)
+
+        If($SaveResult.Success -EQ $true) {
+            $this.FooterPanel.SetStatus("Radio: $($SaveResult.Message)")
+        } Else {
+            $this.FooterPanel.SetError($SaveResult.Message)
+        }
+
+        Return $SaveResult
+    }
+
+    [Void]DeleteActiveRadioEqualizerPreset() {
+        [Hashtable]$DelResult = $this.RadioService.EqualizerService.DeleteUserPreset($this.RadioService.EqualizerService.ActivePresetName)
+
+        If($DelResult.Success -EQ $true) {
+            $this.RadioEqualizerPanel.SetInlineStatus($DelResult.Message, $false)
+            $this.RadioEqualizerPanel.SyncFromService($this.RadioService.EqualizerService)
+            $this.RadioPlaybackPanel.SyncFromRadio($this.RadioService)
+            $this.FooterPanel.SetStatus("Radio: $($DelResult.Message)")
+        } Else {
+            $this.RadioEqualizerPanel.SetInlineStatus($DelResult.Message, $true)
+            $this.FooterPanel.SetStatus($DelResult.Message)
+        }
+    }
+
+    [Void]ResetRadioEqualizerFlat() {
+        $this.RadioService.EqualizerService.ResetToFlat()
+
+        $this.RadioEqualizerPanel.InlineStatusOverride = ''
+        $this.RadioEqualizerPanel.SyncFromService($this.RadioService.EqualizerService)
+        $this.RadioPlaybackPanel.SyncFromRadio($this.RadioService)
+        $this.FooterPanel.SetStatus('Radio EQ reset to Flat')
+    }
+
     [Void]Cleanup() {
         $this.FlushCurrentPodcastProgress($true)
+
+        If($null -NE $this.RadioService) {
+            $this.RadioService.Dispose()
+        }
 
         If($null -NE $this.PodcastService) {
             $this.PodcastService.Cleanup()

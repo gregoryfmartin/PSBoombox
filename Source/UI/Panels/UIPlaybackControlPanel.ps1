@@ -37,6 +37,8 @@ Class UIPlaybackControlPanel : UIPanel {
     [UIButton]$RepeatButton
     [UIButton]$ShuffleButton
     [UIVolumeControl]$VolumeControl
+    [String]$BaseTitle
+    [String]$CurrentRenderedTitle
     [ScriptBlock]$OnPrevClicked
     [ScriptBlock]$OnPlayPauseClicked
     [ScriptBlock]$OnStopClicked
@@ -52,8 +54,11 @@ Class UIPlaybackControlPanel : UIPanel {
         $this.LeftTop     = [ATCoordinates]::new(1, 1)
         $this.RightBottom = [ATCoordinates]::new(5, $SafeWidth)
 
+        $this.BaseTitle            = 'PSBoombox'
+        $this.CurrentRenderedTitle = 'PSBoombox'
+
         $this.UpdateDimensions()
-        $this.SetupTitle('PSBoombox', [ColorLibrary]::TextActiveColor)
+        $this.SetupTitle($this.BaseTitle, [ColorLibrary]::TextActiveColor)
 
         [UIPlaybackControlPanel]$SelfPanel = $this
 
@@ -321,6 +326,156 @@ Class UIPlaybackControlPanel : UIPanel {
         If([Object]::ReferenceEquals($this.EqBadgeLabel.ActiveColor, $EqColor) -EQ $false) {
             $this.EqBadgeLabel.SetActiveColor($EqColor)
         }
+
+        If($null -NE $Playlist) {
+            [String]$RepeatLabel = 'Rpt:Off'
+
+            Switch($Playlist.RepeatMode) {
+                ([RepeatMode]::Playlist) {
+                    $RepeatLabel = 'Rpt:All'
+
+                    Break
+                }
+
+                ([RepeatMode]::Track) {
+                    $RepeatLabel = 'Rpt:One'
+
+                    Break
+                }
+
+                Default {
+                    $RepeatLabel = 'Rpt:Off'
+
+                    Break
+                }
+            }
+
+            [String]$ShuffleLabel = ($Playlist.ShuffleEnabled -EQ $true) ? 'Shf:On' : 'Shf:Off'
+
+            $this.RepeatButton.SetLabel($RepeatLabel)
+            $this.ShuffleButton.SetLabel($ShuffleLabel)
+        }
+    }
+
+    [Void]SetBaseTitle(
+        [String]$Title
+    ) {
+        [String]$ResolvedTitle     = (($null -NE $Title) -AND ($Title.Trim().Length -GT 0)) ? $Title.Trim() : 'PSBoombox'
+        $this.BaseTitle            = $ResolvedTitle
+        $this.CurrentRenderedTitle = $ResolvedTitle
+
+        $this.SetupTitle($ResolvedTitle, [ColorLibrary]::TextActiveColor)
+    }
+
+    [Void]SetOnAirIndicator(
+        [Boolean]$IsOnAir,
+        [Int]$ListenerCount
+    ) {
+        [String]$TargetTitle = ($IsOnAir -EQ $true) ? "$($this.BaseTitle) [ON AIR: $($ListenerCount)]" : $this.BaseTitle
+
+        If($this.CurrentRenderedTitle -NE $TargetTitle) {
+            $this.CurrentRenderedTitle = $TargetTitle
+            $this.SetupTitle($TargetTitle, [ColorLibrary]::TextActiveColor)
+        }
+    }
+
+    [Void]SyncFromRadio(
+        [MMRadioService]$RadioService
+    ) {
+        If($null -EQ $RadioService) {
+            Return
+        }
+
+        [MMTrackInfo]$Track = $RadioService.CurrentTrack
+        [String]$TrackTitle = ($null -NE $Track) ? $Track.DisplayName : '(No track loaded)'
+
+        If($this.TrackValueLabel.UserData.TrimEnd() -NE (Format-TruncatedText $TrackTitle $this.TrackValueLabel.MaxWidth)) {
+            $this.TrackValueLabel.SetText($TrackTitle)
+        }
+
+        [PlaybackState]$State   = $RadioService.PlaybackState
+        [String]$BadgeText     = '[STOPPED]'
+        [TrueColor]$BadgeColor = [ColorLibrary]::BoomboxStatusStopped
+        [String]$PlayBtnText   = [UIPlaybackControlPanel]::PlayGlyph
+        [Boolean]$ShouldSpin   = ($RadioService.IsOnAir() -EQ $true)
+
+        Switch($State) {
+            ([PlaybackState]::Playing) {
+                $BadgeText   = '[PLAYING]'
+                $BadgeColor  = [ColorLibrary]::BoomboxStatusPlaying
+                $PlayBtnText = [UIPlaybackControlPanel]::PauseGlyph
+                $ShouldSpin  = $true
+
+                Break
+            }
+
+            ([PlaybackState]::Paused) {
+                $BadgeText   = '[PAUSED] '
+                $BadgeColor  = [ColorLibrary]::BoomboxStatusPaused
+                $PlayBtnText = [UIPlaybackControlPanel]::PlayGlyph
+
+                Break
+            }
+
+            ([PlaybackState]::Loading) {
+                $BadgeText   = '[LOADING]'
+                $BadgeColor  = [ColorLibrary]::BoomboxStatusPaused
+                $PlayBtnText = [UIPlaybackControlPanel]::PlayGlyph
+
+                Break
+            }
+
+            ([PlaybackState]::Error) {
+                $BadgeText   = '[ERROR]  '
+                $BadgeColor  = [ColorLibrary]::BoomboxStatusError
+                $PlayBtnText = [UIPlaybackControlPanel]::PlayGlyph
+
+                Break
+            }
+
+            Default {
+                $BadgeText   = '[STOPPED]'
+                $BadgeColor  = [ColorLibrary]::BoomboxStatusStopped
+                $PlayBtnText = [UIPlaybackControlPanel]::PlayGlyph
+
+                Break
+            }
+        }
+
+        If($this.StatusBadgeLabel.UserData -NE $BadgeText) {
+            $this.StatusBadgeLabel.SetText($BadgeText)
+        }
+
+        If([Object]::ReferenceEquals($this.StatusBadgeLabel.ActiveColor, $BadgeColor) -EQ $false) {
+            $this.StatusBadgeLabel.SetActiveColor($BadgeColor)
+        }
+
+        $this.Spinner.SetSpinning($ShouldSpin)
+        $this.PlayPauseButton.SetLabel($PlayBtnText)
+        $this.Scrubber.SetProgress($RadioService.PositionMs, $RadioService.DurationMs)
+        $this.VolumeControl.SyncFromState($RadioService.Volume.Value, $RadioService.IsMuted)
+
+        [MMEqualizerService]$EqSvc = $RadioService.EqualizerService
+        [String]$RawEqBadge        = '[EQ:Off]'
+        [TrueColor]$EqColor        = [ColorLibrary]::BoomboxEqInactive
+
+        If(($null -NE $EqSvc) -AND ($EqSvc.Enabled -EQ $true)) {
+            [String]$ShortPreset = Format-TruncatedText $EqSvc.ActivePresetName 8
+            $RawEqBadge          = "[EQ:$($ShortPreset)]"
+            $EqColor             = [ColorLibrary]::BoomboxEqActive
+        }
+
+        [String]$PaddedEqBadge = $RawEqBadge.PadLeft(13, ' ')
+
+        If($this.EqBadgeLabel.UserData -NE $PaddedEqBadge) {
+            $this.EqBadgeLabel.SetText($PaddedEqBadge)
+        }
+
+        If([Object]::ReferenceEquals($this.EqBadgeLabel.ActiveColor, $EqColor) -EQ $false) {
+            $this.EqBadgeLabel.SetActiveColor($EqColor)
+        }
+
+        [MMPlaylist]$Playlist = $RadioService.Playlist
 
         If($null -NE $Playlist) {
             [String]$RepeatLabel = 'Rpt:Off'

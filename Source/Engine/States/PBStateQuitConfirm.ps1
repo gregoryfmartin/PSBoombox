@@ -46,7 +46,7 @@ Class PBStateQuitConfirm : SMState {
 
             $Core.PendingScreenClear = $true
 
-            $Core.QuitConfirmModal.OpenPrompt($Context)
+            $Core.QuitConfirmModal.OpenPrompt($Context, $Core.RadioService.IsOnAir(), $Core.RadioService.GetActiveListenerCount())
             $Core.FooterPanel.SetStatus('Quit? [Y] Quit, [N/Esc] Cancel, Left/Right/Tab to choose')
         }
 

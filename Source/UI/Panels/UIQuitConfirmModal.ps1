@@ -149,6 +149,20 @@ Class UIQuitConfirmModal : UIPanel {
     [Void]OpenPrompt(
         [Context]$Context
     ) {
+        $this.OpenPrompt($Context, $false, 0)
+    }
+
+    [Void]OpenPrompt(
+        [Context]$Context,
+        [Boolean]$RadioOnAir,
+        [Int]$ListenerCount
+    ) {
+        If($RadioOnAir -EQ $true) {
+            $this.HintLabel.SetText("Radio is ON-AIR ($($ListenerCount) listener(s)) and will stop.")
+        } Else {
+            $this.HintLabel.SetText('Playback will stop and the session will close.')
+        }
+
         $this.Activate($Context)
         $this.MarkAllDirtyForThemeChange()
         $this.FocusElementByKey(3, $Context)

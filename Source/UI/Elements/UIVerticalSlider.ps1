@@ -146,6 +146,21 @@ Class UIVerticalSlider : UIBase {
         $this.Dirty           = $true
     }
 
+    [Void]SetBarHeight(
+        [Int]$NewBarHeight
+    ) {
+        [Int]$Clamped = [Math]::Max(5, $NewBarHeight)
+
+        If(($Clamped -BAND 1) -EQ 0) {
+            $Clamped--
+        }
+
+        If($this.BarHeight -NE $Clamped) {
+            $this.BarHeight = $Clamped
+            $this.Dirty     = $true
+        }
+    }
+
     [Void]SetValue(
         [Int]$NewValue
     ) {
@@ -313,9 +328,10 @@ Class UIVerticalSlider : UIBase {
             }
         )
 
-        # ROWS +1..+9: VERTICAL FADER BAR (ROWS 0..3 POSITIVE, ROW 4 ZERO LINE, ROWS 5..8 NEGATIVE)
-        [Int]$PosCells = ($this.CurrentValue -GT 0) ? [Int][Math]::Ceiling(([Double]$this.CurrentValue / [Double]$this.MaxValue) * 4.0) : 0
-        [Int]$NegCells = ($this.CurrentValue -LT 0) ? [Int][Math]::Ceiling(([Double][Math]::Abs($this.CurrentValue) / [Double][Math]::Abs($this.MinValue)) * 4.0) : 0
+        # VERTICAL FADER BAR (POSITIVE HALF, CENTER ZERO LINE, NEGATIVE HALF)
+        [Int]$HalfBar  = [Math]::Max(1, [Int][Math]::Floor(($this.BarHeight - 1) / 2))
+        [Int]$PosCells = ($this.CurrentValue -GT 0) ? [Int][Math]::Ceiling(([Double]$this.CurrentValue / [Double]$this.MaxValue) * [Double]$HalfBar) : 0
+        [Int]$NegCells = ($this.CurrentValue -LT 0) ? [Int][Math]::Ceiling(([Double][Math]::Abs($this.CurrentValue) / [Double][Math]::Abs($this.MinValue)) * [Double]$HalfBar) : 0
 
         [String]$BarGlyph = [UIVerticalSlider]::FilledGlyph * 3
         [String]$RailCell = "  $([UIVerticalSlider]::TrackGlyph)  "
@@ -327,8 +343,8 @@ Class UIVerticalSlider : UIBase {
             [String]$RowText    = $RailCell
             [TrueColor]$RowClr  = [ColorLibrary]::BoomboxEqSliderTrack
 
-            If($BarRow -LT 4) {
-                [Int]$RowLevel = 4 - $BarRow
+            If($BarRow -LT $HalfBar) {
+                [Int]$RowLevel = $HalfBar - $BarRow
 
                 If($PosCells -GE $RowLevel) {
                     $RowText = $FillCell
@@ -341,7 +357,7 @@ Class UIVerticalSlider : UIBase {
                         $RowClr = ($this.EqEnabled -EQ $true) ? [ColorLibrary]::BoomboxEqSliderPos : [ColorLibrary]::BoomboxEqSliderTrack
                     }
                 }
-            } Elseif($BarRow -EQ 4) {
+            } Elseif($BarRow -EQ $HalfBar) {
                 If($this.CurrentValue -EQ 0) {
                     $RowText = ($Focused -EQ $true) ? $FillCell : $ZeroCell
 
@@ -357,7 +373,7 @@ Class UIVerticalSlider : UIBase {
                     $RowClr  = ($Active -EQ $true) ? [ColorLibrary]::BoomboxEqSliderTrack : [ColorLibrary]::UIButtonInactive
                 }
             } Else {
-                [Int]$RowDepth = $BarRow - 4
+                [Int]$RowDepth = $BarRow - $HalfBar
 
                 If($NegCells -GE $RowDepth) {
                     $RowText = $FillCell
@@ -393,7 +409,7 @@ Class UIVerticalSlider : UIBase {
                 Prefix = [ATStringPrefix]@{
                     ForegroundColor = [ATForegroundColor24]::new($LabelColor)
                     Decorations     = $LabelDecor
-                    Coordinates     = [ATCoordinates]::new(($StartRow + 10), $StartCol)
+                    Coordinates     = [ATCoordinates]::new(($StartRow + $this.BarHeight + 1), $StartCol)
                 }
                 UserData   = $PaddedLabel
                 UseATReset = $true

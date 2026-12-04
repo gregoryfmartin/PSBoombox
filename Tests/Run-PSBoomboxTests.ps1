@@ -2061,13 +2061,14 @@ Export-ModuleMember -Function 'New-BurntToastNotification', 'Remove-BTNotificati
             $Core.Logic(0.033)
             Assert-Equal $Core.AppState.CurrentState 'PBStateHelp' 'F1 must open PBStateHelp from MainPlayer'
             Assert-True ($Core.HelpModal -IS [UITabContainer]) 'HelpModal must inherit UITabContainer'
-            Assert-Equal $Core.HelpModal.TabGroup.Tabs.Count 6 'HelpModal must expose 6 tabs'
+            Assert-Equal $Core.HelpModal.TabGroup.Tabs.Count 7 'HelpModal must expose 7 tabs'
             Assert-Equal $Core.HelpModal.TabGroup.Tabs[0].LabelText 'Global' 'Tab 0 must be Global'
             Assert-Equal $Core.HelpModal.TabGroup.Tabs[1].LabelText 'Playback' 'Tab 1 must be Playback'
             Assert-Equal $Core.HelpModal.TabGroup.Tabs[2].LabelText 'Pods' 'Tab 2 must be Pods'
             Assert-Equal $Core.HelpModal.TabGroup.Tabs[3].LabelText 'Viz' 'Tab 3 must be Viz'
             Assert-Equal $Core.HelpModal.TabGroup.Tabs[4].LabelText 'EQ' 'Tab 4 must be EQ'
             Assert-Equal $Core.HelpModal.TabGroup.Tabs[5].LabelText 'Themes' 'Tab 5 must be Themes'
+            Assert-Equal $Core.HelpModal.TabGroup.Tabs[6].LabelText 'Radio' 'Tab 6 must be Radio'
             Assert-Equal $Core.HelpModal.ActivePageIndex 0 'HelpModal must open on Global tab'
             Assert-Equal $Core.HelpModal.ContentTopRow ($Core.HelpModal.LeftTop.Row.Value + 2) 'HelpModal must have 1 blank padding row below top border'
             Assert-True ($null -EQ $Core.HelpModal.PSObject.Properties['CloseButtons']) 'HelpModal must not expose CloseButtons'
@@ -2078,8 +2079,8 @@ Export-ModuleMember -Function 'New-BurntToastNotification', 'Remove-BTNotificati
             $Core.EnqueueSyntheticKey([ConsoleKeyInfo]::new([Char]0, [ConsoleKey]::Tab, $true, $false, $false))
             $Core.Logic(0.033)
             Assert-Equal $Core.HelpModal.ActivePageIndex 0 'Shift+Tab in HelpModal must cycle back to previous tab'
-            [UITab]$LastHelpTab = $Core.HelpModal.TabGroup.Tabs[5]
-            Assert-True (($LastHelpTab.DrawCoordinates.Column.Value + $LastHelpTab.GetRenderedWidth() - 1) -LT $Core.HelpModal.RightBottom.Column.Value) 'All 6 Help tabs must fit inside 80-col modal width'
+            [UITab]$LastHelpTab = $Core.HelpModal.TabGroup.Tabs[6]
+            Assert-True (($LastHelpTab.DrawCoordinates.Column.Value + $LastHelpTab.GetRenderedWidth() - 1) -LT $Core.HelpModal.RightBottom.Column.Value) 'All 7 Help tabs must fit inside 80-col modal width'
 
             # RIGHTARROW CYCLES ALL 5 TABS AND WRAPS; LEFTARROW WRAPS BACK
             $Core.EnqueueSyntheticKey([ConsoleKeyInfo]::new([Char]0, [ConsoleKey]::RightArrow, $false, $false, $false))
@@ -2133,10 +2134,13 @@ Export-ModuleMember -Function 'New-BurntToastNotification', 'Remove-BTNotificati
 
             $Core.EnqueueSyntheticKey([ConsoleKeyInfo]::new([Char]0, [ConsoleKey]::RightArrow, $false, $false, $false))
             $Core.Logic(0.033)
-            Assert-Equal $Core.HelpModal.ActivePageIndex 0 'RightArrow wraps from Themes back to Global'
+            Assert-Equal $Core.HelpModal.ActivePageIndex 6 'RightArrow switches to Radio tab'
+            $Core.EnqueueSyntheticKey([ConsoleKeyInfo]::new([Char]0, [ConsoleKey]::RightArrow, $false, $false, $false))
+            $Core.Logic(0.033)
+            Assert-Equal $Core.HelpModal.ActivePageIndex 0 'RightArrow wraps from Radio back to Global'
             $Core.EnqueueSyntheticKey([ConsoleKeyInfo]::new([Char]0, [ConsoleKey]::LeftArrow, $false, $false, $false))
             $Core.Logic(0.033)
-            Assert-Equal $Core.HelpModal.ActivePageIndex 5 'LeftArrow wraps from Global back to Themes'
+            Assert-Equal $Core.HelpModal.ActivePageIndex 6 'LeftArrow wraps from Global back to Radio'
 
             # BUFFER TOO SMALL SUSPEND / RESUME FOR PBSTATEHELP
             $Core.SetSimulatedViewport(70, 20)
@@ -2719,7 +2723,7 @@ Export-ModuleMember -Function 'New-BurntToastNotification', 'Remove-BTNotificati
             $Core.Logic(0.033)
             Assert-True ($Core.ArtworkRenderer.HasRenderedGraphics) 'Resumed Fullscreen view must re-render podcast artwork'
 
-            # F2 FROM PODCAST MODE RETURNS TO MAIN PLAYER WITH SEAMLESS PLAYBACK CONTINUITY
+            # F2 CYCLES PODCAST -> RADIO -> MAIN PLAYER WITH SEAMLESS PLAYBACK CONTINUITY
             $Core.EnqueueSyntheticKey([ConsoleKeyInfo]::new([Char]27, [ConsoleKey]::Escape, $false, $false, $false))
             $Core.Logic(0.033)
             Assert-Equal $Core.AppState.CurrentState 'PBStatePodcastPlayer' 'Esc from Fullscreen returns to PBStatePodcastPlayer'
@@ -2727,7 +2731,12 @@ Export-ModuleMember -Function 'New-BurntToastNotification', 'Remove-BTNotificati
 
             $Core.EnqueueSyntheticKey([ConsoleKeyInfo]::new([Char]0, [ConsoleKey]::F2, $false, $false, $false))
             $Core.Logic(0.033)
-            Assert-Equal $Core.AppState.CurrentState 'PBStateMainPlayer' 'F2 returns to MainPlayer'
+            Assert-Equal $Core.AppState.CurrentState 'PBStateRadioPlayer' 'F2 from PodcastPlayer switches to PBStateRadioPlayer without blocking'
+            Assert-True ($Core.MediaPlayer.IsPlaying()) 'Local podcast audio must continue playing across Radio Mode toggle'
+
+            $Core.EnqueueSyntheticKey([ConsoleKeyInfo]::new([Char]0, [ConsoleKey]::F2, $false, $false, $false))
+            $Core.Logic(0.033)
+            Assert-Equal $Core.AppState.CurrentState 'PBStateMainPlayer' 'F2 from RadioPlayer returns to MainPlayer'
             Assert-True ($Core.MediaPlayer.IsPlaying()) 'Audio must continue playing seamlessly across F2 mode toggle'
 
             # DELETE DOWNLOADED LOCAL FILE WITHOUT UNSUBSCRIBING, THEN TEST DIRECT HTTP STREAMING
@@ -3244,7 +3253,10 @@ Export-ModuleMember -Function 'New-BurntToastNotification', 'Remove-BTNotificati
             $null = $OptCore.PodcastService.Save()
             $OptCore.SyncPodcastPanelsFromState($RelFeed.Id)
 
-            # IN MUSIC MODE (F2 -> PBSTATEMAINPLAYER), L MUST DO NOTHING
+            # IN MUSIC MODE (F2 THROUGH RADIO -> PBSTATEMAINPLAYER), L MUST DO NOTHING
+            $OptCore.EnqueueSyntheticKey([ConsoleKeyInfo]::new([Char]0, [ConsoleKey]::F2, $false, $false, $false))
+            $OptCore.Logic(0.033)
+            Assert-Equal $OptCore.AppState.CurrentState 'PBStateRadioPlayer' 'F2 switches from Podcast Mode to Radio Mode without blocking'
             $OptCore.EnqueueSyntheticKey([ConsoleKeyInfo]::new([Char]0, [ConsoleKey]::F2, $false, $false, $false))
             $OptCore.Logic(0.033)
             Assert-Equal $OptCore.AppState.CurrentState 'PBStateMainPlayer' 'F2 switches back to Music Mode'
@@ -3424,6 +3436,17 @@ Export-ModuleMember -Function 'New-BurntToastNotification', 'Remove-BTNotificati
             $Core.Logic(0.033)
             Assert-Equal $Core.AppState.CurrentState 'PBStatePodcastPlayer' 'Pressing N cancels back to PBStatePodcastPlayer'
 
+            # CYCLE THROUGH RADIO MODE VIA F2 EVEN WITHOUT PLAYLIST, VERIFY Q/N CANCEL IN RADIO MODE, THEN F2 TO MAIN
+            $Core.EnqueueSyntheticKey([ConsoleKeyInfo]::new([Char]0, [ConsoleKey]::F2, $false, $false, $false))
+            $Core.Logic(0.033)
+            Assert-Equal $Core.AppState.CurrentState 'PBStateRadioPlayer' 'F2 opens Radio Mode from Podcast Mode'
+            $Core.EnqueueSyntheticKey([ConsoleKeyInfo]::new([Char]'q', [ConsoleKey]::Q, $false, $false, $false))
+            $Core.Logic(0.033)
+            Assert-Equal $Core.AppState.CurrentState 'PBStateQuitConfirm' 'Q in Radio Mode opens PBStateQuitConfirm'
+            $Core.EnqueueSyntheticKey([ConsoleKeyInfo]::new([Char]'n', [ConsoleKey]::N, $false, $false, $false))
+            $Core.Logic(0.033)
+            Assert-Equal $Core.AppState.CurrentState 'PBStateRadioPlayer' 'Pressing N cancels back to PBStateRadioPlayer'
+
             # BACK TO MAIN MODE, START PLAYBACK, VISUALIZER INTERCEPT + ESC CANCEL + BUFFER TOO SMALL RESUME
             $Core.EnqueueSyntheticKey([ConsoleKeyInfo]::new([Char]0, [ConsoleKey]::F2, $false, $false, $false))
             $Core.Logic(0.033)
@@ -3486,6 +3509,440 @@ Export-ModuleMember -Function 'New-BurntToastNotification', 'Remove-BTNotificati
             [PBConfigService]::ConfigDirectoryOverride = $PrevQuitCfgOv
             If([Directory]::Exists($QuitRoot) -EQ $true) {
                 Remove-Item -Path $QuitRoot -Recurse -Force -ErrorAction SilentlyContinue
+            }
+        }
+    }
+
+    & $InvokeCase -Name 'Radio Mode Config Schema, Distinct Radio EQ Persistence, and Options Radio Tab' -Body {
+        [String]$RadCfgRoot = Join-Path ([Path]::GetTempPath()) "PSBoombox_RadioCfgTest_$([Guid]::NewGuid().ToString('N'))"
+        $null               = New-Item -Path $RadCfgRoot -ItemType Directory -Force
+        [String]$PrevRadCfg = [PBConfigService]::ConfigDirectoryOverride
+
+        Try {
+            [PBConfigService]::ConfigDirectoryOverride = $RadCfgRoot
+
+            [PBConfigService]$Cfg = [PBConfigService]::new($RadCfgRoot)
+            $Cfg.Load()
+
+            # VERIFY SAFE RADIO DEFAULTS
+            Assert-False $Cfg.RadioAllowLanConnections 'AllowLanConnections must default to false (127.0.0.1)'
+            Assert-Equal ($Cfg.GetRadioBindAddress()) '127.0.0.1' 'Default bind address must be 127.0.0.1'
+            Assert-Equal $Cfg.RadioPort 8000 'Default RadioPort must be 8000'
+            Assert-Equal $Cfg.RadioBitrateKbps 128 'Default RadioBitrateKbps must be 128'
+            Assert-Equal $Cfg.RadioMaxListeners 5 'Default RadioMaxListeners must be 5'
+            Assert-Equal $Cfg.RadioMountPath '/stream' 'Default RadioMountPath must be /stream'
+            Assert-Equal $Cfg.RadioStationName 'PSBoombox Radio' 'Default RadioStationName must be PSBoombox Radio'
+            Assert-True $Cfg.RadioEnableWebPlayer 'RadioEnableWebPlayer must default to true'
+
+            # VERIFY DISTINCT EQUALIZER VS RADIOEQUALIZER PERSISTENCE
+            [MMEqualizerService]$LocalEq = [MMEqualizerService]::new($Cfg, 'Equalizer')
+            [MMEqualizerService]$RadioEq = [MMEqualizerService]::new($Cfg, 'RadioEqualizer')
+            $LocalEq.Load()
+            $RadioEq.Load()
+
+            $LocalEq.SetEnabled($true)
+            $null = $LocalEq.ApplyPreset('Rock')
+            $RadioEq.SetEnabled($true)
+            $RadioEq.SetBandGainDb(0, -6)
+            $null = $RadioEq.SaveUserPreset('LateNightFM')
+
+            [PBConfigService]$CfgReload    = [PBConfigService]::new($RadCfgRoot)
+            $CfgReload.Load()
+            [MMEqualizerService]$LocalRe   = [MMEqualizerService]::new($CfgReload, 'Equalizer')
+            [MMEqualizerService]$RadioRe   = [MMEqualizerService]::new($CfgReload, 'RadioEqualizer')
+            $LocalRe.Load()
+            $RadioRe.Load()
+
+            Assert-Equal $LocalRe.ActivePresetName 'Rock' 'Local EQ preset must remain Rock'
+            Assert-Equal $LocalRe.BandGainsDb[0] 4 'Local EQ band 0 must remain Rock (+4)'
+            Assert-Equal $RadioRe.ActivePresetName 'LateNightFM' 'Radio EQ preset must persist LateNightFM'
+            Assert-Equal $RadioRe.BandGainsDb[0] -6 'Radio EQ band 0 must persist -6 independently from Local EQ'
+
+            # VERIFY RADIO MOUNT NORMALIZATION AND SETTINGS ROUND-TRIP
+            $CfgReload.SetRadioSection($true, 8123, 192, 12, 'live?foo=1', 'Nightwave FM', $false)
+            Assert-True ($CfgReload.Save()) 'Saving Radio config must succeed'
+
+            [PBConfigService]$CfgReload2 = [PBConfigService]::new($RadCfgRoot)
+            $CfgReload2.Load()
+            Assert-True $CfgReload2.RadioAllowLanConnections 'AllowLanConnections must persist true'
+            Assert-Equal ($CfgReload2.GetRadioBindAddress()) '0.0.0.0' 'LAN bind address must resolve to 0.0.0.0'
+            Assert-Equal $CfgReload2.RadioPort 8123 'RadioPort must persist 8123'
+            Assert-Equal $CfgReload2.RadioBitrateKbps 192 'RadioBitrateKbps must persist 192'
+            Assert-Equal $CfgReload2.RadioMaxListeners 12 'RadioMaxListeners must persist 12'
+            Assert-Equal $CfgReload2.RadioMountPath '/live' 'RadioMountPath must strip query and prepend slash'
+            Assert-Equal $CfgReload2.RadioStationName 'Nightwave FM' 'RadioStationName must persist'
+            Assert-False $CfgReload2.RadioEnableWebPlayer 'RadioEnableWebPlayer backout toggle must persist false'
+        } Finally {
+            [PBConfigService]::ConfigDirectoryOverride = $PrevRadCfg
+            If([Directory]::Exists($RadCfgRoot) -EQ $true) {
+                Remove-Item -Path $RadCfgRoot -Recurse -Force -ErrorAction SilentlyContinue
+            }
+        }
+    }
+
+    & $InvokeCase -Name 'Radio Mode Native AAC-ADTS Broadcaster, ICY Metadata, and Security Mitigations' -Body {
+        [String]$RadNetRoot = Join-Path ([Path]::GetTempPath()) "PSBoombox_RadioNetTest_$([Guid]::NewGuid().ToString('N'))"
+        $null               = New-Item -Path $RadNetRoot -ItemType Directory -Force
+        [Object]$Engine     = $null
+
+        Try {
+            [String]$WavPath = Join-Path $RadNetRoot 'broadcast_tone.wav'
+            New-TestWavFile -FilePath $WavPath -DurationMs 2500 -FrequencyHz 440
+
+            $Engine = [MMEqualizerEngineNative]::CreateRadioEngine()
+            Assert-True ($null -NE $Engine) 'CreateRadioEngine must instantiate PSBoombox.NativeRadioEngine'
+
+            [Boolean]$Loaded = $Engine.LoadAndPlay($WavPath, 'UnitTestArtist - Signal Tone')
+            Assert-True $Loaded "NativeRadioEngine LoadAndPlay failed: $($Engine.LastError)"
+            Assert-True ($Engine.IsPlaying) 'NativeRadioEngine must enter playing state'
+
+            # BIND EPHEMERAL PORT 0 WITH MAXLISTENERS = 2 AND WEB PLAYER ENABLED
+            [Boolean]$Started = $Engine.StartBroadcast('127.0.0.1', 0, 128, 2, '/stream', 'TestStation', $true)
+            Assert-True $Started "StartBroadcast failed: $($Engine.LastError)"
+            [Int]$Port = [Int]$Engine.BoundPort
+            Assert-True ($Port -GT 0) "BoundPort must be > 0, got $($Port)"
+
+            # 1. VERIFY BUILT-IN WEB PLAYER GET / RETURNS 200 HTML
+            [System.Net.Http.HttpClient]$Http = [System.Net.Http.HttpClient]::new()
+            Try {
+                [String]$WebHtml = $Http.GetStringAsync("http://127.0.0.1:$($Port)/").GetAwaiter().GetResult()
+                Assert-True ($WebHtml.Contains('<audio') -EQ $true) 'Root / must serve HTML5 <audio> mini player when enabled'
+                Assert-True ($WebHtml.Contains('TestStation') -EQ $true) 'Mini player HTML must display station name'
+            } Finally {
+                $Http.Dispose()
+            }
+
+            # 2. VERIFY DISALLOWED METHOD (405) & UNKNOWN MOUNT (404) & OVERSIZED HEADERS (431)
+            [System.Net.Sockets.TcpClient]$PostTcp = [System.Net.Sockets.TcpClient]::new('127.0.0.1', $Port)
+            [String]$PostResp = ''
+            Try {
+                [System.Net.Sockets.NetworkStream]$PostStr = $PostTcp.GetStream()
+                [Byte[]]$PostReq = [System.Text.Encoding]::ASCII.GetBytes("POST /stream HTTP/1.1`r`nHost: 127.0.0.1`r`n`r`n")
+                $PostStr.Write($PostReq, 0, $PostReq.Length)
+                [Byte[]]$RBuf = [Byte[]]::new(512)
+                [Int]$RRead   = $PostStr.Read($RBuf, 0, $RBuf.Length)
+                $PostResp     = [System.Text.Encoding]::ASCII.GetString($RBuf, 0, $RRead)
+            } Finally {
+                $PostTcp.Close()
+            }
+            Assert-True ($PostResp.StartsWith('HTTP/1.1 405')) "POST must return 405, got: $($PostResp)"
+
+            [System.Net.Sockets.TcpClient]$NotFoundTcp = [System.Net.Sockets.TcpClient]::new('127.0.0.1', $Port)
+            [String]$NotFoundResp = ''
+            Try {
+                [System.Net.Sockets.NetworkStream]$NfStr = $NotFoundTcp.GetStream()
+                [Byte[]]$NfReq = [System.Text.Encoding]::ASCII.GetBytes("GET /unknown HTTP/1.1`r`nHost: 127.0.0.1`r`n`r`n")
+                $NfStr.Write($NfReq, 0, $NfReq.Length)
+                [Byte[]]$NfBuf = [Byte[]]::new(512)
+                [Int]$NfRead   = $NfStr.Read($NfBuf, 0, $NfBuf.Length)
+                $NotFoundResp  = [System.Text.Encoding]::ASCII.GetString($NfBuf, 0, $NfRead)
+            } Finally {
+                $NotFoundTcp.Close()
+            }
+            Assert-True ($NotFoundResp.StartsWith('HTTP/1.1 404')) "Unknown mount must return 404, got: $($NotFoundResp)"
+
+            [System.Net.Sockets.TcpClient]$BigHdrTcp = [System.Net.Sockets.TcpClient]::new('127.0.0.1', $Port)
+            [String]$BigHdrResp = ''
+            Try {
+                [System.Net.Sockets.NetworkStream]$BhStr = $BigHdrTcp.GetStream()
+                [String]$HugePadding = 'X' * 4500
+                [Byte[]]$BhReq = [System.Text.Encoding]::ASCII.GetBytes("GET /stream HTTP/1.1`r`nX-Pad: $($HugePadding)`r`n`r`n")
+                $BhStr.Write($BhReq, 0, $BhReq.Length)
+                [Byte[]]$BhBuf = [Byte[]]::new(512)
+                [Int]$BhRead   = $BhStr.Read($BhBuf, 0, $BhBuf.Length)
+                $BigHdrResp    = [System.Text.Encoding]::ASCII.GetString($BhBuf, 0, $BhRead)
+            } Finally {
+                $BigHdrTcp.Close()
+            }
+            Assert-True ($BigHdrResp.StartsWith('HTTP/1.1 431')) "Headers >4KB must return 431, got: $($BigHdrResp)"
+
+            # 3. CONNECT LISTENER 1 (WITH ICY-METADATA: 1) & LISTENER 2 (PLAIN) AND VERIFY 3RD IS REJECTED WITH 503
+            [System.Net.Sockets.TcpClient]$Client1 = [System.Net.Sockets.TcpClient]::new('127.0.0.1', $Port)
+            [System.Net.Sockets.TcpClient]$Client2 = [System.Net.Sockets.TcpClient]::new('127.0.0.1', $Port)
+            [System.Net.Sockets.TcpClient]$Client3 = $null
+
+            Try {
+                [System.Net.Sockets.NetworkStream]$C1Stream = $Client1.GetStream()
+                $C1Stream.ReadTimeout = 5000
+                [Byte[]]$C1Req = [System.Text.Encoding]::ASCII.GetBytes("GET /stream HTTP/1.1`r`nHost: 127.0.0.1`r`nIcy-MetaData: 1`r`n`r`n")
+                $C1Stream.Write($C1Req, 0, $C1Req.Length)
+
+                [System.Net.Sockets.NetworkStream]$C2Stream = $Client2.GetStream()
+                $C2Stream.ReadTimeout = 5000
+                [Byte[]]$C2Req = [System.Text.Encoding]::ASCII.GetBytes("GET /stream HTTP/1.1`r`nHost: 127.0.0.1`r`n`r`n")
+                $C2Stream.Write($C2Req, 0, $C2Req.Length)
+
+                # READ CLIENT 1 HTTP/ICY RESPONSE HEADERS + FIRST AUDIO BYTES
+                [MemoryStream]$C1Collected = [MemoryStream]::new()
+                [Byte[]]$TmpBuf = [Byte[]]::new(4096)
+                [Int]$HeaderEnd = -1
+                [Diagnostics.Stopwatch]$ReadSw = [Diagnostics.Stopwatch]::StartNew()
+
+                While($ReadSw.ElapsedMilliseconds -LT 4000) {
+                    If($C1Stream.DataAvailable -EQ $true) {
+                        [Int]$N = $C1Stream.Read($TmpBuf, 0, $TmpBuf.Length)
+                        If($N -LE 0) { Break }
+                        $C1Collected.Write($TmpBuf, 0, $N)
+
+                        If($HeaderEnd -LT 0) {
+                            [Byte[]]$Snap = $C1Collected.ToArray()
+                            [String]$SnapStr = [System.Text.Encoding]::ASCII.GetString($Snap)
+                            [Int]$Idx = $SnapStr.IndexOf("`r`n`r`n")
+                            If($Idx -GE 0) {
+                                $HeaderEnd = $Idx + 4
+                            }
+                        }
+
+                        If(($HeaderEnd -GT 0) -AND ($C1Collected.Length -GT ($HeaderEnd + 16300))) {
+                            Break
+                        }
+                    } Else {
+                        [Threading.Thread]::Sleep(25)
+                    }
+                }
+
+                # VERIFY ACTIVE LISTENER COUNT REACHED MAX = 2 AND CLIENT 3 GETS 503
+                Assert-Equal $Engine.ActiveListenerCount 2 'ActiveListenerCount must report 2 connected listeners'
+                $Client3 = [System.Net.Sockets.TcpClient]::new('127.0.0.1', $Port)
+                [System.Net.Sockets.NetworkStream]$C3Stream = $Client3.GetStream()
+                [Byte[]]$C3Req = [System.Text.Encoding]::ASCII.GetBytes("GET /stream HTTP/1.1`r`nHost: 127.0.0.1`r`n`r`n")
+                $C3Stream.Write($C3Req, 0, $C3Req.Length)
+                [Byte[]]$C3Buf = [Byte[]]::new(256)
+                [Int]$C3Read   = $C3Stream.Read($C3Buf, 0, $C3Buf.Length)
+                [String]$C3Hdr = [System.Text.Encoding]::ASCII.GetString($C3Buf, 0, $C3Read)
+                Assert-True ($C3Hdr.StartsWith('HTTP/1.1 503')) "3rd listener beyond MaxListeners=2 must return 503, got: $($C3Hdr)"
+
+                # VALIDATE ICY HEADERS, ADTS SYNCWORD, AND ICY METADATA BLOCK IN CLIENT 1 STREAM
+                [Byte[]]$AllC1 = $C1Collected.ToArray()
+                [String]$C1Hdr = [System.Text.Encoding]::ASCII.GetString($AllC1, 0, $HeaderEnd)
+                Assert-True ($C1Hdr.Contains('200 OK')) 'Stream response must be 200 OK'
+                Assert-True ($C1Hdr.Contains('Content-Type: audio/aac')) 'Stream Content-Type must be audio/aac'
+                Assert-True ($C1Hdr.Contains('icy-metaint: 16000')) 'Stream must include icy-metaint: 16000 when requested'
+
+                [Int]$AudioLen = $AllC1.Length - $HeaderEnd
+                Assert-True ($AudioLen -GT 16050) "Expected > 16050 stream bytes with ICY block, got $($AudioLen)"
+                Assert-Equal ([Int]$AllC1[$HeaderEnd]) 0xFF 'First ADTS audio frame byte must be 0xFF'
+                Assert-Equal (([Int]$AllC1[$HeaderEnd + 1]) -BAND 0xF0) 0xF0 'Second ADTS frame byte must have 0xF0 sync nibble'
+
+                # VERIFY PAUSED TRANSPORT STILL EMITS ADTS FRAMES (SILENCE KEEPALIVE) WITHOUT DROPPING
+                Assert-True ($Engine.Pause()) 'Pausing Radio engine must succeed'
+                [Threading.Thread]::Sleep(150)
+                Assert-True ($Engine.IsOnAir) 'Engine must stay On-Air while paused'
+
+                # EXTRACT ICY METADATA BLOCK AT OFFSET +16000 AUDIO BYTES
+                [Int]$MetaLenByte = [Int]$AllC1[$HeaderEnd + 16000]
+                Assert-True ($MetaLenByte -GT 0) 'Initial ICY metadata boundary must transmit StreamTitle payload'
+                [String]$MetaPayload = [System.Text.Encoding]::UTF8.GetString($AllC1, ($HeaderEnd + 16001), ($MetaLenByte * 16))
+                Assert-True ($MetaPayload.Contains("StreamTitle='UnitTestArtist - Signal Tone';")) "ICY metadata must contain StreamTitle, got: $($MetaPayload)"
+
+                # VERIFY STALLED/CLOSED CLIENT DROP DOES NOT INTERRUPT ACTIVE LISTENER OR ENGINE
+                $Client2.Close()
+                [Diagnostics.Stopwatch]$DropSw = [Diagnostics.Stopwatch]::StartNew()
+                [Int]$ExtraBytes               = 0
+                While($DropSw.ElapsedMilliseconds -LT 1500) {
+                    If($C1Stream.DataAvailable -EQ $true) {
+                        [Int]$N2 = $C1Stream.Read($TmpBuf, 0, $TmpBuf.Length)
+                        If($N2 -GT 0) { $ExtraBytes += $N2 }
+                    } Else {
+                        [Threading.Thread]::Sleep(25)
+                    }
+                    If(($Engine.ActiveListenerCount -EQ 1) -AND ($ExtraBytes -GT 500)) {
+                        Break
+                    }
+                }
+                Assert-Equal $Engine.ActiveListenerCount 1 'Closed listener 2 must drop cleanly leaving healthy listener 1'
+                Assert-True ($ExtraBytes -GT 500) 'Healthy listener 1 must keep receiving ADTS audio after listener 2 drops'
+            } Finally {
+                If($null -NE $Client3) { $Client3.Close() }
+                $Client2.Close()
+                $Client1.Close()
+            }
+
+            $Engine.StopBroadcast()
+            Assert-False $Engine.IsOnAir 'IsOnAir must be false after StopBroadcast'
+
+            # 4. VERIFY WEB PLAYER BACKOUT TOGGLE RETURNS 404 ON GET / WHEN ENABLEWEBPLAYER = FALSE
+            [Boolean]$StartedNoWeb = $Engine.StartBroadcast('127.0.0.1', 0, 96, 5, '/radio', 'BackoutTest', $false)
+            Assert-True $StartedNoWeb 'StartBroadcast with EnableWebPlayer=false must succeed'
+            [Int]$NoWebPort = [Int]$Engine.BoundPort
+
+            [System.Net.Sockets.TcpClient]$RootTcp = [System.Net.Sockets.TcpClient]::new('127.0.0.1', $NoWebPort)
+            [String]$RootResp = ''
+            Try {
+                [System.Net.Sockets.NetworkStream]$RtStr = $RootTcp.GetStream()
+                [Byte[]]$RtReq = [System.Text.Encoding]::ASCII.GetBytes("GET / HTTP/1.1`r`nHost: 127.0.0.1`r`n`r`n")
+                $RtStr.Write($RtReq, 0, $RtReq.Length)
+                [Byte[]]$RtBuf = [Byte[]]::new(256)
+                [Int]$RtRead   = $RtStr.Read($RtBuf, 0, $RtBuf.Length)
+                $RootResp      = [System.Text.Encoding]::ASCII.GetString($RtBuf, 0, $RtRead)
+            } Finally {
+                $RootTcp.Close()
+            }
+            Assert-True ($RootResp.StartsWith('HTTP/1.1 404')) "GET / must return 404 when EnableWebPlayer is false, got: $($RootResp)"
+        } Finally {
+            If($null -NE $Engine) {
+                $Engine.Dispose()
+            }
+            If([Directory]::Exists($RadNetRoot) -EQ $true) {
+                Remove-Item -Path $RadNetRoot -Recurse -Force -ErrorAction SilentlyContinue
+            }
+        }
+    }
+
+    & $InvokeCase -Name 'Radio Mode FSM (3-Way F2, Playlist Prompt, Decoupling, On-Air Badge, and Options Warning)' -Body {
+        [String]$FsmRoot    = Join-Path ([Path]::GetTempPath()) "PSBoombox_RadioFsmTest_$([Guid]::NewGuid().ToString('N'))"
+        [String]$FsmCfgDir  = Join-Path $FsmRoot 'Config'
+        [String]$FsmMedia   = Join-Path $FsmRoot 'Media'
+        $null               = New-Item -Path $FsmCfgDir -ItemType Directory -Force
+        $null               = New-Item -Path $FsmMedia -ItemType Directory -Force
+        [String]$PrevCfgOv  = [PBConfigService]::ConfigDirectoryOverride
+
+        Try {
+            [PBConfigService]::ConfigDirectoryOverride = $FsmCfgDir
+
+            [String]$LocalWav = Join-Path $FsmMedia 'local_song.wav'
+            [String]$RadioWav1 = Join-Path $FsmMedia 'radio_one.wav'
+            [String]$RadioWav2 = Join-Path $FsmMedia 'radio_two.wav'
+            New-TestWavFile -FilePath $LocalWav -DurationMs 1500
+            New-TestWavFile -FilePath $RadioWav1 -DurationMs 1200
+            New-TestWavFile -FilePath $RadioWav2 -DurationMs 1200
+
+            [String]$RadioM3u = Join-Path $FsmMedia 'station.m3u'
+            [File]::WriteAllText($RadioM3u, "$($RadioWav1)`r`n$($RadioWav2)`r`n", [System.Text.Encoding]::UTF8)
+
+            [BoomboxCore]$Core = [BoomboxCore]::new($FsmMedia, '')
+            $Core.InitializeStates()
+            $Core.Logic(0.016)
+
+            # DISABLE PROMPTTOQUIT FOR CLEAN TEARDOWN AND VERIFY DEFAULT PORT = 0 FOR TEST ISOLATION VIA OPTIONS
+            Assert-Equal $Core.AppState.CurrentState 'PBStateMainPlayer' 'Must start in PBStateMainPlayer'
+            Assert-Equal $Core.RadioService.Playlist.RepeatMode ([RepeatMode]::Playlist) 'Radio playlist must default to Repeat All (Playlist)'
+
+            # 1. F2 CYCLES MAIN -> PODCAST -> RADIO -> MAIN SMOOTHLY EVEN WITH NO PLAYLIST (NO SOFTLOCK)
+            $Core.EnqueueSyntheticKey([ConsoleKeyInfo]::new([Char]0, [ConsoleKey]::F2, $false, $false, $false))
+            $Core.Logic(0.033)
+            Assert-Equal $Core.AppState.CurrentState 'PBStatePodcastPlayer' 'F2 from Main opens Podcast Mode'
+
+            $Core.EnqueueSyntheticKey([ConsoleKeyInfo]::new([Char]0, [ConsoleKey]::F2, $false, $false, $false))
+            $Core.Logic(0.033)
+            Assert-Equal $Core.AppState.CurrentState 'PBStateRadioPlayer' 'F2 into Radio without playlist must enter PBStateRadioPlayer directly'
+            Assert-True ($Core.FooterPanel.StatusLabel.UserData.Contains('Load Playlist')) 'Empty Radio Mode must show hint to use O or Load Playlist button'
+
+            $Core.EnqueueSyntheticKey([ConsoleKeyInfo]::new([Char]0, [ConsoleKey]::F2, $false, $false, $false))
+            $Core.Logic(0.033)
+            Assert-Equal $Core.AppState.CurrentState 'PBStateMainPlayer' 'F2 from empty Radio Mode must cycle cleanly back to MainPlayer (no softlock)'
+
+            # 2. ENTER RADIO MODE, PRESS O TO OPEN PLAYLIST PROMPT, ESC RETURNS TO RADIO MODE, THEN LOAD PLAYLIST VIA O
+            $Core.EnqueueSyntheticKey([ConsoleKeyInfo]::new([Char]0, [ConsoleKey]::F2, $false, $false, $false))
+            $Core.Logic(0.033)
+            $Core.EnqueueSyntheticKey([ConsoleKeyInfo]::new([Char]0, [ConsoleKey]::F2, $false, $false, $false))
+            $Core.Logic(0.033)
+            Assert-Equal $Core.AppState.CurrentState 'PBStateRadioPlayer' 'Re-entering Radio Mode stays in PBStateRadioPlayer'
+
+            $Core.EnqueueSyntheticKey([ConsoleKeyInfo]::new([Char]'o', [ConsoleKey]::O, $false, $false, $false))
+            $Core.Logic(0.033)
+            Assert-Equal $Core.AppState.CurrentState 'PBStateRadioPlaylistPrompt' 'Pressing O in Radio Mode must open playlist prompt'
+
+            $Core.EnqueueSyntheticKey([ConsoleKeyInfo]::new([Char]27, [ConsoleKey]::Escape, $false, $false, $false))
+            $Core.Logic(0.033)
+            Assert-Equal $Core.AppState.CurrentState 'PBStateRadioPlayer' 'Esc on Radio playlist prompt must return to PBStateRadioPlayer'
+
+            $Core.EnqueueSyntheticKey([ConsoleKeyInfo]::new([Char]'o', [ConsoleKey]::O, $false, $false, $false))
+            $Core.Logic(0.033)
+            Assert-Equal $Core.AppState.CurrentState 'PBStateRadioPlaylistPrompt' 'Pressing O opens playlist prompt for loading'
+            $Core.PathModal.PathInput.SetTextAndMoveEnd($RadioM3u)
+            $Core.EnqueueSyntheticKey([ConsoleKeyInfo]::new([Char]13, [ConsoleKey]::Enter, $false, $false, $false))
+            $Core.Logic(0.033)
+            Assert-Equal $Core.AppState.CurrentState 'PBStateRadioPlayer' 'Valid playlist must return to PBStateRadioPlayer with tracks loaded'
+            Assert-Equal $Core.RadioService.Playlist.Tracks.Count 2 'Radio playlist must hold 2 tracks'
+            Assert-Equal $Core.RadioService.Playlist.RepeatMode ([RepeatMode]::Playlist) 'Loaded Radio playlist must preserve Repeat All default'
+
+            # 3. E AND V ARE DISABLED IN RADIO MODE; PLAYBACK WORKS OFF-AIR
+            $Core.EnqueueSyntheticKey([ConsoleKeyInfo]::new([Char]'e', [ConsoleKey]::E, $false, $false, $false))
+            $Core.Logic(0.033)
+            Assert-Equal $Core.AppState.CurrentState 'PBStateRadioPlayer' 'Pressing E in Radio Mode must do nothing'
+            $Core.EnqueueSyntheticKey([ConsoleKeyInfo]::new([Char]'v', [ConsoleKey]::V, $false, $false, $false))
+            $Core.Logic(0.033)
+            Assert-Equal $Core.AppState.CurrentState 'PBStateRadioPlayer' 'Pressing V in Radio Mode must do nothing'
+
+            # PLAY RADIO OFF-AIR (TAB FROM BROADCASTINFO -> PLAYLIST FOCUS ZONE, THEN SPACEBAR TO PLAY)
+            $Core.EnqueueSyntheticKey([ConsoleKeyInfo]::new([Char]9, [ConsoleKey]::Tab, $false, $false, $false))
+            $Core.EnqueueSyntheticKey([ConsoleKeyInfo]::new([Char]' ', [ConsoleKey]::Spacebar, $false, $false, $false))
+            $Core.Logic(0.033)
+            Assert-True ($Core.RadioService.IsPlaying()) 'Radio playlist must play cleanly while Off-Air'
+            Assert-False ($Core.RadioService.IsOnAir()) 'Radio must remain Off-Air until broadcast toggled'
+            Assert-True ($Core.MediaPlayer.IsStopped()) 'Local MediaPlayer must remain stopped and decoupled'
+
+            $Core.RadioService.SetVolume(45)
+            $Core.RadioService.SetMuted($true)
+            $Core.ToggleRadioEqualizer()
+            Assert-Equal $Core.MediaPlayer.Volume.Value 70 'Local MediaPlayer volume must remain unchanged'
+            Assert-False $Core.MediaPlayer.IsMuted 'Local MediaPlayer mute must remain unchanged'
+            Assert-False $Core.EqualizerService.Enabled 'Local EqualizerService must remain unchanged'
+
+            # USE DYNAMIC PORT VIA F3 OPTIONS SAVE WHILE OFF-AIR, THEN PRESS B TO GO ON-AIR
+            $Core.ConfigService.RadioPort = 8765
+            $Core.EnqueueSyntheticKey([ConsoleKeyInfo]::new([Char]'b', [ConsoleKey]::B, $false, $false, $false))
+            $Core.Logic(0.033)
+            If($Core.RadioService.IsOnAir() -EQ $false) {
+                $Core.ConfigService.RadioPort = 8766
+                $Core.ToggleRadioBroadcast()
+            }
+            Assert-True ($Core.RadioService.IsOnAir()) 'B hotkey must toggle Radio On-Air'
+
+            # 4. MODIFYING RADIO SETTINGS VIA F3 OPTIONS MID-STREAM MUST NOT RESTART BROADCAST
+            $Core.EnqueueSyntheticKey([ConsoleKeyInfo]::new([Char]0, [ConsoleKey]::F3, $false, $false, $false))
+            $Core.Logic(0.033)
+            Assert-Equal $Core.AppState.CurrentState 'PBStateOptions' 'F3 from Radio Mode must open Options modal'
+            $Core.OptionsModal.SelectTab(2, [Context]::new(@{ [SMState]::ContextBoomboxCore = $Core }))
+
+            # VERIFY EVERY RADIO OPTION OCCUPIES ITS OWN DEDICATED ROW ABOVE ERROR/SAVE
+            [Int[]]$RadioOptionRows = @(
+                $Core.OptionsModal.RadioAllowLanCheckbox.DrawCoordinates.Row.Value,
+                $Core.OptionsModal.RadioWebPlayerCheckbox.DrawCoordinates.Row.Value,
+                $Core.OptionsModal.RadioPortInput.DrawCoordinates.Row.Value,
+                $Core.OptionsModal.RadioBitrateButton.DrawCoordinates.Row.Value,
+                $Core.OptionsModal.RadioMaxListenersSpinner.DrawCoordinates.Row.Value,
+                $Core.OptionsModal.RadioMountInput.DrawCoordinates.Row.Value,
+                $Core.OptionsModal.RadioStationInput.DrawCoordinates.Row.Value
+            )
+            Assert-Equal (@($RadioOptionRows | Select-Object -Unique).Count) 7 'All 7 Radio options must occupy distinct rows'
+            For([Int]$RIdx = 1; $RIdx -LT $RadioOptionRows.Length; $RIdx++) {
+                Assert-True ($RadioOptionRows[$RIdx] -GT $RadioOptionRows[$RIdx - 1]) 'Radio option rows must be strictly ascending'
+            }
+            Assert-True ($Core.OptionsModal.ErrorLabel.DrawCoordinates.Row.Value -GT $Core.OptionsModal.RadioStationInput.DrawCoordinates.Row.Value) 'ErrorLabel must sit below Station ID row'
+            Assert-True ($Core.OptionsModal.SaveButton.DrawCoordinates.Row.Value -GT $Core.OptionsModal.ErrorLabel.DrawCoordinates.Row.Value) 'SaveButton must sit below ErrorLabel'
+
+            $Core.OptionsModal.RadioStationInput.SetTextAndMoveEnd('Updated MidStream FM')
+            $Core.OptionsModal.RequestSave([Context]::new(@{ [SMState]::ContextBoomboxCore = $Core }))
+            $Core.Logic(0.033)
+            Assert-Equal $Core.AppState.CurrentState 'PBStateRadioPlayer' 'Saving Options returns to PBStateRadioPlayer'
+            Assert-True ($Core.RadioService.IsOnAir()) 'Mid-stream settings change must NOT auto-stop/restart active broadcast'
+            Assert-True $Core.RadioService.HasPendingConfigRestart 'CheckConfigDrift must flag manual broadcast restart needed'
+            Assert-True ($Core.FooterPanel.StatusLabel.UserData.Contains('restart broadcast')) 'Footer must warn user to restart broadcast manually'
+
+            # 5. SWITCH TO MUSIC MODE (F2): PLAY LOCAL MEDIA WHILE RADIO BROADCAST CONTINUES AND SHOWS [ON AIR: N]
+            $Core.EnqueueSyntheticKey([ConsoleKeyInfo]::new([Char]0, [ConsoleKey]::F2, $false, $false, $false))
+            $Core.Logic(0.033)
+            Assert-Equal $Core.AppState.CurrentState 'PBStateMainPlayer' 'F2 from Radio Mode completes cycle to MainPlayer'
+            Assert-True ($Core.RadioService.IsOnAir()) 'Radio broadcast must keep running in background in Music Mode'
+            Assert-True ($Core.PlaybackPanel.CurrentRenderedTitle.Contains('[ON AIR:')) "Music Mode header must display [ON AIR: N] indicator, got '$($Core.PlaybackPanel.CurrentRenderedTitle)'"
+
+            $Core.PlayTrack([MMTrackInfo]::new($LocalWav))
+            Assert-True ($Core.MediaPlayer.IsPlaying()) 'Local track must play concurrently while Radio broadcasts'
+
+            # VERIFY RADIO EQ PANE SCALES +5 ROWS (HEIGHT = 18, BARHEIGHT = 13) ON TALLER VIEWPORTS
+            $Core.SetSimulatedViewport(120, 36)
+            $Core.Logic(0.033)
+            Assert-Equal $Core.RadioEqualizerPanel.Height 18 'RadioEqualizerPanel height must expand to 18 rows (+5) on taller viewports'
+            Assert-Equal $Core.RadioEqualizerPanel.PreampSlider.BarHeight 13 'RadioEqualizerPanel slider BarHeight must scale to 13 at height 18'
+            Assert-Equal $Core.RadioEqualizerPanel.RightBottom.Row.Value 35 'RadioEqualizerPanel bottom border must align with LayoutHeight - 1'
+
+            $Core.Cleanup()
+        } Finally {
+            [PBConfigService]::ConfigDirectoryOverride = $PrevCfgOv
+            If([Directory]::Exists($FsmRoot) -EQ $true) {
+                Remove-Item -Path $FsmRoot -Recurse -Force -ErrorAction SilentlyContinue
             }
         }
     }

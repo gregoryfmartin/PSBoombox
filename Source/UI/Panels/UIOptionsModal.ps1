@@ -32,6 +32,21 @@ Class UIOptionsModal : UITabContainer {
     [UITextInput]$DownloadDirInput
     [UILabel]$DefaultDirHintLabel
 
+    [UIPanel]$RadioPanel
+    [UICheckbox]$RadioAllowLanCheckbox
+    [UICheckbox]$RadioWebPlayerCheckbox
+    [UILabel]$RadioPortLabel
+    [UITextInput]$RadioPortInput
+    [UILabel]$RadioBitrateLabel
+    [UIButton]$RadioBitrateButton
+    [UILabel]$RadioMaxLabel
+    [UINumberSpinner]$RadioMaxListenersSpinner
+    [UILabel]$RadioMountLabel
+    [UITextInput]$RadioMountInput
+    [UILabel]$RadioStationLabel
+    [UITextInput]$RadioStationInput
+    [Int]$SelectedRadioBitrateKbps
+
     [UILabel]$ErrorLabel
     [UIButton]$SaveButton
     [UIButton]$CancelButton
@@ -185,19 +200,141 @@ Class UIOptionsModal : UITabContainer {
         $this.PodcastsPanel.UiElementListing[5] = $this.DownloadDirInput
         $this.PodcastsPanel.UiElementListing[6] = $this.DefaultDirHintLabel
 
+        # TAB 2: RADIO
+        $this.RadioPanel               = [UIPanel]::new()
+        $this.SelectedRadioBitrateKbps = [PBConfigService]::DefaultRadioBitrateKbps
+
+        [Int]$RadioFieldCol   = $ContentCol + 16
+        [Int]$RadioInputWidth = [Math]::Max(16, ($InnerWidth - 20))
+
+        $this.RadioAllowLanCheckbox = [UICheckbox]::new(
+            'Allow LAN/VPN connections (0.0.0.0)',
+            [ATCoordinates]::new(($TopRow + 2), $ContentCol)
+        )
+        $this.RadioWebPlayerCheckbox = [UICheckbox]::new(
+            'Enable built-in Web Player (/)',
+            [ATCoordinates]::new(($TopRow + 3), $ContentCol)
+        )
+        $this.RadioPortLabel = [UILabel]::new(
+            'Port:',
+            [ATCoordinates]::new(($TopRow + 5), $ContentCol),
+            [ColorLibrary]::TextActiveColor,
+            15
+        )
+        $this.RadioPortInput = [UITextInput]::new(
+            '8000',
+            [ATCoordinates]::new(($TopRow + 5), $RadioFieldCol),
+            5,
+            '8000',
+            7
+        )
+        $this.RadioPortInput.OnSubmit = {
+            Param(
+                [Context]$SubmitContext
+            )
+
+            $SelfModal.RequestSave($SubmitContext)
+        }.GetNewClosure()
+
+        $this.RadioBitrateLabel = [UILabel]::new(
+            'Bitrate:',
+            [ATCoordinates]::new(($TopRow + 6), $ContentCol),
+            [ColorLibrary]::TextActiveColor,
+            15
+        )
+        $this.RadioBitrateButton = [UIButton]::new(
+            '< 128 kbps >',
+            [ATCoordinates]::new(($TopRow + 6), $RadioFieldCol),
+            {
+                Param(
+                    [Context]$ActionContext
+                )
+
+                $SelfModal.CycleRadioBitrate(1)
+            }.GetNewClosure()
+        )
+        $this.RadioMaxLabel = [UILabel]::new(
+            'Max Listeners:',
+            [ATCoordinates]::new(($TopRow + 7), $ContentCol),
+            [ColorLibrary]::TextActiveColor,
+            15
+        )
+        $this.RadioMaxListenersSpinner = [UINumberSpinner]::new(
+            [ATCoordinates]::new(($TopRow + 7), $RadioFieldCol),
+            [PBConfigService]::DefaultRadioMaxListeners,
+            [PBConfigService]::MinRadioMaxListeners,
+            [PBConfigService]::MaxRadioMaxListeners,
+            1
+        )
+        $this.RadioMountLabel = [UILabel]::new(
+            'Mount:',
+            [ATCoordinates]::new(($TopRow + 8), $ContentCol),
+            [ColorLibrary]::TextActiveColor,
+            15
+        )
+        $this.RadioMountInput = [UITextInput]::new(
+            '/stream',
+            [ATCoordinates]::new(($TopRow + 8), $RadioFieldCol),
+            32,
+            '/stream',
+            $RadioInputWidth
+        )
+        $this.RadioMountInput.OnSubmit = {
+            Param(
+                [Context]$SubmitContext
+            )
+
+            $SelfModal.RequestSave($SubmitContext)
+        }.GetNewClosure()
+
+        $this.RadioStationLabel = [UILabel]::new(
+            'Station ID:',
+            [ATCoordinates]::new(($TopRow + 9), $ContentCol),
+            [ColorLibrary]::TextActiveColor,
+            15
+        )
+        $this.RadioStationInput = [UITextInput]::new(
+            'PSBoombox Radio',
+            [ATCoordinates]::new(($TopRow + 9), $RadioFieldCol),
+            64,
+            'PSBoombox Radio',
+            $RadioInputWidth
+        )
+        $this.RadioStationInput.OnSubmit = {
+            Param(
+                [Context]$SubmitContext
+            )
+
+            $SelfModal.RequestSave($SubmitContext)
+        }.GetNewClosure()
+
+        $this.RadioPanel.UiElementListing[0]  = $this.RadioAllowLanCheckbox
+        $this.RadioPanel.UiElementListing[1]  = $this.RadioWebPlayerCheckbox
+        $this.RadioPanel.UiElementListing[2]  = $this.RadioPortInput
+        $this.RadioPanel.UiElementListing[3]  = $this.RadioBitrateButton
+        $this.RadioPanel.UiElementListing[4]  = $this.RadioMaxListenersSpinner
+        $this.RadioPanel.UiElementListing[5]  = $this.RadioMountInput
+        $this.RadioPanel.UiElementListing[6]  = $this.RadioStationInput
+        $this.RadioPanel.UiElementListing[10] = $this.RadioPortLabel
+        $this.RadioPanel.UiElementListing[11] = $this.RadioBitrateLabel
+        $this.RadioPanel.UiElementListing[12] = $this.RadioMaxLabel
+        $this.RadioPanel.UiElementListing[13] = $this.RadioMountLabel
+        $this.RadioPanel.UiElementListing[14] = $this.RadioStationLabel
+
         $null = $this.AddTab('General', $this.GeneralPanel)
         $null = $this.AddTab('Podcasts', $this.PodcastsPanel)
+        $null = $this.AddTab('Radio', $this.RadioPanel)
 
         # SHARED BOTTOM CONTROLS
         $this.ErrorLabel = [UILabel]::new(
             '',
-            [ATCoordinates]::new(($TopRow + 10), $ContentCol),
+            [ATCoordinates]::new(($TopRow + 11), $ContentCol),
             [ColorLibrary]::BoomboxFooterError,
             $InnerWidth
         )
         $this.SaveButton = [UIButton]::new(
             'Save',
-            [ATCoordinates]::new(($TopRow + 12), $ContentCol),
+            [ATCoordinates]::new(($TopRow + 13), $ContentCol),
             {
                 Param(
                     [Context]$ActionContext
@@ -208,7 +345,7 @@ Class UIOptionsModal : UITabContainer {
         )
         $this.CancelButton = [UIButton]::new(
             'Cancel',
-            [ATCoordinates]::new(($TopRow + 12), ($ContentCol + 10)),
+            [ATCoordinates]::new(($TopRow + 13), ($ContentCol + 10)),
             {
                 Param(
                     [Context]$ActionContext
@@ -253,7 +390,7 @@ Class UIOptionsModal : UITabContainer {
         )
         $this.RelocateMoveButton = [UIButton]::new(
             'Move Files',
-            [ATCoordinates]::new(($TopRow + 12), $ContentCol),
+            [ATCoordinates]::new(($TopRow + 13), $ContentCol),
             {
                 Param(
                     [Context]$ActionContext
@@ -264,7 +401,7 @@ Class UIOptionsModal : UITabContainer {
         )
         $this.RelocateLeaveButton = [UIButton]::new(
             'Leave Orphaned',
-            [ATCoordinates]::new(($TopRow + 12), ($ContentCol + 16)),
+            [ATCoordinates]::new(($TopRow + 13), ($ContentCol + 16)),
             {
                 Param(
                     [Context]$ActionContext
@@ -275,7 +412,7 @@ Class UIOptionsModal : UITabContainer {
         )
         $this.RelocateBackButton = [UIButton]::new(
             'Back',
-            [ATCoordinates]::new(($TopRow + 12), ($ContentCol + 36)),
+            [ATCoordinates]::new(($TopRow + 13), ($ContentCol + 36)),
             {
                 Param(
                     [Context]$ActionContext
@@ -291,7 +428,7 @@ Class UIOptionsModal : UITabContainer {
         [Int]$LayoutHeight
     ) {
         [Int]$ModalWidth  = [Math]::Clamp(($LayoutWidth - 6), 68, 76)
-        [Int]$ModalHeight = 14
+        [Int]$ModalHeight = 15
         [Int]$MaxTopRow   = [Math]::Max(4, ($LayoutHeight - 2 - $ModalHeight))
         [Int]$RawTopRow   = [Int][Math]::Floor(($LayoutHeight - $ModalHeight) / 2)
         [Int]$TopRow      = [Math]::Clamp($RawTopRow, 4, $MaxTopRow)
@@ -342,20 +479,53 @@ Class UIOptionsModal : UITabContainer {
         $this.DownloadDirInput.SetLayout([ATCoordinates]::new(($TopRow + 7), $ContentCol), $InputVisibleWidth)
         $this.DefaultDirHintLabel.SetLayout([ATCoordinates]::new(($TopRow + 8), $ContentCol), $InnerWidth)
 
-        $this.ErrorLabel.SetLayout([ATCoordinates]::new(($TopRow + 10), $ContentCol), $InnerWidth)
-        $this.SaveButton.SetCoordinates([ATCoordinates]::new(($TopRow + 12), $ContentCol))
-        $this.CancelButton.SetCoordinates([ATCoordinates]::new(($TopRow + 12), ($ContentCol + 10)))
+        [Int]$RadioFieldCol   = $ContentCol + 16
+        [Int]$RadioInputWidth = [Math]::Max(16, ($InnerWidth - 20))
+
+        $this.RadioAllowLanCheckbox.SetCoordinates([ATCoordinates]::new(($TopRow + 2), $ContentCol))
+        $this.RadioWebPlayerCheckbox.SetCoordinates([ATCoordinates]::new(($TopRow + 3), $ContentCol))
+        $this.RadioPortLabel.SetLayout([ATCoordinates]::new(($TopRow + 5), $ContentCol), 15)
+        $this.RadioPortInput.SetLayout([ATCoordinates]::new(($TopRow + 5), $RadioFieldCol), 7)
+        $this.RadioBitrateLabel.SetLayout([ATCoordinates]::new(($TopRow + 6), $ContentCol), 15)
+        $this.RadioBitrateButton.SetCoordinates([ATCoordinates]::new(($TopRow + 6), $RadioFieldCol))
+        $this.RadioMaxLabel.SetLayout([ATCoordinates]::new(($TopRow + 7), $ContentCol), 15)
+        $this.RadioMaxListenersSpinner.SetCoordinates([ATCoordinates]::new(($TopRow + 7), $RadioFieldCol))
+        $this.RadioMountLabel.SetLayout([ATCoordinates]::new(($TopRow + 8), $ContentCol), 15)
+        $this.RadioMountInput.SetLayout([ATCoordinates]::new(($TopRow + 8), $RadioFieldCol), $RadioInputWidth)
+        $this.RadioStationLabel.SetLayout([ATCoordinates]::new(($TopRow + 9), $ContentCol), 15)
+        $this.RadioStationInput.SetLayout([ATCoordinates]::new(($TopRow + 9), $RadioFieldCol), $RadioInputWidth)
+
+        $this.ErrorLabel.SetLayout([ATCoordinates]::new(($TopRow + 11), $ContentCol), $InnerWidth)
+        $this.SaveButton.SetCoordinates([ATCoordinates]::new(($TopRow + 13), $ContentCol))
+        $this.CancelButton.SetCoordinates([ATCoordinates]::new(($TopRow + 13), ($ContentCol + 10)))
 
         $this.RelocateHeaderLabel.SetLayout([ATCoordinates]::new(($TopRow + 2), $ContentCol), $InnerWidth)
         $this.RelocateLine1Label.SetLayout([ATCoordinates]::new(($TopRow + 4), $ContentCol), $InnerWidth)
         $this.RelocateLine2Label.SetLayout([ATCoordinates]::new(($TopRow + 5), $ContentCol), $InnerWidth)
         $this.RelocateLine3Label.SetLayout([ATCoordinates]::new(($TopRow + 6), $ContentCol), $InnerWidth)
         $this.RelocateLine4Label.SetLayout([ATCoordinates]::new(($TopRow + 8), $ContentCol), $InnerWidth)
-        $this.RelocateMoveButton.SetCoordinates([ATCoordinates]::new(($TopRow + 12), $ContentCol))
-        $this.RelocateLeaveButton.SetCoordinates([ATCoordinates]::new(($TopRow + 12), ($ContentCol + 16)))
-        $this.RelocateBackButton.SetCoordinates([ATCoordinates]::new(($TopRow + 12), ($ContentCol + 36)))
+        $this.RelocateMoveButton.SetCoordinates([ATCoordinates]::new(($TopRow + 13), $ContentCol))
+        $this.RelocateLeaveButton.SetCoordinates([ATCoordinates]::new(($TopRow + 13), ($ContentCol + 16)))
+        $this.RelocateBackButton.SetCoordinates([ATCoordinates]::new(($TopRow + 13), ($ContentCol + 36)))
 
         $this.MarkAllDirtyForThemeChange()
+    }
+
+    [Void]CycleRadioBitrate(
+        [Int]$Direction
+    ) {
+        [Int[]]$Allowed = [PBConfigService]::AllowedRadioBitrates
+        [Int]$CurIdx    = [Array]::IndexOf($Allowed, $this.SelectedRadioBitrateKbps)
+
+        If($CurIdx -LT 0) {
+            $CurIdx = 1
+        } Else {
+            [Int]$Step = ($Direction -LT 0) ? -1 : 1
+            $CurIdx    = ($CurIdx + $Step + $Allowed.Length) % $Allowed.Length
+        }
+
+        $this.SelectedRadioBitrateKbps = $Allowed[$CurIdx]
+        $this.RadioBitrateButton.SetLabel("< $($this.SelectedRadioBitrateKbps) kbps >")
     }
 
     [Void]UpdateRetentionUnitLabel() {
@@ -378,12 +548,23 @@ Class UIOptionsModal : UITabContainer {
     }
 
     [Hashtable]GetDraftOptions() {
+        [Int]$ParsedPort     = 0
+        [Boolean]$ValidPort  = [Int]::TryParse($this.RadioPortInput.Text.Trim(), [Ref]$ParsedPort)
+
         Return @{
-            BurntToastEnabled      = $this.BurntToastCheckbox.IsChecked()
-            PromptToQuit           = $this.PromptToQuitCheckbox.IsChecked()
-            RefreshOnStartup       = $this.RefreshStartupCheckbox.IsChecked()
-            CompletedRetentionDays = $this.RetentionSpinner.CurrentValue
-            DownloadDirectory      = $this.DownloadDirInput.Text
+            BurntToastEnabled        = $this.BurntToastCheckbox.IsChecked()
+            PromptToQuit             = $this.PromptToQuitCheckbox.IsChecked()
+            RefreshOnStartup         = $this.RefreshStartupCheckbox.IsChecked()
+            CompletedRetentionDays   = $this.RetentionSpinner.CurrentValue
+            DownloadDirectory        = $this.DownloadDirInput.Text
+            RadioAllowLanConnections = $this.RadioAllowLanCheckbox.IsChecked()
+            RadioEnableWebPlayer     = $this.RadioWebPlayerCheckbox.IsChecked()
+            RadioPortText            = $this.RadioPortInput.Text.Trim()
+            RadioPort                = $ValidPort ? $ParsedPort : -1
+            RadioBitrateKbps         = $this.SelectedRadioBitrateKbps
+            RadioMaxListeners        = $this.RadioMaxListenersSpinner.CurrentValue
+            RadioMountPath           = $this.RadioMountInput.Text
+            RadioStationName         = $this.RadioStationInput.Text
         }
     }
 
@@ -392,8 +573,37 @@ Class UIOptionsModal : UITabContainer {
     ) {
         $this.SetError('')
 
+        [Hashtable]$Draft   = $this.GetDraftOptions()
+        [Int]$CandidatePort = [Int]$Draft.RadioPort
+
+        If(($CandidatePort -LT [PBConfigService]::MinRadioPort) -OR ($CandidatePort -GT [PBConfigService]::MaxRadioPort)) {
+            $this.SetError("Radio Port must be an integer between $([PBConfigService]::MinRadioPort) and $([PBConfigService]::MaxRadioPort).")
+
+            If($this.ActivePageIndex -NE 2) {
+                $this.SelectTab(2, $Context)
+            }
+
+            $this.FocusTarget('TabControl:2', $Context)
+
+            Return
+        }
+
+        [String]$CandidateMount = ($null -NE $Draft.RadioMountPath) ? ([String]$Draft.RadioMountPath).Trim() : ''
+
+        If($CandidateMount.Length -EQ 0) {
+            $this.SetError('Radio Mount Path cannot be empty (e.g. /stream).')
+
+            If($this.ActivePageIndex -NE 2) {
+                $this.SelectTab(2, $Context)
+            }
+
+            $this.FocusTarget('TabControl:5', $Context)
+
+            Return
+        }
+
         If($null -NE $this.OnSaveRequested) {
-            $this.OnSaveRequested.Invoke($this.GetDraftOptions(), $Context)
+            $this.OnSaveRequested.Invoke($Draft, $Context)
         }
     }
 
@@ -431,6 +641,14 @@ Class UIOptionsModal : UITabContainer {
         [String]$ResolvedDir   = ($null -NE $ConfigService) ? $ConfigService.GetResolvedPodcastDownloadDirectory() : ''
         [String]$DefaultDir    = ($null -NE $ConfigService) ? $ConfigService.GetDefaultPodcastDownloadDirectory() : ''
 
+        [Boolean]$AllowLan     = ($null -NE $ConfigService) ? $ConfigService.RadioAllowLanConnections : $false
+        [Boolean]$WebEnabled   = ($null -NE $ConfigService) ? $ConfigService.RadioEnableWebPlayer : $true
+        [Int]$RadioPort        = ($null -NE $ConfigService) ? $ConfigService.RadioPort : [PBConfigService]::DefaultRadioPort
+        [Int]$RadioBitrate     = ($null -NE $ConfigService) ? $ConfigService.RadioBitrateKbps : [PBConfigService]::DefaultRadioBitrateKbps
+        [Int]$RadioMax         = ($null -NE $ConfigService) ? $ConfigService.RadioMaxListeners : [PBConfigService]::DefaultRadioMaxListeners
+        [String]$RadioMount    = ($null -NE $ConfigService) ? $ConfigService.RadioMountPath : [PBConfigService]::DefaultRadioMountPath
+        [String]$RadioStation  = ($null -NE $ConfigService) ? $ConfigService.RadioStationName : [PBConfigService]::DefaultRadioStationName
+
         $this.DefaultDownloadPathDisplay = $DefaultDir
 
         $this.BurntToastCheckbox.SetChecked($ToastChecked)
@@ -440,6 +658,15 @@ Class UIOptionsModal : UITabContainer {
         $this.UpdateRetentionUnitLabel()
         $this.DownloadDirInput.SetTextAndMoveEnd($ResolvedDir)
         $this.DefaultDirHintLabel.SetText("Default: $($DefaultDir)")
+
+        $this.RadioAllowLanCheckbox.SetChecked($AllowLan)
+        $this.RadioWebPlayerCheckbox.SetChecked($WebEnabled)
+        $this.RadioPortInput.SetTextAndMoveEnd([String]$RadioPort)
+        $this.SelectedRadioBitrateKbps = [PBConfigService]::NormalizeRadioBitrate($RadioBitrate)
+        $this.RadioBitrateButton.SetLabel("< $($this.SelectedRadioBitrateKbps) kbps >")
+        $this.RadioMaxListenersSpinner.SetBaseValue($RadioMax)
+        $this.RadioMountInput.SetTextAndMoveEnd($RadioMount)
+        $this.RadioStationInput.SetTextAndMoveEnd($RadioStation)
         $this.SetError('')
 
         $this.SelectTab(0, $Context)
@@ -499,6 +726,10 @@ Class UIOptionsModal : UITabContainer {
     [String[]]GetNormalFocusOrder() {
         If($this.ActivePageIndex -EQ 1) {
             Return @('TabGroup', 'TabControl:0', 'TabControl:2', 'TabControl:5', 'Save', 'Cancel')
+        }
+
+        If($this.ActivePageIndex -EQ 2) {
+            Return @('TabGroup', 'TabControl:0', 'TabControl:1', 'TabControl:2', 'TabControl:3', 'TabControl:4', 'TabControl:5', 'TabControl:6', 'Save', 'Cancel')
         }
 
         Return @('TabGroup', 'TabControl:0', 'TabControl:2', 'Save', 'Cancel')
@@ -654,6 +885,11 @@ Class UIOptionsModal : UITabContainer {
         $this.RetentionUnitLabel.SetActiveColor([ColorLibrary]::BoomboxFooterHint)
         $this.DownloadDirLabel.SetActiveColor([ColorLibrary]::TextActiveColor)
         $this.DefaultDirHintLabel.SetActiveColor([ColorLibrary]::BoomboxFooterHint)
+        $this.RadioPortLabel.SetActiveColor([ColorLibrary]::TextActiveColor)
+        $this.RadioBitrateLabel.SetActiveColor([ColorLibrary]::TextActiveColor)
+        $this.RadioMaxLabel.SetActiveColor([ColorLibrary]::TextActiveColor)
+        $this.RadioMountLabel.SetActiveColor([ColorLibrary]::TextActiveColor)
+        $this.RadioStationLabel.SetActiveColor([ColorLibrary]::TextActiveColor)
         $this.RelocateHeaderLabel.SetActiveColor([ColorLibrary]::BoomboxWarningTitle)
         $this.RelocateLine1Label.SetActiveColor([ColorLibrary]::TextActiveColor)
         $this.RelocateLine2Label.SetActiveColor([ColorLibrary]::BoomboxFooterHint)
@@ -668,6 +904,7 @@ Class UIOptionsModal : UITabContainer {
         $this.MarkRelocationElementsDirty()
         $this.GeneralPanel.SetAllElementsDirty()
         $this.PodcastsPanel.SetAllElementsDirty()
+        $this.RadioPanel.SetAllElementsDirty()
         $this.SetAllDirty()
     }
 

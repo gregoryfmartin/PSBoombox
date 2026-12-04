@@ -29,6 +29,16 @@ Class PBConfigService {
     Static [Int]$DefaultPodcastRetentionDays             = 7
     Static [Int]$MinPodcastRetentionDays                 = 0
     Static [Int]$MaxPodcastRetentionDays                 = 99
+    Static [Int]$DefaultRadioPort                        = 8000
+    Static [Int]$MinRadioPort                            = 1024
+    Static [Int]$MaxRadioPort                            = 65535
+    Static [Int]$DefaultRadioBitrateKbps                 = 128
+    Static [Int[]]$AllowedRadioBitrates                  = @(96, 128, 192)
+    Static [Int]$DefaultRadioMaxListeners                = 5
+    Static [Int]$MinRadioMaxListeners                    = 1
+    Static [Int]$MaxRadioMaxListeners                    = 50
+    Static [String]$DefaultRadioMountPath                = '/stream'
+    Static [String]$DefaultRadioStationName              = 'PSBoombox Radio'
 
     [String]$ConfigDirectory
     [String]$ConfigFilePath
@@ -42,11 +52,23 @@ Class PBConfigService {
     [Int]$EqualizerPreampDb
     [Int[]]$EqualizerBands
     [List[Hashtable]]$EqualizerUserPresets
+    [Boolean]$RadioEqualizerEnabled
+    [String]$RadioEqualizerActivePreset
+    [Int]$RadioEqualizerPreampDb
+    [Int[]]$RadioEqualizerBands
+    [List[Hashtable]]$RadioEqualizerUserPresets
     [Boolean]$GeneralPromptToQuit
     [Boolean]$BurntToastEnabled
     [String]$PodcastDownloadDirectory
     [Boolean]$PodcastRefreshOnStartup
     [Int]$PodcastCompletedRetentionDays
+    [Boolean]$RadioAllowLanConnections
+    [Int]$RadioPort
+    [Int]$RadioBitrateKbps
+    [Int]$RadioMaxListeners
+    [String]$RadioMountPath
+    [String]$RadioStationName
+    [Boolean]$RadioEnableWebPlayer
 
     PBConfigService() {
         $this.Initialize('')
@@ -89,11 +111,23 @@ Class PBConfigService {
         $this.EqualizerPreampDb             = 0
         $this.EqualizerBands                = [Int[]]@(0, 0, 0, 0, 0, 0, 0, 0, 0, 0)
         $this.EqualizerUserPresets          = [List[Hashtable]]::new()
+        $this.RadioEqualizerEnabled         = $false
+        $this.RadioEqualizerActivePreset    = 'Flat'
+        $this.RadioEqualizerPreampDb        = 0
+        $this.RadioEqualizerBands           = [Int[]]@(0, 0, 0, 0, 0, 0, 0, 0, 0, 0)
+        $this.RadioEqualizerUserPresets     = [List[Hashtable]]::new()
         $this.GeneralPromptToQuit           = $true
         $this.BurntToastEnabled             = $false
         $this.PodcastDownloadDirectory      = ''
         $this.PodcastRefreshOnStartup       = $false
         $this.PodcastCompletedRetentionDays = [PBConfigService]::DefaultPodcastRetentionDays
+        $this.RadioAllowLanConnections      = $false
+        $this.RadioPort                     = [PBConfigService]::DefaultRadioPort
+        $this.RadioBitrateKbps              = [PBConfigService]::DefaultRadioBitrateKbps
+        $this.RadioMaxListeners             = [PBConfigService]::DefaultRadioMaxListeners
+        $this.RadioMountPath                = [PBConfigService]::DefaultRadioMountPath
+        $this.RadioStationName              = [PBConfigService]::DefaultRadioStationName
+        $this.RadioEnableWebPlayer          = $true
     }
 
     [String]GetDefaultPodcastDownloadDirectory() {
@@ -326,6 +360,229 @@ Class PBConfigService {
         }
     }
 
+    Static [String]NormalizeRadioMountPath(
+        [String]$RawMount
+    ) {
+        If(($null -EQ $RawMount) -OR ($RawMount.Trim().Length -EQ 0)) {
+            Return [PBConfigService]::DefaultRadioMountPath
+        }
+
+        [String]$Cleaned = $RawMount.Trim()
+        [Int]$QueryIdx   = $Cleaned.IndexOf('?')
+
+        If($QueryIdx -GE 0) {
+            $Cleaned = $Cleaned.Substring(0, $QueryIdx)
+        }
+
+        [Int]$FragIdx = $Cleaned.IndexOf('#')
+
+        If($FragIdx -GE 0) {
+            $Cleaned = $Cleaned.Substring(0, $FragIdx)
+        }
+
+        $Cleaned = [Regex]::Replace($Cleaned, '\s+', '')
+
+        While($Cleaned.StartsWith('/') -EQ $true) {
+            $Cleaned = $Cleaned.Substring(1)
+        }
+
+        If($Cleaned.Length -EQ 0) {
+            Return [PBConfigService]::DefaultRadioMountPath
+        }
+
+        Return "/$($Cleaned)"
+    }
+
+    Static [Int]NormalizeRadioBitrate(
+        [Int]$BitrateKbps
+    ) {
+        If($BitrateKbps -IN [PBConfigService]::AllowedRadioBitrates) {
+            Return $BitrateKbps
+        }
+
+        Return [PBConfigService]::DefaultRadioBitrateKbps
+    }
+
+    [Void]ApplyRadioObject(
+        [Object]$RadioObj
+    ) {
+        If($null -EQ $RadioObj) {
+            Return
+        }
+
+        Try {
+            If(($null -NE $RadioObj.PSObject.Properties['AllowLanConnections']) -AND ($RadioObj.AllowLanConnections -IS [Boolean])) {
+                $this.RadioAllowLanConnections = [Boolean]$RadioObj.AllowLanConnections
+            }
+        } Catch {
+            # KEEP DEFAULT ALLOW LAN CONNECTIONS ON MALFORMED VALUE
+        }
+
+        Try {
+            If(($null -NE $RadioObj.PSObject.Properties['Port']) -AND ([PBConfigService]::IsNumericValue($RadioObj.Port) -EQ $true)) {
+                $this.RadioPort = [Math]::Clamp(
+                    [Int]$RadioObj.Port,
+                    [PBConfigService]::MinRadioPort,
+                    [PBConfigService]::MaxRadioPort
+                )
+            }
+        } Catch {
+            # KEEP DEFAULT RADIO PORT ON MALFORMED VALUE
+        }
+
+        Try {
+            If(($null -NE $RadioObj.PSObject.Properties['BitrateKbps']) -AND ([PBConfigService]::IsNumericValue($RadioObj.BitrateKbps) -EQ $true)) {
+                $this.RadioBitrateKbps = [PBConfigService]::NormalizeRadioBitrate([Int]$RadioObj.BitrateKbps)
+            }
+        } Catch {
+            # KEEP DEFAULT RADIO BITRATE ON MALFORMED VALUE
+        }
+
+        Try {
+            If(($null -NE $RadioObj.PSObject.Properties['MaxListeners']) -AND ([PBConfigService]::IsNumericValue($RadioObj.MaxListeners) -EQ $true)) {
+                $this.RadioMaxListeners = [Math]::Clamp(
+                    [Int]$RadioObj.MaxListeners,
+                    [PBConfigService]::MinRadioMaxListeners,
+                    [PBConfigService]::MaxRadioMaxListeners
+                )
+            }
+        } Catch {
+            # KEEP DEFAULT RADIO MAX LISTENERS ON MALFORMED VALUE
+        }
+
+        Try {
+            If(($null -NE $RadioObj.PSObject.Properties['MountPath']) -AND ($RadioObj.MountPath -IS [String])) {
+                $this.RadioMountPath = [PBConfigService]::NormalizeRadioMountPath([String]$RadioObj.MountPath)
+            }
+        } Catch {
+            # KEEP DEFAULT RADIO MOUNT PATH ON MALFORMED VALUE
+        }
+
+        Try {
+            If(($null -NE $RadioObj.PSObject.Properties['StationName']) -AND ($RadioObj.StationName -IS [String])) {
+                [String]$Station = ([String]$RadioObj.StationName).Trim()
+
+                If($Station.Length -GT 0) {
+                    $this.RadioStationName = ($Station.Length -GT 64) ? $Station.Substring(0, 64) : $Station
+                }
+            }
+        } Catch {
+            # KEEP DEFAULT RADIO STATION NAME ON MALFORMED VALUE
+        }
+
+        Try {
+            If(($null -NE $RadioObj.PSObject.Properties['EnableWebPlayer']) -AND ($RadioObj.EnableWebPlayer -IS [Boolean])) {
+                $this.RadioEnableWebPlayer = [Boolean]$RadioObj.EnableWebPlayer
+            }
+        } Catch {
+            # KEEP DEFAULT RADIO ENABLE WEB PLAYER ON MALFORMED VALUE
+        }
+    }
+
+    [Void]ApplyRadioEqualizerObject(
+        [Object]$EqObj
+    ) {
+        If($null -EQ $EqObj) {
+            Return
+        }
+
+        Try {
+            If(($null -NE $EqObj.PSObject.Properties['Enabled']) -AND ($EqObj.Enabled -IS [Boolean])) {
+                $this.RadioEqualizerEnabled = [Boolean]$EqObj.Enabled
+            }
+        } Catch {
+            # KEEP DEFAULT RADIO EQUALIZER ENABLED ON MALFORMED VALUE
+        }
+
+        Try {
+            If(($null -NE $EqObj.PSObject.Properties['ActivePreset']) -AND ($EqObj.ActivePreset -IS [String])) {
+                [String]$SavedPreset = ([String]$EqObj.ActivePreset).Trim()
+
+                If($SavedPreset.Length -GT 0) {
+                    $this.RadioEqualizerActivePreset = $SavedPreset
+                }
+            }
+        } Catch {
+            # KEEP DEFAULT RADIO EQUALIZER PRESET ON MALFORMED VALUE
+        }
+
+        Try {
+            If(($null -NE $EqObj.PSObject.Properties['PreampDb']) -AND ([PBConfigService]::IsNumericValue($EqObj.PreampDb) -EQ $true)) {
+                $this.RadioEqualizerPreampDb = [Math]::Clamp([Int]$EqObj.PreampDb, -12, 12)
+            }
+        } Catch {
+            # KEEP DEFAULT RADIO EQUALIZER PREAMP ON MALFORMED VALUE
+        }
+
+        Try {
+            If(($null -NE $EqObj.PSObject.Properties['Bands']) -AND ($null -NE $EqObj.Bands) -AND ($EqObj.Bands -IS [IList])) {
+                [Int[]]$LoadedBands = [Int[]]@(0, 0, 0, 0, 0, 0, 0, 0, 0, 0)
+
+                For([Int]$Idx = 0; $Idx -LT 10; $Idx++) {
+                    If($Idx -LT $EqObj.Bands.Count) {
+                        [Object]$BandRaw = $EqObj.Bands[$Idx]
+
+                        If([PBConfigService]::IsNumericValue($BandRaw) -EQ $true) {
+                            $LoadedBands[$Idx] = [Math]::Clamp([Int]$BandRaw, -12, 12)
+                        }
+                    }
+                }
+
+                $this.RadioEqualizerBands = $LoadedBands
+            }
+        } Catch {
+            # KEEP DEFAULT RADIO EQUALIZER BANDS ON MALFORMED VALUE
+        }
+
+        Try {
+            If(($null -NE $EqObj.PSObject.Properties['UserPresets']) -AND ($null -NE $EqObj.UserPresets) -AND ($EqObj.UserPresets -IS [IList])) {
+                [List[Hashtable]]$ParsedUsers = [List[Hashtable]]::new()
+
+                Foreach($RawUser in $EqObj.UserPresets) {
+                    If(($null -EQ $RawUser) -OR ($null -EQ $RawUser.PSObject.Properties['Name']) -OR (-NOT ($RawUser.Name -IS [String]))) {
+                        Continue
+                    }
+
+                    [String]$UserName = ([String]$RawUser.Name).Trim()
+
+                    If($UserName.Length -EQ 0) {
+                        Continue
+                    }
+
+                    [Int]$UserPre = 0
+
+                    If(($null -NE $RawUser.PSObject.Properties['PreampDb']) -AND ([PBConfigService]::IsNumericValue($RawUser.PreampDb) -EQ $true)) {
+                        $UserPre = [Math]::Clamp([Int]$RawUser.PreampDb, -12, 12)
+                    }
+
+                    [Int[]]$UserBands = [Int[]]@(0, 0, 0, 0, 0, 0, 0, 0, 0, 0)
+
+                    If(($null -NE $RawUser.PSObject.Properties['Bands']) -AND ($null -NE $RawUser.Bands) -AND ($RawUser.Bands -IS [IList])) {
+                        For([Int]$BIdx = 0; $BIdx -LT 10; $BIdx++) {
+                            If($BIdx -LT $RawUser.Bands.Count) {
+                                [Object]$UserBandRaw = $RawUser.Bands[$BIdx]
+
+                                If([PBConfigService]::IsNumericValue($UserBandRaw) -EQ $true) {
+                                    $UserBands[$BIdx] = [Math]::Clamp([Int]$UserBandRaw, -12, 12)
+                                }
+                            }
+                        }
+                    }
+
+                    $ParsedUsers.Add(@{
+                        Name     = $UserName
+                        PreampDb = $UserPre
+                        Bands    = $UserBands
+                    })
+                }
+
+                $this.RadioEqualizerUserPresets = $ParsedUsers
+            }
+        } Catch {
+            # KEEP DEFAULT RADIO EQUALIZER USER PRESETS ON MALFORMED VALUE
+        }
+    }
+
     [List[String]]MigrateLegacyFiles() {
         # DEPRECATED: ONE-TIME MIGRATION FROM LEGACY THEME.JSON AND EQUALIZER.JSON; REMOVE IN A FUTURE RELEASE
         [List[String]]$MigratedPaths = [List[String]]::new()
@@ -434,6 +691,14 @@ Class PBConfigService {
             If($null -NE $Parsed.PSObject.Properties['Podcasts']) {
                 $this.ApplyPodcastsObject($Parsed.Podcasts)
             }
+
+            If($null -NE $Parsed.PSObject.Properties['Radio']) {
+                $this.ApplyRadioObject($Parsed.Radio)
+            }
+
+            If($null -NE $Parsed.PSObject.Properties['RadioEqualizer']) {
+                $this.ApplyRadioEqualizerObject($Parsed.RadioEqualizer)
+            }
         } Catch {
             $this.LastError = "Failed to parse config settings: $($_.Exception.Message)"
             $this.ResetDefaults()
@@ -536,6 +801,81 @@ Class PBConfigService {
         )
     }
 
+    [Void]SetRadioEqualizerSection(
+        [Boolean]$Enabled,
+        [String]$ActivePreset,
+        [Int]$PreampDb,
+        [Int[]]$Bands,
+        [List[Hashtable]]$UserPresets
+    ) {
+        $this.RadioEqualizerEnabled      = $Enabled
+        $this.RadioEqualizerActivePreset = (($null -NE $ActivePreset) -AND ($ActivePreset.Trim().Length -GT 0)) ? $ActivePreset.Trim() : 'Flat'
+        $this.RadioEqualizerPreampDb     = [Math]::Clamp($PreampDb, -12, 12)
+
+        [Int[]]$NormalizedBands = [Int[]]@(0, 0, 0, 0, 0, 0, 0, 0, 0, 0)
+
+        If($null -NE $Bands) {
+            For([Int]$Idx = 0; $Idx -LT 10; $Idx++) {
+                If($Idx -LT $Bands.Length) {
+                    $NormalizedBands[$Idx] = [Math]::Clamp([Int]$Bands[$Idx], -12, 12)
+                }
+            }
+        }
+
+        $this.RadioEqualizerBands = $NormalizedBands
+
+        [List[Hashtable]]$CopiedUsers = [List[Hashtable]]::new()
+
+        If($null -NE $UserPresets) {
+            Foreach($PresetEntry in $UserPresets) {
+                If($null -EQ $PresetEntry) {
+                    Continue
+                }
+
+                [Int[]]$PresetBands = [Int[]]@(0, 0, 0, 0, 0, 0, 0, 0, 0, 0)
+
+                If($null -NE $PresetEntry.Bands) {
+                    For([Int]$BIdx = 0; $BIdx -LT 10; $BIdx++) {
+                        If($BIdx -LT $PresetEntry.Bands.Length) {
+                            $PresetBands[$BIdx] = [Math]::Clamp([Int]$PresetEntry.Bands[$BIdx], -12, 12)
+                        }
+                    }
+                }
+
+                $CopiedUsers.Add(@{
+                    Name     = [String]$PresetEntry.Name
+                    PreampDb = [Math]::Clamp([Int]$PresetEntry.PreampDb, -12, 12)
+                    Bands    = $PresetBands
+                })
+            }
+        }
+
+        $this.RadioEqualizerUserPresets = $CopiedUsers
+    }
+
+    [Void]SetRadioSection(
+        [Boolean]$AllowLanConnections,
+        [Int]$Port,
+        [Int]$BitrateKbps,
+        [Int]$MaxListeners,
+        [String]$MountPath,
+        [String]$StationName,
+        [Boolean]$EnableWebPlayer
+    ) {
+        $this.RadioAllowLanConnections = $AllowLanConnections
+        $this.RadioPort                = [Math]::Clamp($Port, [PBConfigService]::MinRadioPort, [PBConfigService]::MaxRadioPort)
+        $this.RadioBitrateKbps         = [PBConfigService]::NormalizeRadioBitrate($BitrateKbps)
+        $this.RadioMaxListeners        = [Math]::Clamp($MaxListeners, [PBConfigService]::MinRadioMaxListeners, [PBConfigService]::MaxRadioMaxListeners)
+        $this.RadioMountPath           = [PBConfigService]::NormalizeRadioMountPath($MountPath)
+        [String]$TrimmedStation        = ($null -NE $StationName) ? $StationName.Trim() : ''
+        $this.RadioStationName         = ($TrimmedStation.Length -GT 0) ? (($TrimmedStation.Length -GT 64) ? $TrimmedStation.Substring(0, 64) : $TrimmedStation) : [PBConfigService]::DefaultRadioStationName
+        $this.RadioEnableWebPlayer     = $EnableWebPlayer
+    }
+
+    [String]GetRadioBindAddress() {
+        Return ($this.RadioAllowLanConnections -EQ $true) ? '0.0.0.0' : '127.0.0.1'
+    }
+
     [Boolean]Save() {
         Try {
             If([Directory]::Exists($this.ConfigDirectory) -EQ $false) {
@@ -543,28 +883,44 @@ Class PBConfigService {
             }
 
             [OrderedDictionary]$Payload = [Ordered]@{
-                Version       = [PBConfigService]::SchemaVersion
-                Theme         = [Ordered]@{
+                Version        = [PBConfigService]::SchemaVersion
+                Theme          = [Ordered]@{
                     ActiveTheme     = $this.ThemeActiveTheme
                     CustomThemePath = $this.ThemeCustomThemePath
                 }
-                Equalizer     = [Ordered]@{
+                Equalizer      = [Ordered]@{
                     Enabled      = $this.EqualizerEnabled
                     ActivePreset = $this.EqualizerActivePreset
                     PreampDb     = $this.EqualizerPreampDb
                     Bands        = @($this.EqualizerBands)
                     UserPresets  = @($this.EqualizerUserPresets)
                 }
-                Notifications = [Ordered]@{
+                Notifications  = [Ordered]@{
                     BurntToastEnabled = $this.BurntToastEnabled
                 }
-                General       = [Ordered]@{
+                General        = [Ordered]@{
                     PromptToQuit = $this.GeneralPromptToQuit
                 }
-                Podcasts      = [Ordered]@{
+                Podcasts       = [Ordered]@{
                     DownloadDirectory      = $this.PodcastDownloadDirectory
                     RefreshOnStartup       = $this.PodcastRefreshOnStartup
                     CompletedRetentionDays = $this.PodcastCompletedRetentionDays
+                }
+                Radio          = [Ordered]@{
+                    AllowLanConnections = $this.RadioAllowLanConnections
+                    Port                = $this.RadioPort
+                    BitrateKbps         = $this.RadioBitrateKbps
+                    MaxListeners        = $this.RadioMaxListeners
+                    MountPath           = $this.RadioMountPath
+                    StationName         = $this.RadioStationName
+                    EnableWebPlayer     = $this.RadioEnableWebPlayer
+                }
+                RadioEqualizer = [Ordered]@{
+                    Enabled      = $this.RadioEqualizerEnabled
+                    ActivePreset = $this.RadioEqualizerActivePreset
+                    PreampDb     = $this.RadioEqualizerPreampDb
+                    Bands        = @($this.RadioEqualizerBands)
+                    UserPresets  = @($this.RadioEqualizerUserPresets)
                 }
             }
 

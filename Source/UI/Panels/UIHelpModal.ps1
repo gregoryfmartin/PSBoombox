@@ -55,8 +55,8 @@ Class UIHelpModal : UITabContainer {
 
         $this.BuildHelpTab('Global', @(
             [UIHelpModal]::MakeShortcutRow('F1', 'Open this Help dialog'),
-            [UIHelpModal]::MakeShortcutRow('F2', 'Toggle Local Media / Podcast Mode'),
-            [UIHelpModal]::MakeShortcutRow('F3', 'Open Options dialog (General / Podcasts)'),
+            [UIHelpModal]::MakeShortcutRow('F2', 'Cycle Local Media / Podcast / Radio Mode'),
+            [UIHelpModal]::MakeShortcutRow('F3', 'Open Options dialog (General / Pods / Radio)'),
             [UIHelpModal]::MakeShortcutRow('Tab / Shift+Tab', 'Cycle focus pane / controls'),
             [UIHelpModal]::MakeShortcutRow('Space', 'Toggle Play / Pause (or press focused button)'),
             [UIHelpModal]::MakeShortcutRow('N / P', 'Play Next / Previous track or episode'),
@@ -65,7 +65,7 @@ Class UIHelpModal : UITabContainer {
             [UIHelpModal]::MakeShortcutRow('H', 'Toggle Shuffle (Off / On)'),
             [UIHelpModal]::MakeShortcutRow('+ / -', 'Increase / decrease volume by 5%'),
             [UIHelpModal]::MakeShortcutRow('M', 'Toggle Mute'),
-            [UIHelpModal]::MakeShortcutRow('E', 'Open Equalizer (10-Band ISO) modal'),
+            [UIHelpModal]::MakeShortcutRow('E', 'Open Equalizer modal (Main / Podcast modes)'),
             [UIHelpModal]::MakeShortcutRow('V', 'Enter Visualizer (Main) / Fullscreen (Pods)'),
             [UIHelpModal]::MakeShortcutRow('T', 'Open Themes selector modal (Dark / Light)'),
             [UIHelpModal]::MakeShortcutRow('G', 'Open Go to Directory modal (Main mode)'),
@@ -158,6 +158,20 @@ Class UIHelpModal : UITabContainer {
             [UIHelpModal]::MakeShortcutRow('Enter', 'Apply selected theme and persist to config'),
             [UIHelpModal]::MakeShortcutRow('Esc', 'Cancel and revert to previous theme')
         ), $Bounds)
+
+        $this.BuildHelpTab('Radio', @(
+            [UIHelpModal]::MakeHeaderRow('Radio Mode (F2 from Podcast Mode)'),
+            [UIHelpModal]::MakeIndentedShortcutRow('B', 'Toggle On-Air / Off-Air broadcast'),
+            [UIHelpModal]::MakeIndentedShortcutRow('O', 'Load playlist (.m3u / .m3u8 / .pls / .wpl)'),
+            [UIHelpModal]::MakeIndentedShortcutRow('Tab / Shift+Tab', 'Cycle Controls, Broadcast Info, Playlist, EQ'),
+            [UIHelpModal]::MakeIndentedShortcutRow('Space / P / N / S', 'Play/Pause, Next, Previous, Stop (Radio)'),
+            [UIHelpModal]::MakeIndentedShortcutRow('R / H / + / - / M', 'Repeat (All default), Shuffle, Radio Gain/Mute'),
+            [UIHelpModal]::MakeBlankRow(),
+            [UIHelpModal]::MakeHeaderRow('Embedded Radio Equalizer'),
+            [UIHelpModal]::MakeIndentedShortcutRow('Left / Right', 'Navigate bands (Pre..16k) and EQ buttons'),
+            [UIHelpModal]::MakeIndentedShortcutRow('Up / Down / PgUp / PgDn', 'Adjust band (+/-1 or +/-3 dB); 0/Del resets'),
+            [UIHelpModal]::MakeNoteRow('Note: Radio Mode runs independently; E and V are disabled.')
+        ), $Bounds)
     }
 
     Static [Hashtable]MakeHeaderRow(
@@ -247,12 +261,12 @@ Class UIHelpModal : UITabContainer {
         [Int]$LayoutWidth,
         [Int]$LayoutHeight
     ) {
-        [Int]$ModalWidth        = [Math]::Clamp(($LayoutWidth - 6), 68, 76)
+        [Int]$ModalWidth        = [Math]::Clamp(($LayoutWidth - 2), 68, 78)
         [Int]$ModalHeight       = [Math]::Clamp(($LayoutHeight - 6), 15, 18)
         [Int]$MaxTopRow         = [Math]::Max(4, ($LayoutHeight - 2 - $ModalHeight))
         [Int]$RawTopRow         = [Int][Math]::Floor(($LayoutHeight - $ModalHeight) / 2)
         [Int]$TopRow            = [Math]::Clamp($RawTopRow, 4, $MaxTopRow)
-        [Int]$LeftCol           = [Math]::Max(2, [Int][Math]::Floor(($LayoutWidth - $ModalWidth) / 2))
+        [Int]$LeftCol           = [Math]::Max(1, [Int][Math]::Floor(($LayoutWidth - $ModalWidth) / 2))
         [Int]$BottomRow         = $TopRow + $ModalHeight
         [Int]$RightCol          = $LeftCol + $ModalWidth
         [Int]$CalcInnerWidth    = [Math]::Max(20, ($ModalWidth - 3))

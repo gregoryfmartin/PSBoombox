@@ -33,6 +33,7 @@ Class MMEqualizerService {
     [List[MMEqualizerPreset]]$BuiltInPresets
     [List[MMEqualizerPreset]]$UserPresets
     [PBConfigService]$ConfigService
+    [String]$ConfigSection
     [String]$ConfigDirectory
     [String]$ConfigFilePath
     [String]$LastError
@@ -51,7 +52,14 @@ Class MMEqualizerService {
     MMEqualizerService(
         [PBConfigService]$ConfigService
     ) {
-        $this.InitializeWithConfig($ConfigService)
+        $this.InitializeWithConfig($ConfigService, 'Equalizer')
+    }
+
+    MMEqualizerService(
+        [PBConfigService]$ConfigService,
+        [String]$ConfigSection
+    ) {
+        $this.InitializeWithConfig($ConfigService, $ConfigSection)
     }
 
     [Void]Initialize(
@@ -69,13 +77,21 @@ Class MMEqualizerService {
 
         [PBConfigService]$LocalConfig = (($null -NE $TargetDir) -AND ($TargetDir.Trim().Length -GT 0)) ? [PBConfigService]::new($TargetDir) : [PBConfigService]::new()
 
-        $this.InitializeWithConfig($LocalConfig)
+        $this.InitializeWithConfig($LocalConfig, 'Equalizer')
     }
 
     [Void]InitializeWithConfig(
         [PBConfigService]$ConfigService
     ) {
+        $this.InitializeWithConfig($ConfigService, 'Equalizer')
+    }
+
+    [Void]InitializeWithConfig(
+        [PBConfigService]$ConfigService,
+        [String]$ConfigSection
+    ) {
         [PBConfigService]$ResolvedConfig = ($null -NE $ConfigService) ? $ConfigService : [PBConfigService]::new()
+        [String]$ResolvedSection         = ($ConfigSection -EQ 'RadioEqualizer') ? 'RadioEqualizer' : 'Equalizer'
 
         $this.Enabled            = $false
         $this.ActivePresetName   = 'Flat'
@@ -84,6 +100,7 @@ Class MMEqualizerService {
         $this.BuiltInPresets     = [List[MMEqualizerPreset]]::new()
         $this.UserPresets        = [List[MMEqualizerPreset]]::new()
         $this.ConfigService      = $ResolvedConfig
+        $this.ConfigSection      = $ResolvedSection
         $this.ConfigDirectory    = $ResolvedConfig.ConfigDirectory
         $this.ConfigFilePath     = $ResolvedConfig.ConfigFilePath
         $this.LastError          = ''
@@ -218,8 +235,11 @@ Class MMEqualizerService {
             $this.LastError = $this.ConfigService.LastError
         }
 
-        If($null -NE $this.ConfigService.EqualizerUserPresets) {
-            Foreach($RawUser in $this.ConfigService.EqualizerUserPresets) {
+        [Boolean]$IsRadioEq              = ($this.ConfigSection -EQ 'RadioEqualizer')
+        [List[Hashtable]]$RawUserPresets = ($IsRadioEq -EQ $true) ? $this.ConfigService.RadioEqualizerUserPresets : $this.ConfigService.EqualizerUserPresets
+
+        If($null -NE $RawUserPresets) {
+            Foreach($RawUser in $RawUserPresets) {
                 If($null -EQ $RawUser) {
                     Continue
                 }
@@ -237,11 +257,10 @@ Class MMEqualizerService {
             }
         }
 
-        $this.Enabled     = $this.ConfigService.EqualizerEnabled
-        $this.PreampDb    = [Math]::Clamp($this.ConfigService.EqualizerPreampDb, [MMEqualizerService]::MinGainDb, [MMEqualizerService]::MaxGainDb)
-        $this.BandGainsDb = [MMEqualizerPreset]::NormalizeBands($this.ConfigService.EqualizerBands)
-
-        [String]$SavedPreset = $this.ConfigService.EqualizerActivePreset
+        $this.Enabled        = ($IsRadioEq -EQ $true) ? $this.ConfigService.RadioEqualizerEnabled : $this.ConfigService.EqualizerEnabled
+        $this.PreampDb       = [Math]::Clamp((($IsRadioEq -EQ $true) ? $this.ConfigService.RadioEqualizerPreampDb : $this.ConfigService.EqualizerPreampDb), [MMEqualizerService]::MinGainDb, [MMEqualizerService]::MaxGainDb)
+        $this.BandGainsDb    = [MMEqualizerPreset]::NormalizeBands((($IsRadioEq -EQ $true) ? $this.ConfigService.RadioEqualizerBands : $this.ConfigService.EqualizerBands))
+        [String]$SavedPreset = ($IsRadioEq -EQ $true) ? $this.ConfigService.RadioEqualizerActivePreset : $this.ConfigService.EqualizerActivePreset
 
         If($SavedPreset.Trim().Length -GT 0) {
             [MMEqualizerPreset]$Matched = $this.FindPreset($SavedPreset)
@@ -265,13 +284,23 @@ Class MMEqualizerService {
             })
         }
 
-        $this.ConfigService.SetEqualizerSection(
-            $this.Enabled,
-            $this.ActivePresetName,
-            $this.PreampDb,
-            $this.BandGainsDb,
-            $UserList
-        )
+        If($this.ConfigSection -EQ 'RadioEqualizer') {
+            $this.ConfigService.SetRadioEqualizerSection(
+                $this.Enabled,
+                $this.ActivePresetName,
+                $this.PreampDb,
+                $this.BandGainsDb,
+                $UserList
+            )
+        } Else {
+            $this.ConfigService.SetEqualizerSection(
+                $this.Enabled,
+                $this.ActivePresetName,
+                $this.PreampDb,
+                $this.BandGainsDb,
+                $UserList
+            )
+        }
 
         [Boolean]$Saved = $this.ConfigService.Save()
 

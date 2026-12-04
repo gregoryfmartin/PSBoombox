@@ -26,6 +26,10 @@ Class PBStateShutdown : SMState {
 
             [AppCore]$Core = $Context.References[[SMState]::ContextBoomboxCore]
 
+            If($null -NE $Core.RadioService) {
+                $Core.RadioService.Dispose()
+            }
+
             $Core.NotificationService.Dispose()
             $Core.MediaPlayer.Dispose()
 

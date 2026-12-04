@@ -94,7 +94,7 @@ Class PBStatePodcastPlayer : SMState {
                     }
 
                     If($KeyInfo.Key -EQ [ConsoleKey]::F2) {
-                        $Core.AppState.Trigger('ClosePodcastMode', $Context)
+                        $Core.AppState.Trigger('OpenRadioMode', $Context)
                         $DidTransition = $true
 
                         Break
