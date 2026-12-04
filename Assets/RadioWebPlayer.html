@@ -1,0 +1,698 @@
+<!doctype html>
+<html lang="en">
+<head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <title>{{STATION_NAME}} — PSBoombox Radio</title>
+    <link rel="icon" type="image/png" href="/logo.png">
+    <style>
+        @font-face {
+            font-family: 'Geist Mono';
+            src: url('/fonts/geist-mono.woff2') format('woff2');
+            font-weight: 100 900;
+            font-style: normal;
+            font-display: swap;
+        }
+
+        :root {
+            --bg-dark: #10131c;
+            --card-bg: rgba(24, 28, 40, 0.84);
+            --card-inner: rgba(16, 19, 28, 0.72);
+            --border-subtle: rgba(148, 166, 196, 0.18);
+            --text-primary: #eaf4ff;
+            --text-secondary: #95a6c6;
+            --cyan: #25d0ff;
+            --blue: #1e7cf5;
+            --violet: #7b5bf2;
+            --magenta: #f02e92;
+            --accent-grad: linear-gradient(90deg, #25d0ff 0%, #1e7cf5 35%, #7b5bf2 68%, #f02e92 100%);
+        }
+
+        * {
+            box-sizing: border-box;
+        }
+
+        html, body {
+            margin: 0;
+            padding: 0;
+            min-height: 100%;
+            color: var(--text-primary);
+            font-family: 'Geist Mono', 'Cascadia Mono', 'Consolas', monospace;
+            -webkit-font-smoothing: antialiased;
+        }
+
+        html {
+            background: var(--bg-dark);
+        }
+
+        body {
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            min-height: 100vh;
+            padding: 20px;
+            position: relative;
+            background: transparent;
+            overflow-x: hidden;
+        }
+
+        .bg-layer {
+            position: fixed;
+            inset: 0;
+            z-index: 0;
+            pointer-events: none;
+            background:
+                radial-gradient(circle at 18% 22%, rgba(37, 208, 255, 0.30), transparent 48%),
+                radial-gradient(circle at 82% 78%, rgba(240, 46, 146, 0.30), transparent 50%),
+                radial-gradient(circle at 50% 48%, rgba(123, 91, 242, 0.20), transparent 60%),
+                var(--bg-dark);
+        }
+
+        .bg-layer.has-bg {
+            background-image: url('/bg.png');
+            background-size: cover;
+            background-position: center;
+            background-repeat: no-repeat;
+            filter: blur(8px);
+            transform: scale(1.06);
+        }
+
+        .bg-scrim {
+            position: fixed;
+            inset: 0;
+            z-index: 1;
+            pointer-events: none;
+            background: linear-gradient(160deg, rgba(12, 15, 24, 0.36) 0%, rgba(16, 19, 28, 0.54) 100%);
+        }
+
+        .player-card {
+            position: relative;
+            z-index: 2;
+            width: 100%;
+            max-width: 520px;
+            background: var(--card-bg);
+            backdrop-filter: blur(16px);
+            -webkit-backdrop-filter: blur(16px);
+            border: 1px solid var(--border-subtle);
+            border-radius: 16px;
+            padding: 24px 26px 20px;
+            box-shadow:
+                0 22px 54px rgba(0, 0, 0, 0.58),
+                0 0 38px rgba(30, 124, 245, 0.14),
+                inset 0 1px 0 rgba(255, 255, 255, 0.08);
+            overflow: hidden;
+        }
+
+        .player-card::before {
+            content: '';
+            position: absolute;
+            top: 0;
+            left: 0;
+            right: 0;
+            height: 3px;
+            background: var(--accent-grad);
+        }
+
+        .header-row {
+            display: flex;
+            align-items: center;
+            gap: 14px;
+            margin-bottom: 18px;
+        }
+
+        .brand-logo {
+            width: 54px;
+            height: 54px;
+            border-radius: 12px;
+            background: rgba(16, 19, 28, 0.75);
+            border: 1px solid rgba(37, 208, 255, 0.28);
+            padding: 4px;
+            object-fit: contain;
+            flex-shrink: 0;
+            box-shadow: 0 0 18px rgba(37, 208, 255, 0.16);
+        }
+
+        .header-meta {
+            flex: 1;
+            min-width: 0;
+        }
+
+        .station-title {
+            margin: 0;
+            font-size: 1.12rem;
+            font-weight: 700;
+            letter-spacing: -0.02em;
+            color: var(--text-primary);
+            white-space: nowrap;
+            overflow: hidden;
+            text-overflow: ellipsis;
+        }
+
+        .live-pill {
+            display: inline-flex;
+            align-items: center;
+            gap: 7px;
+            padding: 5px 10px;
+            border-radius: 999px;
+            font-size: 0.72rem;
+            font-weight: 700;
+            letter-spacing: 0.05em;
+            background: rgba(240, 46, 146, 0.16);
+            border: 1px solid rgba(240, 46, 146, 0.45);
+            color: #ff7ac0;
+            flex-shrink: 0;
+        }
+
+        .live-pill.idle {
+            background: rgba(148, 166, 196, 0.12);
+            border-color: rgba(148, 166, 196, 0.25);
+            color: var(--text-secondary);
+        }
+
+        .live-dot {
+            width: 7px;
+            height: 7px;
+            border-radius: 50%;
+            background: var(--magenta);
+            box-shadow: 0 0 10px var(--magenta);
+            animation: pulseDot 1.6s ease-in-out infinite;
+        }
+
+        .live-pill.idle .live-dot {
+            background: var(--text-secondary);
+            box-shadow: none;
+            animation: none;
+        }
+
+        @keyframes pulseDot {
+            0%, 100% { opacity: 1; transform: scale(1); }
+            50% { opacity: 0.45; transform: scale(0.82); }
+        }
+
+        .now-playing-box {
+            background: var(--card-inner);
+            border: 1px solid var(--border-subtle);
+            border-radius: 12px;
+            padding: 13px 15px;
+            margin-bottom: 14px;
+        }
+
+        .section-kicker {
+            font-size: 0.68rem;
+            text-transform: uppercase;
+            letter-spacing: 0.08em;
+            color: var(--text-secondary);
+            margin-bottom: 5px;
+        }
+
+        .now-playing-title {
+            font-size: 0.96rem;
+            font-weight: 600;
+            color: var(--text-primary);
+            white-space: nowrap;
+            overflow: hidden;
+            text-overflow: ellipsis;
+        }
+
+        .stream-specs {
+            margin-top: 7px;
+            font-size: 0.74rem;
+            color: var(--text-secondary);
+        }
+
+        .viz-frame {
+            background: var(--card-inner);
+            border: 1px solid var(--border-subtle);
+            border-radius: 12px;
+            padding: 10px 12px;
+            margin-bottom: 16px;
+        }
+
+        #vizCanvas {
+            display: block;
+            width: 100%;
+            height: 76px;
+        }
+
+        .controls-row {
+            display: flex;
+            align-items: center;
+            gap: 12px;
+            margin-bottom: 14px;
+        }
+
+        .play-btn {
+            display: inline-flex;
+            align-items: center;
+            justify-content: center;
+            gap: 8px;
+            min-width: 118px;
+            height: 42px;
+            padding: 0 16px;
+            border: none;
+            border-radius: 10px;
+            background: var(--accent-grad);
+            color: #ffffff;
+            font-family: inherit;
+            font-size: 0.85rem;
+            font-weight: 700;
+            letter-spacing: 0.03em;
+            cursor: pointer;
+            box-shadow: 0 6px 20px rgba(30, 124, 245, 0.35), 0 0 16px rgba(240, 46, 146, 0.22);
+            transition: transform 0.12s ease, filter 0.15s ease;
+        }
+
+        .play-btn:hover {
+            filter: brightness(1.08);
+        }
+
+        .play-btn:active {
+            transform: scale(0.97);
+        }
+
+        .play-btn.playing {
+            background: linear-gradient(90deg, rgba(240, 46, 146, 0.92), rgba(123, 91, 242, 0.92));
+            box-shadow: 0 6px 20px rgba(240, 46, 146, 0.35);
+        }
+
+        .mute-btn {
+            height: 42px;
+            min-width: 68px;
+            padding: 0 12px;
+            border-radius: 10px;
+            border: 1px solid var(--border-subtle);
+            background: var(--card-inner);
+            color: var(--text-primary);
+            font-family: inherit;
+            font-size: 0.78rem;
+            font-weight: 600;
+            cursor: pointer;
+            transition: border-color 0.15s ease, color 0.15s ease;
+        }
+
+        .mute-btn:hover {
+            border-color: var(--cyan);
+            color: var(--cyan);
+        }
+
+        .mute-btn.muted {
+            border-color: rgba(240, 46, 146, 0.55);
+            color: #ff7ac0;
+        }
+
+        .volume-wrap {
+            flex: 1;
+            display: flex;
+            align-items: center;
+            gap: 10px;
+            min-width: 0;
+        }
+
+        .vol-slider {
+            -webkit-appearance: none;
+            appearance: none;
+            width: 100%;
+            height: 7px;
+            border-radius: 999px;
+            background: rgba(148, 166, 196, 0.22);
+            outline: none;
+            cursor: pointer;
+        }
+
+        .vol-slider::-webkit-slider-thumb {
+            -webkit-appearance: none;
+            appearance: none;
+            width: 16px;
+            height: 16px;
+            border-radius: 50%;
+            background: #ffffff;
+            border: 2px solid var(--cyan);
+            box-shadow: 0 0 10px rgba(37, 208, 255, 0.75);
+            cursor: pointer;
+        }
+
+        .vol-slider::-moz-range-thumb {
+            width: 16px;
+            height: 16px;
+            border-radius: 50%;
+            background: #ffffff;
+            border: 2px solid var(--cyan);
+            box-shadow: 0 0 10px rgba(37, 208, 255, 0.75);
+            cursor: pointer;
+        }
+
+        .vol-readout {
+            width: 38px;
+            text-align: right;
+            font-size: 0.76rem;
+            color: var(--text-secondary);
+            flex-shrink: 0;
+        }
+
+        .footer-bar {
+            display: flex;
+            align-items: center;
+            justify-content: space-between;
+            gap: 12px;
+            padding-top: 12px;
+            border-top: 1px solid var(--border-subtle);
+            font-size: 0.72rem;
+            color: var(--text-secondary);
+            flex-wrap: nowrap;
+        }
+
+        .conn-state {
+            min-width: 0;
+            overflow: hidden;
+            text-overflow: ellipsis;
+            white-space: nowrap;
+        }
+
+        .stream-link {
+            color: var(--cyan);
+            text-decoration: none;
+            white-space: nowrap;
+            flex-shrink: 0;
+        }
+
+        .stream-link:hover {
+            color: #ff7ac0;
+            text-decoration: underline;
+        }
+    </style>
+</head>
+<body>
+    <div id="bgLayer" class="bg-layer {{BG_CLASS}}"></div>
+    <div class="bg-scrim"></div>
+
+    <main class="player-card">
+        <header class="header-row">
+            <img class="brand-logo" src="/logo.png" alt="PSBoombox Logo">
+            <div class="header-meta">
+                <h1 id="stationName" class="station-title">{{STATION_NAME}}</h1>
+            </div>
+            <div id="livePill" class="live-pill">
+                <span class="live-dot"></span>
+                <span id="liveText">ON-AIR</span>
+            </div>
+        </header>
+
+        <section class="now-playing-box">
+            <div class="section-kicker">Now Playing</div>
+            <div id="nowPlaying" class="now-playing-title">{{NOW_PLAYING}}</div>
+            <div class="stream-specs">
+                AAC-ADTS &middot; 44.1 kHz &middot; <span id="bitrateReadout">{{BITRATE_KBPS}}</span> kbps
+            </div>
+        </section>
+
+        <section class="viz-frame" aria-label="Audio Spectrum Visualizer">
+            <canvas id="vizCanvas" width="460" height="76"></canvas>
+        </section>
+
+        <section class="controls-row">
+            <button id="playBtn" class="play-btn" type="button">
+                <span id="playGlyph">&#9654;</span>
+                <span id="playLabel">Play</span>
+            </button>
+            <button id="muteBtn" class="mute-btn" type="button">Vol</button>
+            <div class="volume-wrap">
+                <input id="volSlider" class="vol-slider" type="range" min="0" max="100" value="85" aria-label="Volume">
+                <span id="volReadout" class="vol-readout">85%</span>
+            </div>
+        </section>
+
+        <footer class="footer-bar">
+            <span id="connState" class="conn-state">Ready to connect</span>
+            <a class="stream-link" href="{{MOUNT_PATH}}" target="_blank" rel="noopener">Direct stream ({{MOUNT_PATH}})</a>
+        </footer>
+
+        <audio id="radioAudio" preload="none" crossorigin="anonymous"></audio>
+    </main>
+
+    <script>
+        (function () {
+            const mountPath = "{{MOUNT_PATH}}";
+            const audio = document.getElementById("radioAudio");
+            const playBtn = document.getElementById("playBtn");
+            const playGlyph = document.getElementById("playGlyph");
+            const playLabel = document.getElementById("playLabel");
+            const muteBtn = document.getElementById("muteBtn");
+            const volSlider = document.getElementById("volSlider");
+            const volReadout = document.getElementById("volReadout");
+            const connState = document.getElementById("connState");
+            const nowPlaying = document.getElementById("nowPlaying");
+            const stationName = document.getElementById("stationName");
+            const bitrateReadout = document.getElementById("bitrateReadout");
+            const livePill = document.getElementById("livePill");
+            const liveText = document.getElementById("liveText");
+            const canvas = document.getElementById("vizCanvas");
+            const ctx = canvas.getContext("2d");
+
+            let isActive = false;
+            let isMuted = false;
+            let isPolling = false;
+            let savedVol = 85;
+            try {
+                const stored = parseInt(localStorage.getItem("psb_radio_vol"), 10);
+                if (!Number.isNaN(stored) && stored >= 0 && stored <= 100) {
+                    savedVol = stored;
+                }
+            } catch (e) {
+                // IGNORE STORAGE ACCESS ERRORS
+            }
+
+            volSlider.value = String(savedVol);
+
+            let audioCtx = null;
+            let analyser = null;
+            let sourceNode = null;
+            let freqBins = null;
+            const barCount = 28;
+            const smoothBars = new Float32Array(barCount);
+
+            function syncVolumeUi() {
+                const v = parseInt(volSlider.value, 10);
+                audio.volume = isMuted ? 0 : (v / 100);
+                volReadout.textContent = (isMuted ? 0 : v) + "%";
+                muteBtn.textContent = isMuted ? "Muted" : "Vol";
+                muteBtn.classList.toggle("muted", isMuted);
+                const pct = isMuted ? 0 : v;
+                volSlider.style.background =
+                    "linear-gradient(90deg, #25d0ff 0%, #7b5bf2 " + Math.max(0, pct * 0.6) + "%, #f02e92 " + pct + "%, rgba(148,166,196,0.22) " + pct + "%)";
+            }
+
+            function initAnalyser() {
+                if (audioCtx) {
+                    if (audioCtx.state === "suspended") {
+                        audioCtx.resume().catch(function () {});
+                    }
+                    return;
+                }
+                const Ctor = window.AudioContext || window.webkitAudioContext;
+                if (!Ctor) {
+                    return;
+                }
+                try {
+                    audioCtx = new Ctor();
+                    analyser = audioCtx.createAnalyser();
+                    analyser.fftSize = 128;
+                    analyser.smoothingTimeConstant = 0.78;
+                    sourceNode = audioCtx.createMediaElementSource(audio);
+                    sourceNode.connect(analyser);
+                    analyser.connect(audioCtx.destination);
+                    freqBins = new Uint8Array(analyser.frequencyBinCount);
+                } catch (e) {
+                    analyser = null;
+                }
+            }
+
+            function setOnAirState(onAir) {
+                const live = Boolean(onAir);
+                livePill.classList.toggle("idle", !live);
+                liveText.textContent = live ? "ON-AIR" : "OFF-AIR";
+            }
+
+            function setButtonState(playing, labelText) {
+                isActive = playing;
+                playBtn.classList.toggle("playing", playing);
+                playGlyph.innerHTML = playing ? "&#9632;" : "&#9654;";
+                playLabel.textContent = playing ? "Stop" : "Play";
+                if (labelText) {
+                    connState.textContent = labelText;
+                }
+            }
+
+            function stopAudioStream(statusMessage) {
+                audio.pause();
+                audio.removeAttribute("src");
+                audio.load();
+                setButtonState(false, statusMessage);
+            }
+
+            playBtn.addEventListener("click", function () {
+                if (isActive) {
+                    stopAudioStream("Disconnected");
+                    return;
+                }
+
+                initAnalyser();
+                setButtonState(true, "Connecting...");
+                audio.src = mountPath + "?t=" + Date.now();
+                audio.play().then(function () {
+                    connState.textContent = "Streaming live audio";
+                }).catch(function () {
+                    setButtonState(false, "Playback blocked or unavailable");
+                });
+            });
+
+            muteBtn.addEventListener("click", function () {
+                isMuted = !isMuted;
+                syncVolumeUi();
+            });
+
+            volSlider.addEventListener("input", function () {
+                isMuted = false;
+                try {
+                    localStorage.setItem("psb_radio_vol", volSlider.value);
+                } catch (e) {
+                    // IGNORE STORAGE ACCESS ERRORS
+                }
+                syncVolumeUi();
+            });
+
+            audio.addEventListener("playing", function () {
+                if (isActive) {
+                    connState.textContent = "Streaming live audio";
+                }
+            });
+
+            audio.addEventListener("waiting", function () {
+                if (isActive) {
+                    connState.textContent = "Buffering stream...";
+                }
+            });
+
+            audio.addEventListener("ended", function () {
+                if (isActive) {
+                    stopAudioStream("Broadcast ended");
+                    pollStatus();
+                }
+            });
+
+            audio.addEventListener("error", function () {
+                if (isActive) {
+                    stopAudioStream("Stream connection lost");
+                    pollStatus();
+                }
+            });
+
+            function drawVisualizer() {
+                const w = canvas.width;
+                const h = canvas.height;
+                ctx.clearRect(0, 0, w, h);
+
+                if (analyser && freqBins && isActive && !audio.paused) {
+                    analyser.getByteFrequencyData(freqBins);
+                }
+
+                const gap = 4;
+                const barW = (w - (gap * (barCount - 1))) / barCount;
+                const grad = ctx.createLinearGradient(0, 0, w, 0);
+                grad.addColorStop(0.0, "#25d0ff");
+                grad.addColorStop(0.35, "#1e7cf5");
+                grad.addColorStop(0.7, "#7b5bf2");
+                grad.addColorStop(1.0, "#f02e92");
+
+                for (let i = 0; i < barCount; i++) {
+                    let target = 0.06;
+                    if (isActive && !audio.paused) {
+                        if (analyser && freqBins) {
+                            const binIdx = Math.min(freqBins.length - 1, Math.floor((i / barCount) * (freqBins.length * 0.72)));
+                            target = Math.max(0.08, freqBins[binIdx] / 255);
+                        } else {
+                            target = 0.14 + (Math.abs(Math.sin((Date.now() * 0.004) + (i * 0.45))) * 0.42);
+                        }
+                    }
+
+                    smoothBars[i] = (target > smoothBars[i])
+                        ? (smoothBars[i] + ((target - smoothBars[i]) * 0.48))
+                        : (smoothBars[i] + ((target - smoothBars[i]) * 0.16));
+
+                    const barH = Math.max(4, Math.round(smoothBars[i] * (h - 6)));
+                    const x = Math.round(i * (barW + gap));
+                    const y = h - barH;
+
+                    ctx.fillStyle = (isActive && !audio.paused) ? grad : "rgba(148, 166, 196, 0.25)";
+                    ctx.fillRect(x, y, Math.max(2, Math.floor(barW)), barH);
+                }
+
+                window.requestAnimationFrame(drawVisualizer);
+            }
+
+            function pollStatus() {
+                if (isPolling) {
+                    return;
+                }
+                isPolling = true;
+                const hasAbort = (typeof AbortController === "function");
+                const controller = hasAbort ? new AbortController() : null;
+                const timeoutId = hasAbort
+                    ? window.setTimeout(function () { controller.abort(); }, 2500)
+                    : 0;
+                const fetchOpts = hasAbort
+                    ? { cache: "no-store", signal: controller.signal }
+                    : { cache: "no-store" };
+
+                fetch("/status.json", fetchOpts)
+                    .then(function (resp) {
+                        if (!resp.ok) {
+                            throw new Error("Status unavailable");
+                        }
+                        return resp.json();
+                    })
+                    .then(function (data) {
+                        if (data.stationName) {
+                            stationName.textContent = data.stationName;
+                            document.title = data.stationName + " — PSBoombox Radio";
+                        }
+                        nowPlaying.textContent = (data.nowPlaying && data.nowPlaying.length > 0)
+                            ? data.nowPlaying
+                            : "Idle / Ready";
+                        if (typeof data.bitrateKbps === "number") {
+                            bitrateReadout.textContent = String(data.bitrateKbps);
+                        }
+                        const onAir = Boolean(data.isOnAir);
+                        setOnAirState(onAir);
+                        if (!onAir) {
+                            if (isActive) {
+                                stopAudioStream("Broadcast is off-air");
+                            } else {
+                                connState.textContent = "Broadcast is off-air";
+                            }
+                        } else if (!isActive && (connState.textContent === "Broadcast is off-air" || connState.textContent === "Broadcast ended")) {
+                            connState.textContent = "Ready to connect";
+                        }
+                    })
+                    .catch(function () {
+                        setOnAirState(false);
+                        if (isActive) {
+                            stopAudioStream("Broadcast is off-air");
+                        } else {
+                            connState.textContent = "Broadcast is off-air";
+                        }
+                    })
+                    .finally(function () {
+                        if (timeoutId) {
+                            window.clearTimeout(timeoutId);
+                        }
+                        isPolling = false;
+                    });
+            }
+
+            syncVolumeUi();
+            window.requestAnimationFrame(drawVisualizer);
+            window.setInterval(pollStatus, 2000);
+        })();
+    </script>
+</body>
+</html>

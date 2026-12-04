@@ -219,7 +219,13 @@ Class PBStateRadioPlayer : SMState {
                                 $null = $Core.RadioService.PlayOrTogglePause()
                             }
                         } Elseif($Core.ActiveRadioFocusZone -EQ [RadioFocusZone]::BroadcastInfo) {
-                            $ChildKeys.Add($KeyInfo)
+                            [UIBase]$FocusedBcast = $Core.RadioBroadcastPanel.GetFocusedElement()
+
+                            If($FocusedBcast -IS [UIButton]) {
+                                $ChildKeys.Add($KeyInfo)
+                            } Else {
+                                $null = $Core.RadioService.PlayOrTogglePause()
+                            }
                         } Elseif($Core.ActiveRadioFocusZone -EQ [RadioFocusZone]::Equalizer) {
                             [UIBase]$FocusedEq = $Core.RadioEqualizerPanel.GetFocusedElement()
 

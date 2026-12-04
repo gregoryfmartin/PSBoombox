@@ -3111,6 +3111,8 @@ namespace PSBoombox {
             public readonly TcpClient Tcp;
             public readonly NetworkStream Stream;
             public readonly bool WantsIcyMeta;
+            public readonly string RemoteEndpoint;
+            public readonly long ConnectedUtcTicks;
             public readonly ConcurrentQueue<byte[]> Queue = new ConcurrentQueue<byte[]>();
             public readonly SemaphoreSlim DataSignal = new SemaphoreSlim(0);
             public readonly CancellationTokenSource Cts = new CancellationTokenSource();
@@ -3124,6 +3126,18 @@ namespace PSBoombox {
                 Tcp = tcp;
                 Stream = stream;
                 WantsIcyMeta = wantsIcyMeta;
+                ConnectedUtcTicks = DateTime.UtcNow.Ticks;
+                string remote = "unknown";
+                try {
+                    IPEndPoint ep = (tcp != null && tcp.Client != null) ? (tcp.Client.RemoteEndPoint as IPEndPoint) : null;
+                    if (ep != null && ep.Address != null) {
+                        IPAddress addr = ep.Address.IsIPv4MappedToIPv6 ? ep.Address.MapToIPv4() : ep.Address;
+                        remote = addr.ToString();
+                    }
+                } catch {
+                    remote = "unknown";
+                }
+                RemoteEndpoint = remote;
             }
 
             public void Dispose() {
@@ -3160,8 +3174,17 @@ namespace PSBoombox {
         private long _totalConnections;
         private long _droppedClients;
         private long _broadcastStartTickUtc;
+        private int _peakListeners;
+        private long _totalBytesSent;
+        private readonly object _bwLock = new object();
+        private long _bwWindowStartTicks;
+        private long _bwWindowBytes;
+        private volatile int _outboundKbps;
+        private volatile int _audioFeedState;
+        private volatile float _outputPeakLinear;
         private string _lastError = string.Empty;
         private string _streamTitle = string.Empty;
+        private string _lastIcyTitleSent = string.Empty;
         private readonly object _titleLock = new object();
 
         private int _volumePercent = 100;
@@ -3195,6 +3218,11 @@ namespace PSBoombox {
         private string _mountPath = "/stream";
         private string _stationName = "PSBoombox Radio";
         private bool _enableWebPlayer = true;
+        private readonly object _assetLock = new object();
+        private string _webHtmlTemplate = string.Empty;
+        private byte[] _webLogoPng;
+        private byte[] _webBgPng;
+        private byte[] _webFontWoff2;
 
         public NativeRadioEngine() {
             _dsp.ConfigureFormat(BroadcastSampleRate, BroadcastChannels);
@@ -3216,7 +3244,143 @@ namespace PSBoombox {
         public int BoundPort { get { return _boundPort; } }
         public long TotalConnections { get { return Interlocked.Read(ref _totalConnections); } }
         public long DroppedClients { get { return Interlocked.Read(ref _droppedClients); } }
+        public int PeakListenerCount { get { return Volatile.Read(ref _peakListeners); } }
+        public long TotalBytesSent { get { return Interlocked.Read(ref _totalBytesSent); } }
         public string LastError { get { return _lastError ?? string.Empty; } }
+        public int MaxClientQueueCapacityBytes { get { return MaxClientQueueBytes; } }
+        public string CurrentStreamTitle { get { return GetStreamTitleSnapshot(); } }
+
+        public string LastIcyTitleSent {
+            get {
+                lock (_titleLock) {
+                    return _lastIcyTitleSent ?? string.Empty;
+                }
+            }
+        }
+
+        public int OutboundKbps {
+            get {
+                if (!_isOnAir) {
+                    return 0;
+                }
+                lock (_bwLock) {
+                    if (_bwWindowStartTicks <= 0) {
+                        return _outboundKbps;
+                    }
+                    double elapsedSec = (double)(DateTime.UtcNow.Ticks - _bwWindowStartTicks) / TimeSpan.TicksPerSecond;
+                    if (elapsedSec >= 1.5 && _bwWindowBytes == 0) {
+                        _outboundKbps = 0;
+                    } else if (elapsedSec >= 0.5 && _bwWindowBytes > 0) {
+                        int liveRate = (int)Math.Round((_bwWindowBytes * 8.0) / (elapsedSec * 1000.0));
+                        if (elapsedSec >= 1.0) {
+                            _outboundKbps = liveRate;
+                            _bwWindowStartTicks = DateTime.UtcNow.Ticks;
+                            _bwWindowBytes = 0;
+                        } else {
+                            return liveRate;
+                        }
+                    }
+                    return _outboundKbps;
+                }
+            }
+        }
+
+        public string AudioFeedState {
+            get {
+                if (!_isOnAir) {
+                    return "Off-Air";
+                }
+                int state = _audioFeedState;
+                if (state == 3) return "Audio";
+                if (state == 2) return "Muted";
+                return "Silence";
+            }
+        }
+
+        public float OutputPeakLinear {
+            get {
+                return _isOnAir ? _outputPeakLinear : 0.0f;
+            }
+        }
+
+        public double OutputPeakDbfs {
+            get {
+                float linear = OutputPeakLinear;
+                if (linear <= 0.0001f) {
+                    return -60.0;
+                }
+                return Math.Clamp(20.0 * Math.Log10(linear), -60.0, 0.0);
+            }
+        }
+
+        public int IcyListenerCount {
+            get {
+                lock (_listenersLock) {
+                    int count = 0;
+                    for (int i = 0; i < _listeners.Count; i++) {
+                        if (!_listeners[i].Closed && _listeners[i].WantsIcyMeta) {
+                            count++;
+                        }
+                    }
+                    return count;
+                }
+            }
+        }
+
+        public int MaxClientQueuedBytes {
+            get {
+                lock (_listenersLock) {
+                    int maxQ = 0;
+                    for (int i = 0; i < _listeners.Count; i++) {
+                        if (!_listeners[i].Closed && _listeners[i].QueuedBytes > maxQ) {
+                            maxQ = _listeners[i].QueuedBytes;
+                        }
+                    }
+                    return maxQ;
+                }
+            }
+        }
+
+        public string[] GetConnectedClientSummaries() {
+            long nowTicks = DateTime.UtcNow.Ticks;
+            lock (_listenersLock) {
+                List<string> list = new List<string>(_listeners.Count);
+                for (int i = 0; i < _listeners.Count; i++) {
+                    ListenerClient client = _listeners[i];
+                    if (client.Closed) {
+                        continue;
+                    }
+                    long sec = Math.Max(0L, (nowTicks - client.ConnectedUtcTicks) / TimeSpan.TicksPerSecond);
+                    TimeSpan span = TimeSpan.FromSeconds(sec);
+                    string durStr = (span.TotalHours >= 1.0)
+                        ? string.Format("{0:D2}:{1:D2}:{2:D2}", (int)span.TotalHours, span.Minutes, span.Seconds)
+                        : string.Format("{0:D2}:{1:D2}", span.Minutes, span.Seconds);
+                    string icySuffix = client.WantsIcyMeta ? " [ICY]" : string.Empty;
+                    list.Add(client.RemoteEndpoint + " (" + durStr + ")" + icySuffix);
+                }
+                return list.ToArray();
+            }
+        }
+
+        private void RecordOutboundBytes(int byteCount) {
+            if (byteCount <= 0) {
+                return;
+            }
+            Interlocked.Add(ref _totalBytesSent, byteCount);
+            long nowTicks = DateTime.UtcNow.Ticks;
+            lock (_bwLock) {
+                if (_bwWindowStartTicks <= 0) {
+                    _bwWindowStartTicks = nowTicks;
+                }
+                _bwWindowBytes += byteCount;
+                double elapsedSec = (double)(nowTicks - _bwWindowStartTicks) / TimeSpan.TicksPerSecond;
+                if (elapsedSec >= 1.0) {
+                    _outboundKbps = (int)Math.Round((_bwWindowBytes * 8.0) / (elapsedSec * 1000.0));
+                    _bwWindowStartTicks = nowTicks;
+                    _bwWindowBytes = 0;
+                }
+            }
+        }
 
         public int ActiveListenerCount {
             get {
@@ -3297,6 +3461,15 @@ namespace PSBoombox {
         public void SetVolume(int percent, bool muted) {
             Volatile.Write(ref _volumePercent, Math.Clamp(percent, 0, 100));
             _isMuted = muted;
+        }
+
+        public void ConfigureWebAssets(string htmlTemplate, byte[] logoPng, byte[] bgPng, byte[] fontWoff2) {
+            lock (_assetLock) {
+                _webHtmlTemplate = htmlTemplate ?? string.Empty;
+                _webLogoPng = (logoPng != null && logoPng.Length > 0) ? logoPng : null;
+                _webBgPng = (bgPng != null && bgPng.Length > 0) ? bgPng : null;
+                _webFontWoff2 = (fontWoff2 != null && fontWoff2.Length > 0) ? fontWoff2 : null;
+            }
         }
 
         public void SetEqualizerState(bool enabled, double preampDb, double[] bandGainsDb) {
@@ -3914,6 +4087,7 @@ namespace PSBoombox {
 
         private void PumpRadioFrame() {
             byte[] pcmToEncode = _silencePcm;
+            bool encodedActiveAudio = false;
 
             if (_isPlaying && !_isPaused && _reader != null) {
                 int framesRead = GatherCanonicalStereoFrame();
@@ -3926,14 +4100,24 @@ namespace PSBoombox {
                         double vol = Volatile.Read(ref _volumePercent) / 100.0;
                         _dsp.ProcessInterleavedFloat(_frameFloat, AacFrameSamples, BroadcastChannels, vol, _isMuted);
                         int totalSamples = AacFrameSamples * BroadcastChannels;
+                        float framePeak = 0.0f;
                         for (int s = 0; s < totalSamples; s++) {
                             float clamped = Math.Clamp(_frameFloat[s], -1.0f, 1.0f);
+                            float absVal = Math.Abs(clamped);
+                            if (absVal > framePeak) {
+                                framePeak = absVal;
+                            }
                             short pcmVal = (short)Math.Round(clamped * 32767.0f);
                             int byteIdx = s * 2;
                             _framePcm[byteIdx] = (byte)(pcmVal & 0xFF);
                             _framePcm[byteIdx + 1] = (byte)((pcmVal >> 8) & 0xFF);
                         }
                         pcmToEncode = _framePcm;
+                        float prev = _outputPeakLinear;
+                        float smoothed = (framePeak >= prev) ? framePeak : (prev * 0.78f);
+                        _outputPeakLinear = (smoothed < 0.0001f) ? 0.0f : smoothed;
+                        _audioFeedState = (_isMuted || Volatile.Read(ref _volumePercent) <= 0) ? 2 : 3;
+                        encodedActiveAudio = true;
                     }
                 } else if (_endOfStream) {
                     if (_durationMs > 0) {
@@ -3942,6 +4126,15 @@ namespace PSBoombox {
                     _isPlaying = false;
                     _hasTrackEnded = true;
                 }
+            }
+
+            if (_isOnAir && !encodedActiveAudio) {
+                float decayed = _outputPeakLinear * 0.65f;
+                _outputPeakLinear = (decayed < 0.0001f) ? 0.0f : decayed;
+                _audioFeedState = 1;
+            } else if (!_isOnAir) {
+                _outputPeakLinear = 0.0f;
+                _audioFeedState = 0;
             }
 
             if (_isOnAir && _encoder != null) {
@@ -4037,7 +4230,20 @@ namespace PSBoombox {
                 _maxListeners = maxListeners;
                 _boundPort = actualPort;
                 _lastError = string.Empty;
+                Interlocked.Exchange(ref _totalConnections, 0);
                 Interlocked.Exchange(ref _droppedClients, 0);
+                Interlocked.Exchange(ref _totalBytesSent, 0);
+                Volatile.Write(ref _peakListeners, 0);
+                _outputPeakLinear = 0.0f;
+                _audioFeedState = 1;
+                lock (_titleLock) {
+                    _lastIcyTitleSent = string.Empty;
+                }
+                lock (_bwLock) {
+                    _bwWindowStartTicks = DateTime.UtcNow.Ticks;
+                    _bwWindowBytes = 0;
+                    _outboundKbps = 0;
+                }
                 Interlocked.Exchange(ref _broadcastStartTickUtc, DateTime.UtcNow.Ticks);
                 _isOnAir = true;
 
@@ -4060,6 +4266,13 @@ namespace PSBoombox {
         private void ExecuteStopBroadcast() {
             _isOnAir = false;
             _boundPort = 0;
+            _audioFeedState = 0;
+            _outputPeakLinear = 0.0f;
+            lock (_bwLock) {
+                _bwWindowStartTicks = 0;
+                _bwWindowBytes = 0;
+                _outboundKbps = 0;
+            }
             Interlocked.Exchange(ref _broadcastStartTickUtc, 0);
 
             if (_serverCts != null) {
@@ -4191,28 +4404,59 @@ namespace PSBoombox {
                 }
 
                 bool isHead = (method == "HEAD");
-                if (reqPath == "/") {
+                bool isWebRoute = (reqPath == "/" ||
+                    string.Equals(reqPath, "/status.json", StringComparison.OrdinalIgnoreCase) ||
+                    string.Equals(reqPath, "/logo.png", StringComparison.OrdinalIgnoreCase) ||
+                    string.Equals(reqPath, "/bg.png", StringComparison.OrdinalIgnoreCase) ||
+                    string.Equals(reqPath, "/fonts/geist-mono.woff2", StringComparison.OrdinalIgnoreCase));
+
+                if (isWebRoute) {
                     if (!_enableWebPlayer) {
                         SendSimpleHttpResponse(stream, "HTTP/1.1 404 Not Found", "text/plain", "Not Found", isHead);
                         return;
                     }
-                    string safeStation = WebUtility.HtmlEncode(_stationName);
-                    string safeTitle = WebUtility.HtmlEncode(GetStreamTitleSnapshot());
-                    string safeMount = WebUtility.HtmlEncode(_mountPath);
-                    string html = "<!doctype html><html><head><meta charset=\"utf-8\"><meta name=\"viewport\" content=\"width=device-width,initial-scale=1\"><title>" +
-                        safeStation +
-                        "</title><style>body{font-family:system-ui,sans-serif;background:#181a1f;color:#e6e8ee;display:flex;justify-content:center;align-items:center;min-height:100vh;margin:0}main{background:#23262e;padding:24px 28px;border-radius:10px;max-width:420px;width:90%;box-shadow:0 8px 24px rgba(0,0,0,.35)}h1{margin:0 0 8px;font-size:1.3rem}p{margin:6px 0;color:#9da5b4}audio{width:100%;margin-top:14px}</style></head><body><main><h1>" +
-                        safeStation +
-                        "</h1><p>Now Playing: " +
-                        (string.IsNullOrEmpty(safeTitle) ? "Idle / Ready" : safeTitle) +
-                        "</p><audio controls autoplay src=\"" +
-                        safeMount +
-                        "\"></audio><p>Stream: <code>" +
-                        safeMount +
-                        "</code> (AAC-ADTS " +
-                        _bitrateKbps +
-                        " kbps)</p></main></body></html>";
-                    SendSimpleHttpResponse(stream, "HTTP/1.1 200 OK", "text/html; charset=utf-8", html, isHead);
+
+                    if (reqPath == "/") {
+                        string html = RenderWebPlayerHtml();
+                        SendSimpleHttpResponse(stream, "HTTP/1.1 200 OK", "text/html; charset=utf-8", html, isHead);
+                        return;
+                    }
+
+                    if (string.Equals(reqPath, "/status.json", StringComparison.OrdinalIgnoreCase)) {
+                        string statusJson = BuildStatusJson();
+                        SendSimpleHttpResponse(stream, "HTTP/1.1 200 OK", "application/json; charset=utf-8", statusJson, isHead);
+                        return;
+                    }
+
+                    if (string.Equals(reqPath, "/logo.png", StringComparison.OrdinalIgnoreCase)) {
+                        byte[] logoBytes;
+                        lock (_assetLock) { logoBytes = _webLogoPng; }
+                        if (logoBytes == null || logoBytes.Length == 0) {
+                            SendSimpleHttpResponse(stream, "HTTP/1.1 404 Not Found", "text/plain", "Not Found", isHead);
+                        } else {
+                            SendBinaryHttpResponse(stream, "HTTP/1.1 200 OK", "image/png", logoBytes, isHead, "public, max-age=3600");
+                        }
+                        return;
+                    }
+
+                    if (string.Equals(reqPath, "/bg.png", StringComparison.OrdinalIgnoreCase)) {
+                        byte[] bgBytes;
+                        lock (_assetLock) { bgBytes = _webBgPng; }
+                        if (bgBytes == null || bgBytes.Length == 0) {
+                            SendSimpleHttpResponse(stream, "HTTP/1.1 404 Not Found", "text/plain", "Not Found", isHead);
+                        } else {
+                            SendBinaryHttpResponse(stream, "HTTP/1.1 200 OK", "image/png", bgBytes, isHead, "public, max-age=3600");
+                        }
+                        return;
+                    }
+
+                    byte[] fontBytes;
+                    lock (_assetLock) { fontBytes = _webFontWoff2; }
+                    if (fontBytes == null || fontBytes.Length == 0) {
+                        SendSimpleHttpResponse(stream, "HTTP/1.1 404 Not Found", "text/plain", "Not Found", isHead);
+                    } else {
+                        SendBinaryHttpResponse(stream, "HTTP/1.1 200 OK", "font/woff2", fontBytes, isHead, "public, max-age=86400");
+                    }
                     return;
                 }
 
@@ -4238,6 +4482,9 @@ namespace PSBoombox {
                     int id = ++_nextListenerId;
                     listenerClient = new ListenerClient(id, tcp, stream, wantsIcyMeta);
                     _listeners.Add(listenerClient);
+                    if (_listeners.Count > Volatile.Read(ref _peakListeners)) {
+                        Volatile.Write(ref _peakListeners, _listeners.Count);
+                    }
                     Interlocked.Increment(ref _totalConnections);
                 }
 
@@ -4274,13 +4521,97 @@ namespace PSBoombox {
             return sb.ToString();
         }
 
+        private string RenderWebPlayerHtml() {
+            string template;
+            bool hasBg;
+            lock (_assetLock) {
+                template = _webHtmlTemplate;
+                hasBg = (_webBgPng != null && _webBgPng.Length > 0);
+            }
+
+            string safeStation = WebUtility.HtmlEncode(_stationName ?? "PSBoombox Radio");
+            string rawTitle = GetStreamTitleSnapshot();
+            string safeTitle = WebUtility.HtmlEncode(string.IsNullOrEmpty(rawTitle) ? "Idle / Ready" : rawTitle);
+            string safeMount = WebUtility.HtmlEncode(_mountPath ?? "/stream");
+            string bgClass = hasBg ? "has-bg" : string.Empty;
+
+            if (!string.IsNullOrEmpty(template)) {
+                return template
+                    .Replace("{{STATION_NAME}}", safeStation)
+                    .Replace("{{NOW_PLAYING}}", safeTitle)
+                    .Replace("{{MOUNT_PATH}}", safeMount)
+                    .Replace("{{BITRATE_KBPS}}", _bitrateKbps.ToString())
+                    .Replace("{{LISTENERS}}", ActiveListenerCount.ToString())
+                    .Replace("{{MAX_LISTENERS}}", _maxListeners.ToString())
+                    .Replace("{{BG_CLASS}}", bgClass);
+            }
+
+            return "<!doctype html><html><head><meta charset=\"utf-8\"><meta name=\"viewport\" content=\"width=device-width,initial-scale=1\"><title>" +
+                safeStation +
+                "</title><style>body{font-family:'Geist Mono',monospace;background:#10131c;color:#eaf4ff;display:flex;justify-content:center;align-items:center;min-height:100vh;margin:0}main{background:#181c28;padding:24px 28px;border-radius:12px;max-width:440px;width:90%}</style></head><body><main><h1>" +
+                safeStation +
+                "</h1><p>Now Playing: " +
+                safeTitle +
+                "</p><audio controls src=\"" +
+                safeMount +
+                "\"></audio></main></body></html>";
+        }
+
+        private string BuildStatusJson() {
+            bool hasBg;
+            lock (_assetLock) {
+                hasBg = (_webBgPng != null && _webBgPng.Length > 0);
+            }
+            string rawTitle = GetStreamTitleSnapshot();
+            StringBuilder sb = new StringBuilder();
+            sb.Append("{\"stationName\":\"").Append(EscapeJsonString(_stationName ?? "PSBoombox Radio")).Append('"');
+            sb.Append(",\"nowPlaying\":\"").Append(EscapeJsonString(rawTitle)).Append('"');
+            sb.Append(",\"isPlaying\":").Append(_isPlaying ? "true" : "false");
+            sb.Append(",\"isOnAir\":").Append(_isOnAir ? "true" : "false");
+            sb.Append(",\"listeners\":").Append(ActiveListenerCount);
+            sb.Append(",\"maxListeners\":").Append(_maxListeners);
+            sb.Append(",\"bitrateKbps\":").Append(_bitrateKbps);
+            sb.Append(",\"hasBackground\":").Append(hasBg ? "true" : "false").Append('}');
+            return sb.ToString();
+        }
+
+        private static string EscapeJsonString(string value) {
+            if (string.IsNullOrEmpty(value)) {
+                return string.Empty;
+            }
+            StringBuilder sb = new StringBuilder(value.Length + 8);
+            for (int i = 0; i < value.Length; i++) {
+                char c = value[i];
+                switch (c) {
+                    case '\\': sb.Append("\\\\"); break;
+                    case '"': sb.Append("\\\""); break;
+                    case '\r': sb.Append("\\r"); break;
+                    case '\n': sb.Append("\\n"); break;
+                    case '\t': sb.Append("\\t"); break;
+                    default:
+                        if (c < 0x20) {
+                            sb.AppendFormat("\\u{0:x4}", (int)c);
+                        } else {
+                            sb.Append(c);
+                        }
+                        break;
+                }
+            }
+            return sb.ToString();
+        }
+
         private static void SendSimpleHttpResponse(NetworkStream stream, string statusLine, string contentType, string body, bool headersOnly, string extraHeaders = "") {
             byte[] bodyBytes = Encoding.UTF8.GetBytes(body ?? string.Empty);
+            SendBinaryHttpResponse(stream, statusLine, contentType, bodyBytes, headersOnly, "no-cache", extraHeaders);
+        }
+
+        private static void SendBinaryHttpResponse(NetworkStream stream, string statusLine, string contentType, byte[] bodyBytes, bool headersOnly, string cacheControl = "no-cache", string extraHeaders = "") {
+            byte[] payload = bodyBytes ?? new byte[0];
             StringBuilder sb = new StringBuilder();
             sb.Append(statusLine).Append("\r\n");
             sb.Append("Content-Type: ").Append(contentType).Append("\r\n");
-            sb.Append("Content-Length: ").Append(bodyBytes.Length).Append("\r\n");
-            sb.Append("Cache-Control: no-cache\r\n");
+            sb.Append("Content-Length: ").Append(payload.Length).Append("\r\n");
+            sb.Append("Cache-Control: ").Append(string.IsNullOrEmpty(cacheControl) ? "no-cache" : cacheControl).Append("\r\n");
             sb.Append("Connection: close\r\n");
             if (!string.IsNullOrEmpty(extraHeaders)) {
                 sb.Append(extraHeaders);
@@ -4288,8 +4619,11 @@ namespace PSBoombox {
             sb.Append("\r\n");
             byte[] hdrBytes = Encoding.ASCII.GetBytes(sb.ToString());
             stream.Write(hdrBytes, 0, hdrBytes.Length);
-            if (!headersOnly && bodyBytes.Length > 0) {
-                stream.Write(bodyBytes, 0, bodyBytes.Length);
+            if (!headersOnly && payload.Length > 0) {
+                if (payload.Length > 65536) {
+                    stream.WriteTimeout = 10000;
+                }
+                stream.Write(payload, 0, payload.Length);
             }
             stream.Flush();
         }
@@ -4310,6 +4644,7 @@ namespace PSBoombox {
                                 WriteChunkWithIcyMetadata(client, chunk);
                             } else {
                                 client.Stream.Write(chunk, 0, chunk.Length);
+                                RecordOutboundBytes(chunk.Length);
                             }
                         }
                     }
@@ -4337,6 +4672,7 @@ namespace PSBoombox {
                 int toWrite = Math.Min(remainingBeforeMeta, chunk.Length - offset);
                 if (toWrite > 0) {
                     client.Stream.Write(chunk, offset, toWrite);
+                    RecordOutboundBytes(toWrite);
                     offset += toWrite;
                     client.BytesSinceMeta += toWrite;
                 }
@@ -4347,8 +4683,13 @@ namespace PSBoombox {
                         client.LastSentTitle = currentTitle;
                         byte[] metaBlock = BuildIcyMetadataBlock(currentTitle);
                         client.Stream.Write(metaBlock, 0, metaBlock.Length);
+                        RecordOutboundBytes(metaBlock.Length);
+                        lock (_titleLock) {
+                            _lastIcyTitleSent = currentTitle;
+                        }
                     } else {
                         client.Stream.WriteByte(0);
+                        RecordOutboundBytes(1);
                     }
                 }
             }

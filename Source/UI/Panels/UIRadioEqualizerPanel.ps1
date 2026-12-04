@@ -76,7 +76,7 @@ Class UIRadioEqualizerPanel : UIPanel {
         $this.OnResetFlat          = $null
 
         $this.UpdateDimensions()
-        $this.SetupTitle('Radio Equalizer', [ColorLibrary]::TextActiveColor)
+        $this.SetupTitle('Equalizer', [ColorLibrary]::TextActiveColor)
 
         [UIRadioEqualizerPanel]$SelfPanel = $this
         [Int]$ControlRow                  = $TopRow + 1
@@ -133,7 +133,7 @@ Class UIRadioEqualizerPanel : UIPanel {
         }.GetNewClosure())
 
         $this.StatusLineLabel = [UILabel]::new(
-            'EQ: OFF | Preset: Flat',
+            '',
             [ATCoordinates]::new($ControlRow, $RightInfoCol),
             [ColorLibrary]::BoomboxFooterStatus,
             $RightInfoWidth
@@ -397,9 +397,8 @@ Class UIRadioEqualizerPanel : UIPanel {
         }
 
         If(($this.IsNamingPreset -EQ $false) -AND ($this.InlineStatusOverride.Length -EQ 0)) {
-            [String]$StateToken = ($EqService.Enabled -EQ $true) ? 'ON' : 'OFF'
             $this.StatusLineLabel.SetActiveColor([ColorLibrary]::BoomboxFooterStatus)
-            $this.StatusLineLabel.SetText("EQ: $($StateToken) | Preset: $($EqService.ActivePresetName)")
+            $this.StatusLineLabel.SetText('')
         }
     }
 
@@ -589,7 +588,10 @@ Class UIRadioEqualizerPanel : UIPanel {
                 Return $false
             }
 
-            $this.InlineStatusOverride = ''
+            If($this.InlineStatusOverride.Length -GT 0) {
+                $this.InlineStatusOverride = ''
+                $this.StatusLineLabel.SetText('')
+            }
             [UIVerticalSlider]$Slider  = $this.UiElementListing[$CurKey] -AS [UIVerticalSlider]
 
             If($null -NE $Slider) {

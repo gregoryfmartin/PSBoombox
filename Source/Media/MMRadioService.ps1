@@ -19,6 +19,9 @@ Set-StrictMode -Version Latest
 ###############################################################################
 
 Class MMRadioService {
+    Static [String]$AssetsDirectory    = ''
+    Static [Int]$MaxBackgroundBytes    = 15728640
+
     [PBConfigService]$ConfigService
     [MMPlaylist]$Playlist
     [MMEqualizerService]$EqualizerService
@@ -85,7 +88,77 @@ Class MMRadioService {
 
         If($null -NE $this.NativeEngine) {
             $this.NativeEngine.SetVolume($this.Volume.Value, $this.IsMuted)
+            $this.LoadWebPlayerAssets()
         }
+    }
+
+    [Void]LoadWebPlayerAssets() {
+        If($null -EQ $this.NativeEngine) {
+            Return
+        }
+
+        [String]$AssetsDir = [MMRadioService]::AssetsDirectory
+
+        If(($null -EQ $AssetsDir) -OR ($AssetsDir.Trim().Length -EQ 0)) {
+            $this.NativeEngine.ConfigureWebAssets('', $null, $null, $null)
+
+            Return
+        }
+
+        [String]$HtmlText   = ''
+        [Byte[]]$LogoBytes  = $null
+        [Byte[]]$BgBytes    = $null
+        [Byte[]]$FontBytes  = $null
+        [String]$HtmlPath   = [Path]::Combine($AssetsDir, 'RadioWebPlayer.html')
+        [String]$LogoPath   = [Path]::Combine($AssetsDir, 'BTIcon.png')
+        [String]$BgPath     = [Path]::Combine($AssetsDir, 'PSBoomboxWebPlayerBg.png')
+        [String]$FontPath   = [Path]::Combine($AssetsDir, 'Fonts', 'GeistMono.woff2')
+
+        Try {
+            If([File]::Exists($HtmlPath) -EQ $true) {
+                $HtmlText = [File]::ReadAllText($HtmlPath, [System.Text.Encoding]::UTF8)
+            }
+        } Catch {
+            $HtmlText = ''
+        }
+
+        Try {
+            If([File]::Exists($LogoPath) -EQ $true) {
+                [FileInfo]$LogoInfo = [FileInfo]::new($LogoPath)
+
+                If($LogoInfo.Length -LE [MMRadioService]::MaxBackgroundBytes) {
+                    $LogoBytes = [File]::ReadAllBytes($LogoPath)
+                }
+            }
+        } Catch {
+            $LogoBytes = $null
+        }
+
+        Try {
+            If([File]::Exists($BgPath) -EQ $true) {
+                [FileInfo]$BgInfo = [FileInfo]::new($BgPath)
+
+                If(($BgInfo.Length -GT 0) -AND ($BgInfo.Length -LE [MMRadioService]::MaxBackgroundBytes)) {
+                    $BgBytes = [File]::ReadAllBytes($BgPath)
+                }
+            }
+        } Catch {
+            $BgBytes = $null
+        }
+
+        Try {
+            If([File]::Exists($FontPath) -EQ $true) {
+                [FileInfo]$FontInfo = [FileInfo]::new($FontPath)
+
+                If(($FontInfo.Length -GT 0) -AND ($FontInfo.Length -LE [MMRadioService]::MaxBackgroundBytes)) {
+                    $FontBytes = [File]::ReadAllBytes($FontPath)
+                }
+            }
+        } Catch {
+            $FontBytes = $null
+        }
+
+        $this.NativeEngine.ConfigureWebAssets($HtmlText, $LogoBytes, $BgBytes, $FontBytes)
     }
 
     [Void]NotifyStateChanged() {
@@ -489,6 +562,8 @@ Class MMRadioService {
             Return $false
         }
 
+        $this.LoadWebPlayerAssets()
+
         [Hashtable]$Cfg      = $this.CaptureCurrentRadioConfig()
         [String]$BindAddr    = ($Cfg.AllowLanConnections -EQ $true) ? '0.0.0.0' : '127.0.0.1'
         [Boolean]$Started    = $this.NativeEngine.StartBroadcast(
@@ -509,6 +584,7 @@ Class MMRadioService {
 
         [Int]$BoundPort                = [Int]$this.NativeEngine.BoundPort
         [String]$DisplayHost           = ($Cfg.AllowLanConnections -EQ $true) ? [MMEqualizerEngineNative]::GetPreferredLanIPv4() : '127.0.0.1'
+        $this.LastError                = ''
         $this.ActiveBroadcastConfig    = $Cfg
         $this.HasPendingConfigRestart  = $false
         $this.ActiveStreamUrl          = "http://$($DisplayHost):$($BoundPort)$($Cfg.MountPath)"
@@ -529,6 +605,7 @@ Class MMRadioService {
             $this.NativeEngine.StopBroadcast()
         }
 
+        $this.LastError               = ''
         $this.ActiveBroadcastConfig   = $null
         $this.HasPendingConfigRestart = $false
         $this.ActiveStreamUrl         = ''
@@ -573,31 +650,68 @@ Class MMRadioService {
     }
 
     [Hashtable]GetBroadcastStats() {
-        [Boolean]$Live = $this.IsOnAir()
-        [String]$PreviewHost = ($this.ConfigService.RadioAllowLanConnections -EQ $true) ? [MMEqualizerEngineNative]::GetPreferredLanIPv4() : '127.0.0.1'
-        [String]$UrlDisplay  = ($Live -EQ $true) ? $this.ActiveStreamUrl : "http://$($PreviewHost):$($this.ConfigService.RadioPort)$($this.ConfigService.RadioMountPath)"
-        [Int]$Bitrate        = ($Live -EQ $true) ? [Int]$this.NativeEngine.BitrateKbps : $this.ConfigService.RadioBitrateKbps
-        [Int]$MaxClients     = ($Live -EQ $true) ? [Int]$this.NativeEngine.MaxListeners : $this.ConfigService.RadioMaxListeners
-        [Int]$Listeners      = ($Live -EQ $true) ? [Int]$this.NativeEngine.ActiveListenerCount : 0
-        [Int]$Uptime         = ($Live -EQ $true) ? [Int]$this.NativeEngine.UptimeSeconds : 0
-        [Int64]$Dropped      = ($Live -EQ $true) ? [Int64]$this.NativeEngine.DroppedClients : [Int64]0
-        [String]$Health      = ($null -NE $this.NativeEngine) ? [String]$this.NativeEngine.StreamHealth : 'Off-Air'
-        [Boolean]$WebEnabled = ($Live -EQ $true) ? ([Boolean]$this.ActiveBroadcastConfig.EnableWebPlayer) : $this.ConfigService.RadioEnableWebPlayer
+        [Boolean]$Live         = $this.IsOnAir()
+        [Boolean]$AllowLan     = (($Live -EQ $true) -AND ($null -NE $this.ActiveBroadcastConfig)) ? ([Boolean]$this.ActiveBroadcastConfig.AllowLanConnections) : $this.ConfigService.RadioAllowLanConnections
+        [String]$BindScope     = ($AllowLan -EQ $true) ? 'LAN' : 'Localhost'
+        [String]$StationName   = (($Live -EQ $true) -AND ($null -NE $this.ActiveBroadcastConfig)) ? [String]$this.ActiveBroadcastConfig.StationName : $this.ConfigService.RadioStationName
+        [String]$PreviewHost   = ($AllowLan -EQ $true) ? [MMEqualizerEngineNative]::GetPreferredLanIPv4() : '127.0.0.1'
+        [String]$UrlDisplay    = ($Live -EQ $true) ? $this.ActiveStreamUrl : "http://$($PreviewHost):$($this.ConfigService.RadioPort)$($this.ConfigService.RadioMountPath)"
+        [Int]$Bitrate          = ($Live -EQ $true) ? [Int]$this.NativeEngine.BitrateKbps : $this.ConfigService.RadioBitrateKbps
+        [Int]$MaxClients       = ($Live -EQ $true) ? [Int]$this.NativeEngine.MaxListeners : $this.ConfigService.RadioMaxListeners
+        [Int]$Listeners          = ($Live -EQ $true) ? [Int]$this.NativeEngine.ActiveListenerCount : 0
+        [Int]$PeakListeners      = ($Live -EQ $true) ? [Int]$this.NativeEngine.PeakListenerCount : 0
+        [Int64]$TotalConns       = ($Live -EQ $true) ? [Int64]$this.NativeEngine.TotalConnections : [Int64]0
+        [Int64]$TotalBytesSent   = ($Live -EQ $true) ? [Int64]$this.NativeEngine.TotalBytesSent : [Int64]0
+        [Int]$OutboundKbps       = ($Live -EQ $true) ? [Int]$this.NativeEngine.OutboundKbps : 0
+        [Int]$Uptime             = ($Live -EQ $true) ? [Int]$this.NativeEngine.UptimeSeconds : 0
+        [Int64]$Dropped          = ($Live -EQ $true) ? [Int64]$this.NativeEngine.DroppedClients : [Int64]0
+        [String]$Health          = ($null -NE $this.NativeEngine) ? [String]$this.NativeEngine.StreamHealth : 'Off-Air'
+        [String]$FeedState       = ($null -NE $this.NativeEngine) ? [String]$this.NativeEngine.AudioFeedState : 'Off-Air'
+        [Double]$OutputPeakLin   = ($null -NE $this.NativeEngine) ? [Double]$this.NativeEngine.OutputPeakLinear : 0.0
+        [Double]$OutputPeakDb    = ($null -NE $this.NativeEngine) ? [Double]$this.NativeEngine.OutputPeakDbfs : -60.0
+        [Int]$IcyListeners       = ($Live -EQ $true) ? [Int]$this.NativeEngine.IcyListenerCount : 0
+        [String]$LastIcyTitle    = ($null -NE $this.NativeEngine) ? [String]$this.NativeEngine.LastIcyTitleSent : ''
+        [String]$StreamTitle     = ($null -NE $this.NativeEngine) ? [String]$this.NativeEngine.CurrentStreamTitle : ''
+        [Int]$MaxClientQueued    = ($Live -EQ $true) ? [Int]$this.NativeEngine.MaxClientQueuedBytes : 0
+        [Int]$MaxClientQueueCap  = ($null -NE $this.NativeEngine) ? [Int]$this.NativeEngine.MaxClientQueueCapacityBytes : 32768
+        [String[]]$RawClients    = ($Live -EQ $true) ? $this.NativeEngine.GetConnectedClientSummaries() : [String[]]@()
+        [String[]]$ClientList    = ($null -NE $RawClients) ? $RawClients : [String[]]@()
+        [Boolean]$WebEnabled     = (($Live -EQ $true) -AND ($null -NE $this.ActiveBroadcastConfig)) ? ([Boolean]$this.ActiveBroadcastConfig.EnableWebPlayer) : $this.ConfigService.RadioEnableWebPlayer
+        [String]$WebUrlDisplay   = ($WebEnabled -EQ $true) ? (($Live -EQ $true) ? $this.ActiveWebUrl : "http://$($PreviewHost):$($this.ConfigService.RadioPort)/") : ''
+        [String]$NativeErr       = ($null -NE $this.NativeEngine) ? [String]$this.NativeEngine.LastError : ''
+        [String]$EffectiveErr    = ($NativeErr.Trim().Length -GT 0) ? $NativeErr.Trim() : $this.LastError.Trim()
 
         Return @{
-            IsOnAir                 = $Live
-            StreamUrl               = $UrlDisplay
-            WebUrl                  = $this.ActiveWebUrl
-            WebEnabled              = $WebEnabled
-            BitrateKbps             = $Bitrate
-            ListenerCount           = $Listeners
-            MaxListeners            = $MaxClients
-            UptimeSeconds           = $Uptime
-            DroppedClients          = $Dropped
-            Health                  = $Health
-            HasPendingConfigRestart = $this.HasPendingConfigRestart
-            PlaylistName            = $this.LoadedPlaylistName
-            PlaylistTrackCount      = $this.Playlist.Tracks.Count
+            IsOnAir                    = $Live
+            StationName                = $StationName
+            AllowLanConnections        = $AllowLan
+            BindScope                  = $BindScope
+            StreamUrl                  = $UrlDisplay
+            WebUrl                     = $WebUrlDisplay
+            WebEnabled                 = $WebEnabled
+            BitrateKbps                = $Bitrate
+            ListenerCount              = $Listeners
+            MaxListeners               = $MaxClients
+            PeakListeners              = $PeakListeners
+            TotalConnections           = $TotalConns
+            TotalBytesSent             = $TotalBytesSent
+            OutboundKbps               = $OutboundKbps
+            AudioFeedState             = $FeedState
+            OutputPeakLinear           = $OutputPeakLin
+            OutputPeakDbfs             = $OutputPeakDb
+            IcyListenerCount           = $IcyListeners
+            LastIcyTitleSent           = $LastIcyTitle
+            StreamTitle                = $StreamTitle
+            MaxClientQueuedBytes       = $MaxClientQueued
+            MaxClientQueueCapacityBytes = $MaxClientQueueCap
+            ConnectedClients           = $ClientList
+            UptimeSeconds              = $Uptime
+            DroppedClients             = $Dropped
+            Health                     = $Health
+            LastError                  = $EffectiveErr
+            HasPendingConfigRestart    = $this.HasPendingConfigRestart
+            PlaylistName               = $this.LoadedPlaylistName
+            PlaylistTrackCount         = $this.Playlist.Tracks.Count
         }
     }
 

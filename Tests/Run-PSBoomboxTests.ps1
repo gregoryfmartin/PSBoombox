@@ -3724,6 +3724,16 @@ Export-ModuleMember -Function 'New-BurntToastNotification', 'Remove-BTNotificati
                 Assert-Equal ([Int]$AllC1[$HeaderEnd]) 0xFF 'First ADTS audio frame byte must be 0xFF'
                 Assert-Equal (([Int]$AllC1[$HeaderEnd + 1]) -BAND 0xF0) 0xF0 'Second ADTS frame byte must have 0xF0 sync nibble'
 
+                # VERIFY LIVE STREAM TELEMETRY METRICS ON NATIVERADIOENGINE WHILE STREAMING AUDIO
+                Assert-True ($Engine.PeakListenerCount -GE 2) 'PeakListenerCount must track peak concurrent listeners'
+                Assert-True ($Engine.TotalBytesSent -GT 0) 'TotalBytesSent must increment as ADTS chunks stream'
+                Assert-Equal $Engine.AudioFeedState 'Audio' 'AudioFeedState must report Audio while actively streaming track'
+                Assert-True ($Engine.OutputPeakLinear -GT 0) 'OutputPeakLinear must reflect active output signal energy'
+                Assert-True ($Engine.IcyListenerCount -GE 1) 'IcyListenerCount must count ICY-enabled client(s)'
+                Assert-Equal $Engine.MaxClientQueueCapacityBytes 32768 'MaxClientQueueCapacityBytes must report 32768 bytes'
+                [String[]]$EngineClients = $Engine.GetConnectedClientSummaries()
+                Assert-True (($null -NE $EngineClients) -AND ($EngineClients.Length -GE 1)) 'GetConnectedClientSummaries must list connected clients'
+
                 # VERIFY PAUSED TRANSPORT STILL EMITS ADTS FRAMES (SILENCE KEEPALIVE) WITHOUT DROPPING
                 Assert-True ($Engine.Pause()) 'Pausing Radio engine must succeed'
                 [Threading.Thread]::Sleep(150)
@@ -3789,6 +3799,146 @@ Export-ModuleMember -Function 'New-BurntToastNotification', 'Remove-BTNotificati
         }
     }
 
+    & $InvokeCase -Name 'Radio Mode Branded Web Player Assets, Status API, and Backout 404 Gate' -Body {
+        [String]$WebTestRoot = Join-Path ([Path]::GetTempPath()) "PSBoombox_RadioWebTest_$([Guid]::NewGuid().ToString('N'))"
+        [String]$WebCfgDir   = Join-Path $WebTestRoot 'Cfg'
+        [String]$WebMedia    = Join-Path $WebTestRoot 'Media'
+        [String]$FakeAssets  = Join-Path $WebTestRoot 'Assets'
+        [String]$PrevCfgOv   = [PBConfigService]::ConfigDirectoryOverride
+        [String]$PrevAssets  = [MMRadioService]::AssetsDirectory
+        $null                = New-Item -Path $WebCfgDir -ItemType Directory -Force
+        $null                = New-Item -Path $WebMedia -ItemType Directory -Force
+        $null                = New-Item -Path (Join-Path $FakeAssets 'Fonts') -ItemType Directory -Force
+
+        [MMRadioService]$Svc = $null
+
+        Try {
+            [PBConfigService]::ConfigDirectoryOverride = $WebCfgDir
+            [String]$RealAssets                        = Join-Path $RepoRoot 'Assets'
+
+            [File]::Copy((Join-Path $RealAssets 'RadioWebPlayer.html'), (Join-Path $FakeAssets 'RadioWebPlayer.html'), $true)
+            [File]::Copy((Join-Path $RealAssets 'BTIcon.png'), (Join-Path $FakeAssets 'BTIcon.png'), $true)
+            [File]::Copy((Join-Path $RealAssets 'Fonts\GeistMono.woff2'), (Join-Path $FakeAssets 'Fonts\GeistMono.woff2'), $true)
+
+            [MMRadioService]::AssetsDirectory = $FakeAssets
+
+            [String]$WebWav = Join-Path $WebMedia 'web_track.wav'
+            New-TestWavFile -FilePath $WebWav -DurationMs 1500 -FrequencyHz 440
+            [String]$WebM3u = Join-Path $WebMedia 'web.m3u'
+            [File]::WriteAllText($WebM3u, "$($WebWav)`r`n", [System.Text.Encoding]::UTF8)
+
+            [PBConfigService]$Cfg = [PBConfigService]::new($WebCfgDir)
+            $Cfg.Load()
+            $Cfg.SetRadioSection($false, 8877, 128, 5, '/stream', 'PSBoombox Branded FM', $true)
+            $null = $Cfg.Save()
+
+            $Svc = [MMRadioService]::new($Cfg)
+            Assert-True ($Svc.LoadPlaylist($WebM3u)) 'LoadPlaylist must succeed for web player test'
+            Assert-True ($Svc.PlayTrackAtIndex(0)) 'PlayTrackAtIndex must succeed for web player test'
+
+            # 1. WITH OPTIONAL PSBOOMBOXWEBPLAYERBG.PNG ABSENT: FALLBACK GRADIENT, /BG.PNG = 404
+            Assert-True ($Svc.StartBroadcast()) "StartBroadcast failed: $($Svc.LastError)"
+            [Int]$WPort = [Int]$Svc.NativeEngine.BoundPort
+
+            [System.Net.Http.HttpClient]$Http = [System.Net.Http.HttpClient]::new()
+            Try {
+                [String]$Html = $Http.GetStringAsync("http://127.0.0.1:$($WPort)/").GetAwaiter().GetResult()
+                Assert-True ($Html.Contains('PSBoombox Branded FM')) 'HTML must display custom station name'
+                Assert-True ($Html.Contains('Geist Mono')) 'HTML must declare Geist Mono @font-face'
+                Assert-True ($Html.Contains('/fonts/geist-mono.woff2')) 'HTML must reference self-hosted Geist Mono route'
+                Assert-True ($Html.Contains('/logo.png')) 'HTML must reference /logo.png'
+                Assert-True ($Html.Contains('/status.json')) 'HTML must poll /status.json'
+                Assert-True ($Html.Contains('id="vizCanvas"')) 'HTML must include spectrum visualizer canvas'
+                Assert-True ($Html.Contains('id="playBtn"')) 'HTML must include custom skinned Play button'
+                Assert-True ($Html.Contains('id="volSlider"')) 'HTML must include custom skinned Volume slider'
+                Assert-False ($Html.Contains('<audio controls')) 'HTML must NOT use native unskinned <audio controls>'
+                Assert-False ($Html.Contains('class="bg-layer has-bg"')) 'bg-layer must omit has-bg class when PSBoomboxWebPlayerBg.png is absent'
+                Assert-True ($Html.Contains('background: transparent;')) 'body must keep background: transparent so background layer is visible'
+                Assert-True ($Html.Contains('z-index: 0;') -AND $Html.Contains('z-index: 1;') -AND $Html.Contains('z-index: 2;')) 'Background, scrim, and player card must use non-negative z-index stacking'
+                Assert-False ($Html.Contains('z-index: -2') -OR $Html.Contains('z-index: -1')) 'HTML must not use negative z-index layers that opaque body backgrounds can hide'
+                Assert-False ($Html.Contains('class="station-brand"')) 'HTML must omit PSBoombox Radio header subtitle'
+                Assert-False ($Html.Contains('id="listenerStat"')) 'HTML must omit listener count from Now Playing section'
+                Assert-False ($Html.Contains('Powered by PSBoombox')) 'HTML must omit Powered by PSBoombox from footer'
+                Assert-True ($Html.Contains('flex-wrap: nowrap;')) 'Footer bar must stay single-line with flex-wrap: nowrap'
+                Assert-False ($Html.Contains('flex-wrap: wrap;')) 'Footer bar must not wrap status and link onto separate lines'
+                Assert-True ($Html.Contains('setOnAirState(false)')) 'Web player must flip On-Air pill to Off-Air when broadcast stops'
+                Assert-True ($Html.Contains('Broadcast is off-air')) 'Web player must display Off-Air connection state when server stops'
+                Assert-True ($Html.Contains('audio.addEventListener("ended"')) 'Web player must handle audio stream ended event on broadcast stop'
+
+                [String]$JsonRaw = $Http.GetStringAsync("http://127.0.0.1:$($WPort)/status.json").GetAwaiter().GetResult()
+                [Object]$StatusObj = $JsonRaw | ConvertFrom-Json -ErrorAction Stop
+                Assert-Equal $StatusObj.stationName 'PSBoombox Branded FM' 'status.json must return stationName'
+                Assert-Equal $StatusObj.nowPlaying 'web_track.wav' 'status.json must return nowPlaying track'
+                Assert-True ([Boolean]$StatusObj.isOnAir) 'status.json must report isOnAir=true'
+                Assert-Equal ([Int]$StatusObj.bitrateKbps) 128 'status.json must return bitrateKbps'
+                Assert-False ([Boolean]$StatusObj.hasBackground) 'status.json must report hasBackground=false when bg missing'
+
+                [Byte[]]$LogoBytes = $Http.GetByteArrayAsync("http://127.0.0.1:$($WPort)/logo.png").GetAwaiter().GetResult()
+                Assert-True ($LogoBytes.Length -GT 100) '/logo.png must return non-empty PNG'
+                Assert-True (($LogoBytes[0] -EQ 0x89) -AND ($LogoBytes[1] -EQ 0x50) -AND ($LogoBytes[2] -EQ 0x4E) -AND ($LogoBytes[3] -EQ 0x47)) '/logo.png must have valid PNG magic bytes'
+
+                [Byte[]]$FontBytes = $Http.GetByteArrayAsync("http://127.0.0.1:$($WPort)/fonts/geist-mono.woff2").GetAwaiter().GetResult()
+                Assert-True ($FontBytes.Length -GT 10000) '/fonts/geist-mono.woff2 must return Geist Mono WOFF2 binary'
+                Assert-True (($FontBytes[0] -EQ 0x77) -AND ($FontBytes[1] -EQ 0x4F) -AND ($FontBytes[2] -EQ 0x46) -AND ($FontBytes[3] -EQ 0x32)) '/fonts/geist-mono.woff2 must start with wOF2 magic bytes'
+
+                $BgMissResp = $Http.GetAsync("http://127.0.0.1:$($WPort)/bg.png").GetAwaiter().GetResult()
+                Assert-Equal ([Int]$BgMissResp.StatusCode) 404 '/bg.png must return 404 when PSBoomboxWebPlayerBg.png is absent'
+                $BgMissResp.Dispose()
+
+                # 2. DROP PSBOOMBOXWEBPLAYERBG.PNG AND RESTART BROADCAST -> SERVES /BG.PNG AND HAS-BG CLASS
+                [String]$RealBgPath    = Join-Path $RealAssets 'PSBoomboxWebPlayerBg.png'
+                [String]$FakeBgPath    = Join-Path $FakeAssets 'PSBoomboxWebPlayerBg.png'
+                [Int]$ExpectedBgLength = 0
+                If([File]::Exists($RealBgPath) -EQ $true) {
+                    [File]::Copy($RealBgPath, $FakeBgPath, $true)
+                    $ExpectedBgLength = [Int]([FileInfo]::new($RealBgPath).Length)
+                } Else {
+                    [Byte[]]$BgPngStub = [Convert]::FromBase64String('iVBORw0KGgoAAAANSUhEUgAAAAQAAAAECAYAAACp8Z5+AAAAEUlEQVR4AWPQ6LnzHxmTIQAAWcco8Qy+iM4AAAAASUVORK5CYII=')
+                    [File]::WriteAllBytes($FakeBgPath, $BgPngStub)
+                    $ExpectedBgLength = $BgPngStub.Length
+                }
+                $Svc.StopBroadcast()
+                Assert-True ($Svc.StartBroadcast()) 'Restarting broadcast must pick up PSBoomboxWebPlayerBg.png'
+                $WPort = [Int]$Svc.NativeEngine.BoundPort
+
+                [String]$HtmlWithBg = $Http.GetStringAsync("http://127.0.0.1:$($WPort)/").GetAwaiter().GetResult()
+                Assert-True ($HtmlWithBg.Contains('class="bg-layer has-bg"')) 'bg-layer must include has-bg when PSBoomboxWebPlayerBg.png exists'
+
+                [String]$JsonWithBg = $Http.GetStringAsync("http://127.0.0.1:$($WPort)/status.json").GetAwaiter().GetResult()
+                [Object]$StatusBg   = $JsonWithBg | ConvertFrom-Json -ErrorAction Stop
+                Assert-True ([Boolean]$StatusBg.hasBackground) 'status.json must report hasBackground=true when bg exists'
+
+                [Byte[]]$BgGot = $Http.GetByteArrayAsync("http://127.0.0.1:$($WPort)/bg.png").GetAwaiter().GetResult()
+                Assert-Equal $BgGot.Length $ExpectedBgLength '/bg.png must serve exact PSBoomboxWebPlayerBg.png bytes'
+                Assert-True (($BgGot[0] -EQ 0x89) -AND ($BgGot[1] -EQ 0x50) -AND ($BgGot[2] -EQ 0x4E) -AND ($BgGot[3] -EQ 0x47)) '/bg.png must have valid PNG magic bytes'
+
+                # 3. BACKOUT TOGGLE ENABLEWEBPLAYER = FALSE MUST RETURN 404 ON ALL 5 WEB ROUTES
+                $Svc.StopBroadcast()
+                $Cfg.SetRadioSection($false, 8877, 128, 5, '/stream', 'PSBoombox Branded FM', $false)
+                $null = $Cfg.Save()
+                Assert-True ($Svc.StartBroadcast()) 'Restarting broadcast with EnableWebPlayer=false must succeed'
+                $WPort = [Int]$Svc.NativeEngine.BoundPort
+
+                Foreach($Route in @('/', '/status.json', '/logo.png', '/bg.png', '/fonts/geist-mono.woff2')) {
+                    $Resp404 = $Http.GetAsync("http://127.0.0.1:$($WPort)$($Route)").GetAwaiter().GetResult()
+                    Assert-Equal ([Int]$Resp404.StatusCode) 404 "Route '$($Route)' must return 404 when EnableWebPlayer is false"
+                    $Resp404.Dispose()
+                }
+            } Finally {
+                $Http.Dispose()
+            }
+        } Finally {
+            If($null -NE $Svc) {
+                $Svc.Dispose()
+            }
+            [PBConfigService]::ConfigDirectoryOverride = $PrevCfgOv
+            [MMRadioService]::AssetsDirectory          = $PrevAssets
+            If([Directory]::Exists($WebTestRoot) -EQ $true) {
+                Remove-Item -Path $WebTestRoot -Recurse -Force -ErrorAction SilentlyContinue
+            }
+        }
+    }
+
     & $InvokeCase -Name 'Radio Mode FSM (3-Way F2, Playlist Prompt, Decoupling, On-Air Badge, and Options Warning)' -Body {
         [String]$FsmRoot    = Join-Path ([Path]::GetTempPath()) "PSBoombox_RadioFsmTest_$([Guid]::NewGuid().ToString('N'))"
         [String]$FsmCfgDir  = Join-Path $FsmRoot 'Config'
@@ -3827,6 +3977,13 @@ Export-ModuleMember -Function 'New-BurntToastNotification', 'Remove-BTNotificati
             $Core.Logic(0.033)
             Assert-Equal $Core.AppState.CurrentState 'PBStateRadioPlayer' 'F2 into Radio without playlist must enter PBStateRadioPlayer directly'
             Assert-True ($Core.FooterPanel.StatusLabel.UserData.Contains('Load Playlist')) 'Empty Radio Mode must show hint to use O or Load Playlist button'
+
+            # ATTEMPTING TO GO ON-AIR WITHOUT PLAYLIST SETS LASTERROR AND SURFACES IT IN BROADCAST INFO
+            $Core.ToggleRadioBroadcast()
+            Assert-False ($Core.RadioService.IsOnAir()) 'Going On-Air without playlist must remain Off-Air'
+            [Hashtable]$EmptyErrStats = $Core.RadioService.GetBroadcastStats()
+            Assert-True ($EmptyErrStats.LastError.Length -GT 0) 'GetBroadcastStats().LastError must capture failure reason'
+            Assert-True ($Core.RadioBroadcastPanel.GetStatLineByPrefix('Error  :').StartsWith('Error  :')) 'Broadcast Info list must surface Error row on Go On-Air failure'
 
             $Core.EnqueueSyntheticKey([ConsoleKeyInfo]::new([Char]0, [ConsoleKey]::F2, $false, $false, $false))
             $Core.Logic(0.033)
@@ -3879,6 +4036,8 @@ Export-ModuleMember -Function 'New-BurntToastNotification', 'Remove-BTNotificati
             Assert-Equal $Core.MediaPlayer.Volume.Value 70 'Local MediaPlayer volume must remain unchanged'
             Assert-False $Core.MediaPlayer.IsMuted 'Local MediaPlayer mute must remain unchanged'
             Assert-False $Core.EqualizerService.Enabled 'Local EqualizerService must remain unchanged'
+            Assert-Equal $Core.RadioEqualizerPanel.Title 'Equalizer' 'RadioEqualizerPanel title must be Equalizer'
+            Assert-Equal $Core.RadioEqualizerPanel.StatusLineLabel.RawText '' 'RadioEqualizerPanel top row must not show superfluous EQ summary text after buttons'
 
             # USE DYNAMIC PORT VIA F3 OPTIONS SAVE WHILE OFF-AIR, THEN PRESS B TO GO ON-AIR
             $Core.ConfigService.RadioPort = 8765
@@ -3889,6 +4048,44 @@ Export-ModuleMember -Function 'New-BurntToastNotification', 'Remove-BTNotificati
                 $Core.ToggleRadioBroadcast()
             }
             Assert-True ($Core.RadioService.IsOnAir()) 'B hotkey must toggle Radio On-Air'
+
+            [Hashtable]$LiveStats = $Core.RadioService.GetBroadcastStats()
+            Assert-True ($LiveStats.ContainsKey('StationName')) 'GetBroadcastStats must expose StationName'
+            Assert-True ($LiveStats.BindScope -IN @('LAN', 'Localhost')) 'GetBroadcastStats must expose BindScope'
+            Assert-True ($LiveStats.WebUrl.StartsWith('http://')) 'GetBroadcastStats must expose full WebUrl when enabled'
+            Assert-Equal ([Int64]$LiveStats.TotalConnections) 0 'TotalConnections must start at 0 for new broadcast session'
+            Assert-Equal $LiveStats.LastError '' 'LastError must clear once broadcast succeeds'
+            Assert-True ($Core.RadioBroadcastPanel.GetStatLineByPrefix('Status :').Contains('ON-AIR')) 'Broadcast Info list must include Status row'
+            Assert-True ($Core.RadioBroadcastPanel.GetStatLineByPrefix('Station:').Contains($LiveStats.StationName)) 'Broadcast Info list must include Station row'
+            Assert-True ($Core.RadioBroadcastPanel.GetStatLineByPrefix('Stream :').Contains('http://')) 'Broadcast Info list must include Stream row'
+            Assert-True ($Core.RadioBroadcastPanel.GetStatLineByPrefix('Web    :').Contains('http://')) 'Broadcast Info list must include Web row'
+            Assert-True ($Core.RadioBroadcastPanel.GetStatLineByPrefix('Format :').Contains('AAC-ADTS')) 'Broadcast Info list must include Format row'
+            [String]$ListenStatRow = $Core.RadioBroadcastPanel.GetStatLineByPrefix('Listen :')
+            Assert-True ($ListenStatRow.Contains('Peak:') -AND $ListenStatRow.Contains('Tot:')) 'Broadcast Info Listen row must include Peak and Tot counters'
+            [String]$UptimeStatRow = $Core.RadioBroadcastPanel.GetStatLineByPrefix('Uptime :')
+            Assert-True ($UptimeStatRow.Contains('Feed:')) 'Broadcast Info Uptime row must include Feed state'
+            Assert-True ($Core.RadioBroadcastPanel.GetStatLineByPrefix('Output :').Contains('Output :')) 'Broadcast Info list must include Output meter row'
+            Assert-True ($Core.RadioBroadcastPanel.GetStatLineByPrefix('Traffic:').Contains('kbps')) 'Broadcast Info list must include Traffic row'
+            Assert-True ($Core.RadioBroadcastPanel.GetStatLineByPrefix('Buffer :').Contains('KB')) 'Broadcast Info list must include Buffer row'
+            Assert-True ($Core.RadioBroadcastPanel.GetStatLineByPrefix('ICY    :').Contains('client(s)')) 'Broadcast Info list must include ICY row'
+            Assert-True ($Core.RadioBroadcastPanel.GetStatLineByPrefix('List   :').Contains('station')) 'Broadcast Info list must include List row'
+            Assert-True ($Core.RadioBroadcastPanel.GetStatLineByPrefix('Clients:').StartsWith('Clients:')) 'Broadcast Info list must include Clients row'
+            Assert-True ($Core.RadioBroadcastPanel.StatsList.HasOverflow()) 'Broadcast Info UIList must enable scrolling when stat rows exceed viewport height'
+
+            # VERIFY KEYBOARD SCROLL NAVIGATION BETWEEN BUTTONS AND STATSLIST IN BROADCAST INFO
+            $Core.EnqueueSyntheticKey([ConsoleKeyInfo]::new([Char]9, [ConsoleKey]::Tab, $true, $false, $false))
+            $Core.Logic(0.033)
+            Assert-Equal $Core.ActiveRadioFocusZone ([RadioFocusZone]::BroadcastInfo) 'Shift+Tab must return focus to BroadcastInfo'
+            Assert-Equal $Core.RadioBroadcastPanel.ActiveIndex 10 'BroadcastInfo entry focus must land on ToggleBroadcastButton (key 10)'
+
+            $Core.EnqueueSyntheticKey([ConsoleKeyInfo]::new([Char]0, [ConsoleKey]::DownArrow, $false, $false, $false))
+            $Core.Logic(0.033)
+            Assert-Equal $Core.RadioBroadcastPanel.ActiveIndex 0 'DownArrow from BroadcastInfo button must move focus to StatsList (key 0)'
+            Assert-Equal $Core.RadioBroadcastPanel.StatsList.SelectedIndex 1 'DownArrow must advance StatsList selection to row 1'
+
+            $Core.EnqueueSyntheticKey([ConsoleKeyInfo]::new([Char]0, [ConsoleKey]::LeftArrow, $false, $false, $false))
+            $Core.Logic(0.033)
+            Assert-Equal $Core.RadioBroadcastPanel.ActiveIndex 10 'LeftArrow from StatsList must return focus to ToggleBroadcastButton'
 
             # 4. MODIFYING RADIO SETTINGS VIA F3 OPTIONS MID-STREAM MUST NOT RESTART BROADCAST
             $Core.EnqueueSyntheticKey([ConsoleKeyInfo]::new([Char]0, [ConsoleKey]::F3, $false, $false, $false))
@@ -3931,12 +4128,18 @@ Export-ModuleMember -Function 'New-BurntToastNotification', 'Remove-BTNotificati
             $Core.PlayTrack([MMTrackInfo]::new($LocalWav))
             Assert-True ($Core.MediaPlayer.IsPlaying()) 'Local track must play concurrently while Radio broadcasts'
 
-            # VERIFY RADIO EQ PANE SCALES +5 ROWS (HEIGHT = 18, BARHEIGHT = 13) ON TALLER VIEWPORTS
+            # VERIFY RADIO EQ PANE SCALES +5 ROWS (HEIGHT = 18, BARHEIGHT = 13) AND BROADCAST INFO EXPANDS ON TALLER VIEWPORTS
             $Core.SetSimulatedViewport(120, 36)
             $Core.Logic(0.033)
+            $Core.RadioBroadcastPanel.SyncFromRadio($Core.RadioService)
             Assert-Equal $Core.RadioEqualizerPanel.Height 18 'RadioEqualizerPanel height must expand to 18 rows (+5) on taller viewports'
             Assert-Equal $Core.RadioEqualizerPanel.PreampSlider.BarHeight 13 'RadioEqualizerPanel slider BarHeight must scale to 13 at height 18'
             Assert-Equal $Core.RadioEqualizerPanel.RightBottom.Row.Value 35 'RadioEqualizerPanel bottom border must align with LayoutHeight - 1'
+            Assert-True ($Core.RadioBroadcastPanel.VisibleInfoRows -GE 8) 'Broadcast Info must expand to >= 8 visible info rows on 36-row viewport'
+            Assert-True ($Core.RadioBroadcastPanel.StatsList.VisibleItemCount -GE 8) 'Broadcast Info StatsList must resize to >= 8 visible rows on 36-row viewport'
+            Assert-True ($Core.RadioBroadcastPanel.GetStatLineByPrefix('Note   :').Contains('restart broadcast')) 'Broadcast Info list must include pending restart Note row'
+            Assert-True ($Core.RadioBroadcastPanel.GetStatLineByPrefix('List   :').StartsWith('List   :')) 'Broadcast Info list must keep List row alongside Note row'
+            Assert-True (($Core.RadioBroadcastPanel.StatsList.DrawCoordinates.Row.Value + $Core.RadioBroadcastPanel.StatsList.VisibleItemCount - 1) -LT $Core.RadioBroadcastPanel.ToggleBroadcastButton.DrawCoordinates.Row.Value) 'Broadcast Info StatsList rows must sit strictly above action buttons'
 
             $Core.Cleanup()
         } Finally {
