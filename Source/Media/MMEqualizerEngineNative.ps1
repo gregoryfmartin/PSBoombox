@@ -3184,6 +3184,9 @@ namespace PSBoombox {
         private volatile float _outputPeakLinear;
         private string _lastError = string.Empty;
         private string _streamTitle = string.Empty;
+        private string _trackArtist = string.Empty;
+        private string _trackTitle = string.Empty;
+        private string _trackAlbum = string.Empty;
         private string _lastIcyTitleSent = string.Empty;
         private readonly object _titleLock = new object();
 
@@ -3479,12 +3482,35 @@ namespace PSBoombox {
         public void SetStreamTitle(string title) {
             lock (_titleLock) {
                 _streamTitle = (title ?? string.Empty).Trim();
+                if (string.IsNullOrEmpty(_streamTitle)) {
+                    _trackArtist = string.Empty;
+                    _trackTitle = string.Empty;
+                    _trackAlbum = string.Empty;
+                }
+            }
+        }
+
+        public void SetStreamTrackMetadata(string streamTitle, string artist, string title, string album) {
+            lock (_titleLock) {
+                _streamTitle = (streamTitle ?? string.Empty).Trim();
+                _trackArtist = (artist ?? string.Empty).Trim();
+                _trackTitle = (title ?? string.Empty).Trim();
+                _trackAlbum = (album ?? string.Empty).Trim();
             }
         }
 
         private string GetStreamTitleSnapshot() {
             lock (_titleLock) {
                 return _streamTitle ?? string.Empty;
+            }
+        }
+
+        private void GetStreamTrackMetadataSnapshot(out string streamTitle, out string artist, out string title, out string album) {
+            lock (_titleLock) {
+                streamTitle = _streamTitle ?? string.Empty;
+                artist = _trackArtist ?? string.Empty;
+                title = _trackTitle ?? string.Empty;
+                album = _trackAlbum ?? string.Empty;
             }
         }
 
@@ -4530,8 +4556,13 @@ namespace PSBoombox {
             }
 
             string safeStation = WebUtility.HtmlEncode(_stationName ?? "PSBoombox Radio");
-            string rawTitle = GetStreamTitleSnapshot();
+            string rawTitle;
+            string rawArtist;
+            string rawTrackTitle;
+            string rawAlbum;
+            GetStreamTrackMetadataSnapshot(out rawTitle, out rawArtist, out rawTrackTitle, out rawAlbum);
             string safeTitle = WebUtility.HtmlEncode(string.IsNullOrEmpty(rawTitle) ? "Idle / Ready" : rawTitle);
+            string safeAlbum = WebUtility.HtmlEncode(rawAlbum ?? string.Empty);
             string safeMount = WebUtility.HtmlEncode(_mountPath ?? "/stream");
             string bgClass = hasBg ? "has-bg" : string.Empty;
 
@@ -4539,6 +4570,7 @@ namespace PSBoombox {
                 return template
                     .Replace("{{STATION_NAME}}", safeStation)
                     .Replace("{{NOW_PLAYING}}", safeTitle)
+                    .Replace("{{NOW_PLAYING_ALBUM}}", safeAlbum)
                     .Replace("{{MOUNT_PATH}}", safeMount)
                     .Replace("{{BITRATE_KBPS}}", _bitrateKbps.ToString())
                     .Replace("{{LISTENERS}}", ActiveListenerCount.ToString())
@@ -4562,10 +4594,17 @@ namespace PSBoombox {
             lock (_assetLock) {
                 hasBg = (_webBgPng != null && _webBgPng.Length > 0);
             }
-            string rawTitle = GetStreamTitleSnapshot();
+            string rawTitle;
+            string rawArtist;
+            string rawTrackTitle;
+            string rawAlbum;
+            GetStreamTrackMetadataSnapshot(out rawTitle, out rawArtist, out rawTrackTitle, out rawAlbum);
             StringBuilder sb = new StringBuilder();
             sb.Append("{\"stationName\":\"").Append(EscapeJsonString(_stationName ?? "PSBoombox Radio")).Append('"');
             sb.Append(",\"nowPlaying\":\"").Append(EscapeJsonString(rawTitle)).Append('"');
+            sb.Append(",\"trackArtist\":\"").Append(EscapeJsonString(rawArtist)).Append('"');
+            sb.Append(",\"trackTitle\":\"").Append(EscapeJsonString(rawTrackTitle)).Append('"');
+            sb.Append(",\"trackAlbum\":\"").Append(EscapeJsonString(rawAlbum)).Append('"');
             sb.Append(",\"isPlaying\":").Append(_isPlaying ? "true" : "false");
             sb.Append(",\"isOnAir\":").Append(_isOnAir ? "true" : "false");
             sb.Append(",\"listeners\":").Append(ActiveListenerCount);
@@ -4701,7 +4740,7 @@ namespace PSBoombox {
             byte[] textBytes = Encoding.UTF8.GetBytes(payloadText);
             int maxPayload = 255 * 16;
             int actualTextLen = Math.Min(textBytes.Length, maxPayload);
-            int blocks = (actualTextLen + 15) / 16;
+                    int blocks = (actualTextLen + 15) / 16;
             if (blocks <= 0) {
                 return new byte[] { 0 };
             }
@@ -4710,6 +4749,528 @@ namespace PSBoombox {
             block[0] = (byte)blocks;
             Buffer.BlockCopy(textBytes, 0, block, 1, actualTextLen);
             return block;
+        }
+    }
+
+    public sealed class AudioTrackMetadata {
+        public string Title { get; set; }
+        public string Artist { get; set; }
+        public string Album { get; set; }
+        public string Genre { get; set; }
+        public int TrackNumber { get; set; }
+        public int Year { get; set; }
+        public bool HasMetadata { get; set; }
+    }
+
+    public static class NativeAudioMetadata {
+        [StructLayout(LayoutKind.Sequential)]
+        private struct PROPERTYKEY {
+            public Guid fmtid;
+            public uint pid;
+        }
+
+        [StructLayout(LayoutKind.Explicit, Size = 24)]
+        private struct ShellPropVariant {
+            [FieldOffset(0)]
+            public ushort vt;
+
+            [FieldOffset(8)]
+            public IntPtr ptrVal;
+
+            [FieldOffset(8)]
+            public uint uintVal;
+
+            [FieldOffset(8)]
+            public int intVal;
+
+            [FieldOffset(8)]
+            public ushort ushortVal;
+
+            [FieldOffset(8)]
+            public short shortVal;
+
+            [FieldOffset(8)]
+            public uint vecCount;
+
+            [FieldOffset(16)]
+            public IntPtr vecPtr;
+        }
+
+        [ComImport]
+        [Guid("886D8EEB-8CF2-4446-8D02-CDBA1DBDCF99")]
+        [InterfaceType(ComInterfaceType.InterfaceIsIUnknown)]
+        private interface IPropertyStore {
+            [PreserveSig]
+            int GetCount(out uint cProps);
+
+            [PreserveSig]
+            int GetAt(uint iProp, out PROPERTYKEY pkey);
+
+            [PreserveSig]
+            int GetValue(ref PROPERTYKEY key, out ShellPropVariant pv);
+
+            [PreserveSig]
+            int SetValue(ref PROPERTYKEY key, ref ShellPropVariant propvar);
+
+            [PreserveSig]
+            int Commit();
+        }
+
+        [DllImport("shell32.dll", CharSet = CharSet.Unicode, PreserveSig = true)]
+        private static extern int SHGetPropertyStoreFromParsingName(
+            string pszPath,
+            IntPtr pbc,
+            uint flags,
+            ref Guid riid,
+            out IPropertyStore ppv
+        );
+
+        [DllImport("ole32.dll", PreserveSig = true)]
+        private static extern int PropVariantClear(ref ShellPropVariant pvar);
+
+        private static readonly Guid IidPropertyStore = new Guid("886D8EEB-8CF2-4446-8D02-CDBA1DBDCF99");
+        private static PROPERTYKEY PkeyTitle = new PROPERTYKEY { fmtid = new Guid("F29F85E0-4FF9-1068-AB91-08002B27B3D9"), pid = 2 };
+        private static PROPERTYKEY PkeyArtist = new PROPERTYKEY { fmtid = new Guid("56A3372E-CE9C-11D2-9F0E-006097C686F6"), pid = 2 };
+        private static PROPERTYKEY PkeyAlbumArtist = new PROPERTYKEY { fmtid = new Guid("56A3372E-CE9C-11D2-9F0E-006097C686F6"), pid = 13 };
+        private static PROPERTYKEY PkeyAlbumTitle = new PROPERTYKEY { fmtid = new Guid("56A3372E-CE9C-11D2-9F0E-006097C686F6"), pid = 4 };
+        private static PROPERTYKEY PkeyYear = new PROPERTYKEY { fmtid = new Guid("56A3372E-CE9C-11D2-9F0E-006097C686F6"), pid = 5 };
+        private static PROPERTYKEY PkeyTrackNumber = new PROPERTYKEY { fmtid = new Guid("56A3372E-CE9C-11D2-9F0E-006097C686F6"), pid = 7 };
+        private static PROPERTYKEY PkeyGenre = new PROPERTYKEY { fmtid = new Guid("56A3372E-CE9C-11D2-9F0E-006097C686F6"), pid = 11 };
+
+        public static AudioTrackMetadata Read(string filePath) {
+            AudioTrackMetadata meta = new AudioTrackMetadata {
+                Title = string.Empty,
+                Artist = string.Empty,
+                Album = string.Empty,
+                Genre = string.Empty,
+                TrackNumber = 0,
+                Year = 0,
+                HasMetadata = false
+            };
+
+            if (string.IsNullOrWhiteSpace(filePath)) {
+                return meta;
+            }
+
+            string trimmedPath = filePath.Trim();
+            if (trimmedPath.StartsWith("http://", StringComparison.OrdinalIgnoreCase) ||
+                trimmedPath.StartsWith("https://", StringComparison.OrdinalIgnoreCase) ||
+                !File.Exists(trimmedPath)) {
+                return meta;
+            }
+
+            string ext = Path.GetExtension(trimmedPath).ToLowerInvariant();
+
+            // WAV LIST/INFO SPEC HAS NO ENCODING BYTE; PREFER UTF-8 OVER SHELL CP1252 MOJIBAKE
+            if (ext == ".wav") {
+                TryReadWavInfoFallback(trimmedPath, meta);
+            }
+
+            if (string.IsNullOrEmpty(meta.Title) || string.IsNullOrEmpty(meta.Artist) || string.IsNullOrEmpty(meta.Album)) {
+                TryReadFromShellPropertyStore(trimmedPath, meta);
+            }
+
+            if (string.IsNullOrEmpty(meta.Title) || string.IsNullOrEmpty(meta.Artist) || string.IsNullOrEmpty(meta.Album)) {
+                if (ext == ".mp3") {
+                    TryReadId3Fallback(trimmedPath, meta);
+                } else if (ext == ".flac") {
+                    TryReadFlacFallback(trimmedPath, meta);
+                }
+            }
+
+            meta.Title = CleanTagValue(meta.Title);
+            meta.Artist = CleanTagValue(meta.Artist);
+            meta.Album = CleanTagValue(meta.Album);
+            meta.Genre = CleanTagValue(meta.Genre);
+            meta.HasMetadata = (!string.IsNullOrEmpty(meta.Title) || !string.IsNullOrEmpty(meta.Artist) || !string.IsNullOrEmpty(meta.Album));
+            return meta;
+        }
+
+        private static string CleanTagValue(string val) {
+            if (string.IsNullOrEmpty(val)) {
+                return string.Empty;
+            }
+            StringBuilder sb = new StringBuilder(val.Length);
+            bool prevSpace = false;
+            for (int i = 0; i < val.Length; i++) {
+                char c = val[i];
+                if (c == '\0') {
+                    continue;
+                }
+                if (c == '\r' || c == '\n' || c == '\t') {
+                    if (!prevSpace) {
+                        sb.Append(' ');
+                        prevSpace = true;
+                    }
+                    continue;
+                }
+                if (c < 0x20 || (c >= 0x7F && c <= 0x9F)) {
+                    continue;
+                }
+                sb.Append(c);
+                prevSpace = (c == ' ');
+            }
+            return sb.ToString().Trim();
+        }
+
+        private static void TryReadFromShellPropertyStore(string filePath, AudioTrackMetadata meta) {
+            IPropertyStore store = null;
+            try {
+                Guid riid = IidPropertyStore;
+                int hr = SHGetPropertyStoreFromParsingName(filePath, IntPtr.Zero, 0u, ref riid, out store);
+                if (hr < 0 || store == null) {
+                    return;
+                }
+
+                string title = ReadPropString(store, ref PkeyTitle);
+                string artist = ReadPropString(store, ref PkeyArtist);
+                if (string.IsNullOrEmpty(artist)) {
+                    artist = ReadPropString(store, ref PkeyAlbumArtist);
+                }
+                string album = ReadPropString(store, ref PkeyAlbumTitle);
+                string genre = ReadPropString(store, ref PkeyGenre);
+                int trackNo = ReadPropInt(store, ref PkeyTrackNumber);
+                int year = ReadPropInt(store, ref PkeyYear);
+
+                if (string.IsNullOrEmpty(meta.Title) && !string.IsNullOrEmpty(title)) meta.Title = title;
+                if (string.IsNullOrEmpty(meta.Artist) && !string.IsNullOrEmpty(artist)) meta.Artist = artist;
+                if (string.IsNullOrEmpty(meta.Album) && !string.IsNullOrEmpty(album)) meta.Album = album;
+                if (string.IsNullOrEmpty(meta.Genre) && !string.IsNullOrEmpty(genre)) meta.Genre = genre;
+                if (meta.TrackNumber <= 0 && trackNo > 0) meta.TrackNumber = trackNo;
+                if (meta.Year <= 0 && year > 0) meta.Year = year;
+            } catch {
+                // FALL BACK TO DIRECT CONTAINER READERS ON HANDLER FAILURE
+            } finally {
+                if (store != null) {
+                    try { Marshal.ReleaseComObject(store); } catch { }
+                }
+            }
+        }
+
+        private static string ReadPropString(IPropertyStore store, ref PROPERTYKEY key) {
+            ShellPropVariant pv = new ShellPropVariant();
+            try {
+                if (store.GetValue(ref key, out pv) < 0) {
+                    return string.Empty;
+                }
+                if (pv.vt == 31 || pv.vt == 8) {
+                    return (pv.ptrVal != IntPtr.Zero) ? CleanTagValue(Marshal.PtrToStringUni(pv.ptrVal)) : string.Empty;
+                }
+                if (pv.vt == 30) {
+                    return (pv.ptrVal != IntPtr.Zero) ? CleanTagValue(Marshal.PtrToStringAnsi(pv.ptrVal)) : string.Empty;
+                }
+                if (pv.vt == 0x101F && pv.vecCount > 0 && pv.vecPtr != IntPtr.Zero) {
+                    int count = (int)Math.Min(pv.vecCount, 64u);
+                    List<string> parts = new List<string>(count);
+                    for (int i = 0; i < count; i++) {
+                        IntPtr itemPtr = Marshal.ReadIntPtr(pv.vecPtr, i * IntPtr.Size);
+                        if (itemPtr != IntPtr.Zero) {
+                            string itemStr = CleanTagValue(Marshal.PtrToStringUni(itemPtr));
+                            if (!string.IsNullOrEmpty(itemStr)) {
+                                parts.Add(itemStr);
+                            }
+                        }
+                    }
+                    return string.Join(", ", parts);
+                }
+                if (pv.vt == 19) return pv.uintVal.ToString();
+                if (pv.vt == 3) return pv.intVal.ToString();
+                return string.Empty;
+            } catch {
+                return string.Empty;
+            } finally {
+                try { PropVariantClear(ref pv); } catch { }
+            }
+        }
+
+        private static int ReadPropInt(IPropertyStore store, ref PROPERTYKEY key) {
+            ShellPropVariant pv = new ShellPropVariant();
+            try {
+                if (store.GetValue(ref key, out pv) < 0) {
+                    return 0;
+                }
+                if (pv.vt == 19) return (int)pv.uintVal;
+                if (pv.vt == 3) return Math.Max(0, pv.intVal);
+                if (pv.vt == 18) return (int)pv.ushortVal;
+                if (pv.vt == 2) return Math.Max(0, (int)pv.shortVal);
+                if (pv.vt == 31 || pv.vt == 8) {
+                    return ParseLeadingInt((pv.ptrVal != IntPtr.Zero) ? Marshal.PtrToStringUni(pv.ptrVal) : string.Empty);
+                }
+                return 0;
+            } catch {
+                return 0;
+            } finally {
+                try { PropVariantClear(ref pv); } catch { }
+            }
+        }
+
+        private static int ParseLeadingInt(string text) {
+            if (string.IsNullOrWhiteSpace(text)) {
+                return 0;
+            }
+            int slashIdx = text.IndexOf('/');
+            string token = (slashIdx > 0) ? text.Substring(0, slashIdx) : text;
+            int dashIdx = token.IndexOf('-');
+            if (dashIdx == 4) {
+                token = token.Substring(0, 4);
+            }
+            int parsed;
+            return int.TryParse(token.Trim(), out parsed) ? Math.Max(0, parsed) : 0;
+        }
+
+        private static void TryReadId3Fallback(string filePath, AudioTrackMetadata meta) {
+            try {
+                using (FileStream fs = new FileStream(filePath, FileMode.Open, FileAccess.Read, FileShare.ReadWrite)) {
+                    byte[] hdr = new byte[10];
+                    if (fs.Read(hdr, 0, 10) == 10 && hdr[0] == 0x49 && hdr[1] == 0x44 && hdr[2] == 0x33) {
+                        int verMajor = hdr[3];
+                        int tagSize = ((hdr[6] & 0x7F) << 21) | ((hdr[7] & 0x7F) << 14) | ((hdr[8] & 0x7F) << 7) | (hdr[9] & 0x7F);
+                        if (tagSize > 0 && tagSize <= 8388608) {
+                            byte[] tagBytes = new byte[tagSize];
+                            int totalRead = fs.Read(tagBytes, 0, tagSize);
+                            int pos = 0;
+                            if ((hdr[5] & 0x40) != 0 && totalRead >= 4) {
+                                int extSize = (verMajor == 4)
+                                    ? (((tagBytes[0] & 0x7F) << 21) | ((tagBytes[1] & 0x7F) << 14) | ((tagBytes[2] & 0x7F) << 7) | (tagBytes[3] & 0x7F))
+                                    : ((tagBytes[0] << 24) | (tagBytes[1] << 16) | (tagBytes[2] << 8) | tagBytes[3]);
+                                pos += Math.Max(4, extSize);
+                            }
+
+                            int frameHeaderLen = (verMajor == 2) ? 6 : 10;
+                            string albumArtistFallback = string.Empty;
+                            while (pos + frameHeaderLen <= totalRead) {
+                                if (tagBytes[pos] == 0) {
+                                    break;
+                                }
+                                string frameId;
+                                int frameSize;
+                                if (verMajor == 2) {
+                                    frameId = Encoding.ASCII.GetString(tagBytes, pos, 3);
+                                    frameSize = (tagBytes[pos + 3] << 16) | (tagBytes[pos + 4] << 8) | tagBytes[pos + 5];
+                                } else {
+                                    frameId = Encoding.ASCII.GetString(tagBytes, pos, 4);
+                                    frameSize = (verMajor == 4)
+                                        ? (((tagBytes[pos + 4] & 0x7F) << 21) | ((tagBytes[pos + 5] & 0x7F) << 14) | ((tagBytes[pos + 6] & 0x7F) << 7) | (tagBytes[pos + 7] & 0x7F))
+                                        : ((tagBytes[pos + 4] << 24) | (tagBytes[pos + 5] << 16) | (tagBytes[pos + 6] << 8) | tagBytes[pos + 7]);
+                                }
+                                pos += frameHeaderLen;
+                                if (frameSize <= 0 || pos + frameSize > totalRead) {
+                                    break;
+                                }
+                                string decoded = DecodeId3TextFrame(tagBytes, pos, frameSize);
+                                if (!string.IsNullOrEmpty(decoded)) {
+                                    if (frameId == "TIT2" || frameId == "TT2") {
+                                        if (string.IsNullOrEmpty(meta.Title)) meta.Title = decoded;
+                                    } else if (frameId == "TPE1" || frameId == "TP1") {
+                                        if (string.IsNullOrEmpty(meta.Artist)) meta.Artist = decoded;
+                                    } else if (frameId == "TPE2" || frameId == "TP2") {
+                                        if (string.IsNullOrEmpty(albumArtistFallback)) albumArtistFallback = decoded;
+                                    } else if (frameId == "TALB" || frameId == "TAL") {
+                                        if (string.IsNullOrEmpty(meta.Album)) meta.Album = decoded;
+                                    } else if (frameId == "TCON" || frameId == "TCO") {
+                                        if (string.IsNullOrEmpty(meta.Genre)) meta.Genre = decoded;
+                                    } else if (frameId == "TRCK" || frameId == "TRK") {
+                                        if (meta.TrackNumber == 0) meta.TrackNumber = ParseLeadingInt(decoded);
+                                    } else if (frameId == "TYER" || frameId == "TDRC" || frameId == "TYE") {
+                                        if (meta.Year == 0) meta.Year = ParseLeadingInt(decoded);
+                                    }
+                                }
+                                pos += frameSize;
+                            }
+                            if (string.IsNullOrEmpty(meta.Artist) && !string.IsNullOrEmpty(albumArtistFallback)) {
+                                meta.Artist = albumArtistFallback;
+                            }
+                        }
+                    }
+
+                    if ((string.IsNullOrEmpty(meta.Title) || string.IsNullOrEmpty(meta.Artist) || string.IsNullOrEmpty(meta.Album)) && fs.Length >= 128) {
+                        fs.Seek(-128, SeekOrigin.End);
+                        byte[] id3v1 = new byte[128];
+                        if (fs.Read(id3v1, 0, 128) == 128 && id3v1[0] == (byte)'T' && id3v1[1] == (byte)'A' && id3v1[2] == (byte)'G') {
+                            Encoding latin1 = Encoding.GetEncoding(28591);
+                            if (string.IsNullOrEmpty(meta.Title)) meta.Title = CleanTagValue(latin1.GetString(id3v1, 3, 30));
+                            if (string.IsNullOrEmpty(meta.Artist)) meta.Artist = CleanTagValue(latin1.GetString(id3v1, 33, 30));
+                            if (string.IsNullOrEmpty(meta.Album)) meta.Album = CleanTagValue(latin1.GetString(id3v1, 63, 30));
+                            if (meta.Year == 0) meta.Year = ParseLeadingInt(latin1.GetString(id3v1, 93, 4));
+                        }
+                    }
+                }
+            } catch {
+                // IGNORE MALFORMED ID3
+            }
+        }
+
+        private static string DecodeId3TextFrame(byte[] buf, int offset, int length) {
+            if (length <= 1) {
+                return string.Empty;
+            }
+            byte enc = buf[offset];
+            int textOffset = offset + 1;
+            int textLen = length - 1;
+            Encoding decoder;
+            if (enc == 0) {
+                decoder = Encoding.GetEncoding(28591);
+            } else if (enc == 1) {
+                if (textLen >= 2 && buf[textOffset] == 0xFE && buf[textOffset + 1] == 0xFF) {
+                    decoder = Encoding.BigEndianUnicode;
+                    textOffset += 2;
+                    textLen -= 2;
+                } else if (textLen >= 2 && buf[textOffset] == 0xFF && buf[textOffset + 1] == 0xFE) {
+                    decoder = Encoding.Unicode;
+                    textOffset += 2;
+                    textLen -= 2;
+                } else {
+                    decoder = Encoding.Unicode;
+                }
+            } else if (enc == 2) {
+                decoder = Encoding.BigEndianUnicode;
+            } else {
+                decoder = Encoding.UTF8;
+            }
+
+            if (textLen <= 0) {
+                return string.Empty;
+            }
+            return CleanTagValue(decoder.GetString(buf, textOffset, textLen));
+        }
+
+        private static void TryReadFlacFallback(string filePath, AudioTrackMetadata meta) {
+            try {
+                using (FileStream fs = new FileStream(filePath, FileMode.Open, FileAccess.Read, FileShare.ReadWrite)) {
+                    byte[] magic = new byte[4];
+                    if (fs.Read(magic, 0, 4) != 4 || magic[0] != (byte)'f' || magic[1] != (byte)'L' || magic[2] != (byte)'a' || magic[3] != (byte)'C') {
+                        return;
+                    }
+                    byte[] blkHdr = new byte[4];
+                    bool isLast = false;
+                    while (!isLast && fs.Read(blkHdr, 0, 4) == 4) {
+                        isLast = (blkHdr[0] & 0x80) != 0;
+                        int blockType = blkHdr[0] & 0x7F;
+                        int blockLen = (blkHdr[1] << 16) | (blkHdr[2] << 8) | blkHdr[3];
+                        if (blockLen < 0 || blockLen > 4194304) {
+                            break;
+                        }
+                        if (blockType == 4 && blockLen >= 8) {
+                            byte[] commentBuf = new byte[blockLen];
+                            if (fs.Read(commentBuf, 0, blockLen) != blockLen) {
+                                break;
+                            }
+                            int vendorLen = BitConverter.ToInt32(commentBuf, 0);
+                            int p = 4 + Math.Max(0, vendorLen);
+                            if (p + 4 <= blockLen) {
+                                uint commentCount = BitConverter.ToUInt32(commentBuf, p);
+                                p += 4;
+                                string albumArtistFallback = string.Empty;
+                                for (uint c = 0; c < commentCount && p + 4 <= blockLen; c++) {
+                                    int itemLen = BitConverter.ToInt32(commentBuf, p);
+                                    p += 4;
+                                    if (itemLen <= 0 || p + itemLen > blockLen) {
+                                        break;
+                                    }
+                                    string entry = Encoding.UTF8.GetString(commentBuf, p, itemLen);
+                                    p += itemLen;
+                                    int eq = entry.IndexOf('=');
+                                    if (eq <= 0) {
+                                        continue;
+                                    }
+                                    string k = entry.Substring(0, eq).Trim().ToUpperInvariant();
+                                    string v = CleanTagValue(entry.Substring(eq + 1));
+                                    if (string.IsNullOrEmpty(v)) {
+                                        continue;
+                                    }
+                                    if (k == "TITLE" && string.IsNullOrEmpty(meta.Title)) meta.Title = v;
+                                    else if (k == "ARTIST" && string.IsNullOrEmpty(meta.Artist)) meta.Artist = v;
+                                    else if (k == "ALBUMARTIST" && string.IsNullOrEmpty(albumArtistFallback)) albumArtistFallback = v;
+                                    else if (k == "ALBUM" && string.IsNullOrEmpty(meta.Album)) meta.Album = v;
+                                    else if (k == "GENRE" && string.IsNullOrEmpty(meta.Genre)) meta.Genre = v;
+                                    else if (k == "TRACKNUMBER" && meta.TrackNumber == 0) meta.TrackNumber = ParseLeadingInt(v);
+                                    else if ((k == "DATE" || k == "YEAR") && meta.Year == 0) meta.Year = ParseLeadingInt(v);
+                                }
+                                if (string.IsNullOrEmpty(meta.Artist) && !string.IsNullOrEmpty(albumArtistFallback)) {
+                                    meta.Artist = albumArtistFallback;
+                                }
+                            }
+                            break;
+                        } else {
+                            fs.Seek(blockLen, SeekOrigin.Current);
+                        }
+                    }
+                }
+            } catch {
+                // IGNORE MALFORMED FLAC VORBIS COMMENTS
+            }
+        }
+
+        private static void TryReadWavInfoFallback(string filePath, AudioTrackMetadata meta) {
+            try {
+                using (FileStream fs = new FileStream(filePath, FileMode.Open, FileAccess.Read, FileShare.ReadWrite)) {
+                    byte[] riff = new byte[12];
+                    if (fs.Read(riff, 0, 12) != 12) {
+                        return;
+                    }
+                    if (riff[0] != (byte)'R' || riff[1] != (byte)'I' || riff[2] != (byte)'F' || riff[3] != (byte)'F' ||
+                        riff[8] != (byte)'W' || riff[9] != (byte)'A' || riff[10] != (byte)'V' || riff[11] != (byte)'E') {
+                        return;
+                    }
+                    byte[] hdr = new byte[8];
+                    while (fs.Position + 8 <= fs.Length && fs.Read(hdr, 0, 8) == 8) {
+                        string chunkId = Encoding.ASCII.GetString(hdr, 0, 4);
+                        uint chunkSize = BitConverter.ToUInt32(hdr, 4);
+                        long chunkDataStart = fs.Position;
+                        long nextPos = chunkDataStart + chunkSize + (chunkSize & 1u);
+                        if (chunkId == "LIST" && chunkSize >= 4 && chunkSize <= 1048576) {
+                            long listEnd = Math.Min(fs.Length, chunkDataStart + chunkSize);
+                            byte[] listType = new byte[4];
+                            if (fs.Read(listType, 0, 4) == 4 && Encoding.ASCII.GetString(listType, 0, 4) == "INFO") {
+                                while (fs.Position + 8 <= listEnd) {
+                                    if (fs.Read(hdr, 0, 8) != 8) break;
+                                    string subId = Encoding.ASCII.GetString(hdr, 0, 4);
+                                    uint subSize = BitConverter.ToUInt32(hdr, 4);
+                                    long subDataStart = fs.Position;
+                                    long subNext = subDataStart + subSize + (subSize & 1u);
+                                    if (subSize > 0 && subSize <= 65536 && subDataStart + subSize <= listEnd) {
+                                        byte[] valBuf = new byte[subSize];
+                                        if (fs.Read(valBuf, 0, (int)subSize) == (int)subSize) {
+                                            string val = DecodeWavInfoString(valBuf);
+                                            if (subId == "INAM" && string.IsNullOrEmpty(meta.Title)) meta.Title = val;
+                                            else if (subId == "IART" && string.IsNullOrEmpty(meta.Artist)) meta.Artist = val;
+                                            else if (subId == "IPRD" && string.IsNullOrEmpty(meta.Album)) meta.Album = val;
+                                            else if (subId == "IGNR" && string.IsNullOrEmpty(meta.Genre)) meta.Genre = val;
+                                            else if (subId == "ICRD" && meta.Year == 0) meta.Year = ParseLeadingInt(val);
+                                            else if ((subId == "ITRK" || subId == "IPRT") && meta.TrackNumber == 0) meta.TrackNumber = ParseLeadingInt(val);
+                                        }
+                                    }
+                                    if (subNext < subDataStart || subNext > nextPos) break;
+                                    fs.Seek(subNext, SeekOrigin.Begin);
+                                }
+                            }
+                        }
+                        if (nextPos < chunkDataStart || nextPos > fs.Length) break;
+                        fs.Seek(nextPos, SeekOrigin.Begin);
+                    }
+                }
+            } catch {
+                // IGNORE MALFORMED WAV LIST/INFO
+            }
+        }
+
+        private static string DecodeWavInfoString(byte[] rawBytes) {
+            if (rawBytes == null || rawBytes.Length == 0) {
+                return string.Empty;
+            }
+            int len = rawBytes.Length;
+            while (len > 0 && rawBytes[len - 1] == 0) {
+                len--;
+            }
+            if (len <= 0) {
+                return string.Empty;
+            }
+            try {
+                UTF8Encoding strictUtf8 = new UTF8Encoding(false, true);
+                return CleanTagValue(strictUtf8.GetString(rawBytes, 0, len));
+            } catch {
+                return CleanTagValue(Encoding.GetEncoding(1252).GetString(rawBytes, 0, len));
+            }
         }
     }
 }
@@ -4830,5 +5391,13 @@ Class MMEqualizerEngineNative {
         [Type]$GraphicsType = 'PSBoombox.NativeTerminalGraphics' -AS [Type]
 
         Return $GraphicsType::ParseProbeResponse($RawResponse)
+    }
+
+    Static [Object]ReadAudioMetadata(
+        [String]$FilePath
+    ) {
+        [Type]$MetadataType = 'PSBoombox.NativeAudioMetadata' -AS [Type]
+
+        Return $MetadataType::Read($FilePath)
     }
 }

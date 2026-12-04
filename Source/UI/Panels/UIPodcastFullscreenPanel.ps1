@@ -233,7 +233,7 @@ Class UIPodcastFullscreenPanel {
         If($this.Dirty -EQ $true) {
             # DRAW TOP HEADER BAR
             [String]$TopTitle = ($null -NE $Feed) ? "Now Playing Podcast: $($Feed.Title)" : 'Now Playing Podcast'
-            [String]$ClippedH = (Format-TruncatedText $TopTitle ($this.LayoutWidth - 4)).PadRight(($this.LayoutWidth - 4), ' ')
+            [String]$ClippedH = Format-PaddedText $TopTitle ($this.LayoutWidth - 4)
 
             $Out.CompositeActual.Add(
                 [ATString]@{
@@ -261,13 +261,13 @@ Class UIPodcastFullscreenPanel {
             [TrueColor]$SrcColor   = ($IsDownloaded -EQ $true) ? [ColorLibrary]::BoomboxPodcastDownloaded : [ColorLibrary]::BoomboxPodcastStreaming
             [String]$SrcPrefix     = 'Source  : '
             [Int]$SrcValWidth      = [Math]::Max(1, ($this.MetaWidth - $SrcPrefix.Length))
-            [String]$SrcValTxt     = (Format-TruncatedText $SrcVal $SrcValWidth).PadRight($SrcValWidth, ' ')
+            [String]$SrcValTxt     = Format-PaddedText $SrcVal $SrcValWidth
 
-            [String]$Row3Txt  = (Format-TruncatedText "Show    : $($ShowVal)" $this.MetaWidth).PadRight($this.MetaWidth, ' ')
-            [String]$Row4Txt  = (Format-TruncatedText "Episode : $($EpVal)" $this.MetaWidth).PadRight($this.MetaWidth, ' ')
-            [String]$Row5Txt  = (Format-TruncatedText "Author  : $($AuthVal)" $this.MetaWidth).PadRight($this.MetaWidth, ' ')
-            [String]$Row6Txt  = (Format-TruncatedText "Date    : $($DateVal)" $this.MetaWidth).PadRight($this.MetaWidth, ' ')
-            [String]$Row10Txt = (Format-TruncatedText 'Show Notes:' ($this.MetaWidth - 2)).PadRight(($this.MetaWidth - 2), ' ')
+            [String]$Row3Txt  = Format-PaddedText "Show    : $($ShowVal)" $this.MetaWidth
+            [String]$Row4Txt  = Format-PaddedText "Episode : $($EpVal)" $this.MetaWidth
+            [String]$Row5Txt  = Format-PaddedText "Author  : $($AuthVal)" $this.MetaWidth
+            [String]$Row6Txt  = Format-PaddedText "Date    : $($DateVal)" $this.MetaWidth
+            [String]$Row10Txt = Format-PaddedText 'Show Notes:' ($this.MetaWidth - 2)
 
             $Out.CompositeActual.Add([ATString]@{ Prefix = [ATStringPrefix]@{ ForegroundColor = [ATForegroundColor24]::new([ColorLibrary]::BoomboxPodcastMetaLabel); Coordinates = [ATCoordinates]::new(3, $this.MetaLeftCol) }; UserData = "$($Row3Txt)"; UseATReset = $true })
             $Out.CompositeActual.Add([ATString]@{ Prefix = [ATStringPrefix]@{ ForegroundColor = [ATForegroundColor24]::new([ColorLibrary]::BoomboxPodcastMetaValue); Coordinates = [ATCoordinates]::new(4, $this.MetaLeftCol) }; UserData = "$($Row4Txt)"; UseATReset = $true })
@@ -323,7 +323,7 @@ Class UIPodcastFullscreenPanel {
             For([Int]$R = 0; $R -LT $this.NotesVisibleRows; $R++) {
                 [Int]$LineIdx  = $this.NotesScrollOffset + $R
                 [String]$LineT = ($LineIdx -LT $this.WrappedNotes.Count) ? $this.WrappedNotes[$LineIdx] : ''
-                [String]$PadL  = (Format-TruncatedText $LineT $NotesW).PadRight($NotesW, ' ')
+                [String]$PadL  = Format-PaddedText $LineT $NotesW
 
                 $Out.CompositeActual.Add(
                     [ATString]@{

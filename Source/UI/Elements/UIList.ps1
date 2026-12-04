@@ -253,8 +253,10 @@ Class UIList : UIBase {
 
         $Item.MaxDisplayWidth = $this.GetEffectiveItemWidth()
 
-        If($Item.LabelText.Length -GT $this.MaxItemWidth) {
-            $this.MaxItemWidth = $Item.LabelText.Length
+        [Int]$LabelCells = Get-TerminalDisplayWidth $Item.LabelText
+
+        If($LabelCells -GT $this.MaxItemWidth) {
+            $this.MaxItemWidth = $LabelCells
         }
 
         If($this.IsActive() -EQ $true) {
@@ -309,8 +311,10 @@ Class UIList : UIBase {
 
             $Item.MaxDisplayWidth = $EffectiveWidth
 
-            If($Item.LabelText.Length -GT $this.MaxItemWidth) {
-                $this.MaxItemWidth = $Item.LabelText.Length
+            [Int]$LabelCells = Get-TerminalDisplayWidth $Item.LabelText
+
+            If($LabelCells -GT $this.MaxItemWidth) {
+                $this.MaxItemWidth = $LabelCells
             }
 
             If($this.SelectedIndex -LT 0) {
@@ -557,8 +561,10 @@ Class UIList : UIBase {
             [Int]$ComputedMaxWidth = 0
 
             Foreach($Item in $this.Items) {
-                If($Item.LabelText.Length -GT $ComputedMaxWidth) {
-                    $ComputedMaxWidth = $Item.LabelText.Length
+                [Int]$LabelCells = Get-TerminalDisplayWidth $Item.LabelText
+
+                If($LabelCells -GT $ComputedMaxWidth) {
+                    $ComputedMaxWidth = $LabelCells
                 }
             }
 

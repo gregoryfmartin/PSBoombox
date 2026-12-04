@@ -256,7 +256,7 @@ Class MMRadioService {
         $this.LastError           = ''
 
         If($null -NE $this.NativeEngine) {
-            $this.NativeEngine.SetStreamTitle('')
+            $this.NativeEngine.SetStreamTrackMetadata('', '', '', '')
         }
 
         $this.NotifyStateChanged()
@@ -317,6 +317,8 @@ Class MMRadioService {
         $this.EndHandledForCurrentTrack = $false
         $this.LastError                 = ''
 
+        [MMMetadataService]::PopulateTrackMetadata($Selected)
+
         $this.NativeEngine.SetVolume($this.Volume.Value, $this.IsMuted)
         $this.ApplyEqualizerFromService()
 
@@ -329,6 +331,8 @@ Class MMRadioService {
 
             Return $false
         }
+
+        $this.NativeEngine.SetStreamTrackMetadata($Selected.DisplayName, $Selected.Artist, $Selected.Title, $Selected.Album)
 
         $this.PlaybackState    = [PlaybackState]::Playing
         $this.DurationMs       = [Math]::Max(0, [Int]$this.NativeEngine.DurationMs)
@@ -398,7 +402,7 @@ Class MMRadioService {
     [Void]Stop() {
         If($null -NE $this.NativeEngine) {
             $this.NativeEngine.Stop()
-            $this.NativeEngine.SetStreamTitle('')
+            $this.NativeEngine.SetStreamTrackMetadata('', '', '', '')
         }
 
         $this.PlaybackState             = [PlaybackState]::Stopped
@@ -591,7 +595,13 @@ Class MMRadioService {
         $this.ActiveWebUrl             = ($Cfg.EnableWebPlayer -EQ $true) ? "http://$($DisplayHost):$($BoundPort)/" : ''
 
         If($null -NE $this.CurrentTrack) {
-            $this.NativeEngine.SetStreamTitle($this.CurrentTrack.DisplayName)
+            [MMMetadataService]::PopulateTrackMetadata($this.CurrentTrack)
+            $this.NativeEngine.SetStreamTrackMetadata(
+                $this.CurrentTrack.DisplayName,
+                $this.CurrentTrack.Artist,
+                $this.CurrentTrack.Title,
+                $this.CurrentTrack.Album
+            )
         }
 
         $this.NotifyStateChanged()

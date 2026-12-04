@@ -204,7 +204,7 @@ Class UIButton : UIBase {
         [ATStringComposite]$Composite = [ATStringComposite]::new()
         [String]$LeftText             = "$([UIButton]::LeftBracket) "
         [String]$RightText            = " $([UIButton]::RightBracket)"
-        [Int]$RenderedLength          = $LeftText.Length + $this.LabelText.Length + $RightText.Length
+        [Int]$RenderedLength          = (Get-TerminalDisplayWidth $LeftText) + (Get-TerminalDisplayWidth $this.LabelText) + (Get-TerminalDisplayWidth $RightText)
         [TrueColor]$BracketColor      = [ColorLibrary]::UIButtonInactive
 
         If($this.IsFocused() -EQ $true) {

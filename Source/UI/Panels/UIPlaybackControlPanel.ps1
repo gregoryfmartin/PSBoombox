@@ -317,7 +317,7 @@ Class UIPlaybackControlPanel : UIPanel {
             }
         }
 
-        [String]$PaddedEqBadge = $RawEqBadge.PadLeft(13, ' ')
+        [String]$PaddedEqBadge = Format-LeftPaddedText $RawEqBadge 13
 
         If($this.EqBadgeLabel.UserData -NE $PaddedEqBadge) {
             $this.EqBadgeLabel.SetText($PaddedEqBadge)
@@ -465,7 +465,7 @@ Class UIPlaybackControlPanel : UIPanel {
             $EqColor             = [ColorLibrary]::BoomboxEqActive
         }
 
-        [String]$PaddedEqBadge = $RawEqBadge.PadLeft(13, ' ')
+        [String]$PaddedEqBadge = Format-LeftPaddedText $RawEqBadge 13
 
         If($this.EqBadgeLabel.UserData -NE $PaddedEqBadge) {
             $this.EqBadgeLabel.SetText($PaddedEqBadge)

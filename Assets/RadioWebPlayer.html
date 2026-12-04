@@ -214,10 +214,17 @@
             text-overflow: ellipsis;
         }
 
-        .stream-specs {
-            margin-top: 7px;
-            font-size: 0.74rem;
+        .now-playing-album {
+            margin-top: 6px;
+            font-size: 0.76rem;
             color: var(--text-secondary);
+            white-space: nowrap;
+            overflow: hidden;
+            text-overflow: ellipsis;
+        }
+
+        .now-playing-album:empty {
+            display: none;
         }
 
         .viz-frame {
@@ -400,9 +407,7 @@
         <section class="now-playing-box">
             <div class="section-kicker">Now Playing</div>
             <div id="nowPlaying" class="now-playing-title">{{NOW_PLAYING}}</div>
-            <div class="stream-specs">
-                AAC-ADTS &middot; 44.1 kHz &middot; <span id="bitrateReadout">{{BITRATE_KBPS}}</span> kbps
-            </div>
+            <div id="nowPlayingAlbum" class="now-playing-album">{{NOW_PLAYING_ALBUM}}</div>
         </section>
 
         <section class="viz-frame" aria-label="Audio Spectrum Visualizer">
@@ -441,8 +446,8 @@
             const volReadout = document.getElementById("volReadout");
             const connState = document.getElementById("connState");
             const nowPlaying = document.getElementById("nowPlaying");
+            const nowPlayingAlbum = document.getElementById("nowPlayingAlbum");
             const stationName = document.getElementById("stationName");
-            const bitrateReadout = document.getElementById("bitrateReadout");
             const livePill = document.getElementById("livePill");
             const liveText = document.getElementById("liveText");
             const canvas = document.getElementById("vizCanvas");
@@ -658,9 +663,9 @@
                         nowPlaying.textContent = (data.nowPlaying && data.nowPlaying.length > 0)
                             ? data.nowPlaying
                             : "Idle / Ready";
-                        if (typeof data.bitrateKbps === "number") {
-                            bitrateReadout.textContent = String(data.bitrateKbps);
-                        }
+                        nowPlayingAlbum.textContent = (data.trackAlbum && data.trackAlbum.length > 0)
+                            ? data.trackAlbum
+                            : "";
                         const onAir = Boolean(data.isOnAir);
                         setOnAirState(onAir);
                         if (!onAir) {

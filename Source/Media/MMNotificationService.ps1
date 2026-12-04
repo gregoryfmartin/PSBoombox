@@ -143,6 +143,8 @@ Class MMNotificationService {
         $this.SharedState = [Hashtable]::Synchronized(@{
             PendingAction           = 'None'
             PendingTrackName        = ''
+            PendingLine2            = 'Now Playing'
+            PendingLine3            = ''
             PendingSequence         = [Int64]0
             HasPendingOrActiveToast = $false
             HasActiveToast          = $false
@@ -210,6 +212,8 @@ Class MMNotificationService {
                 [String]$Action    = 'None'
                 [Int64]$Seq        = 0
                 [String]$TrackName = ''
+                [String]$Line2     = 'Now Playing'
+                [String]$Line3     = ''
 
                 [System.Threading.Monitor]::Enter($SyncLock)
 
@@ -217,6 +221,8 @@ Class MMNotificationService {
                     $Action    = [String]$SharedState['PendingAction']
                     $Seq       = [Int64]$SharedState['PendingSequence']
                     $TrackName = [String]$SharedState['PendingTrackName']
+                    $Line2     = [String]$SharedState['PendingLine2']
+                    $Line3     = [String]$SharedState['PendingLine3']
                 } Finally {
                     [System.Threading.Monitor]::Exit($SyncLock)
                 }
@@ -265,6 +271,8 @@ Class MMNotificationService {
                         [String]$CurAction = 'None'
                         [Int64]$CurSeq     = 0
                         [String]$CurTrack  = ''
+                        [String]$CurLine2  = 'Now Playing'
+                        [String]$CurLine3  = ''
 
                         [System.Threading.Monitor]::Enter($SyncLock)
 
@@ -272,6 +280,8 @@ Class MMNotificationService {
                             $CurAction = [String]$SharedState['PendingAction']
                             $CurSeq    = [Int64]$SharedState['PendingSequence']
                             $CurTrack  = [String]$SharedState['PendingTrackName']
+                            $CurLine2  = [String]$SharedState['PendingLine2']
+                            $CurLine3  = [String]$SharedState['PendingLine3']
                         } Finally {
                             [System.Threading.Monitor]::Exit($SyncLock)
                         }
@@ -288,6 +298,8 @@ Class MMNotificationService {
 
                         $Seq       = $CurSeq
                         $TrackName = $CurTrack
+                        $Line2     = $CurLine2
+                        $Line3     = $CurLine3
                     }
 
                     If($Action -NE 'Notify') {
@@ -311,9 +323,11 @@ Class MMNotificationService {
                         Continue
                     }
 
+                    [String]$ResolvedLine2  = ($Line2.Length -GT 0) ? $Line2 : 'Now Playing'
+                    [String]$ResolvedLine3  = ($Line3.Length -GT 0) ? $Line3 : $TrackName
                     [String]$IconFile       = [String]$SharedState['IconPath']
                     [Hashtable]$ToastParams = @{
-                        Text             = @('PSBoombox', 'Now Playing', $TrackName)
+                        Text             = @('PSBoombox', $ResolvedLine2, $ResolvedLine3)
                         Silent           = $true
                         UniqueIdentifier = $UniqueId
                     }
@@ -392,6 +406,29 @@ Class MMNotificationService {
         }
     }
 
+    [String[]]BuildNotificationLines(
+        [MMTrackInfo]$Track
+    ) {
+        If($null -EQ $Track) {
+            Return [String[]]@('PSBoombox', 'Now Playing', '')
+        }
+
+        If($Track.HasFullNotificationMetadata() -EQ $true) {
+            [String]$ArtistAlbumLine = "$($Track.Artist.Trim()) - $($Track.Album.Trim())"
+            [String]$TitleLine       = $Track.Title.Trim()
+
+            Return [String[]]@('PSBoombox', $ArtistAlbumLine, $TitleLine)
+        }
+
+        [String]$FallbackName = ($Track.IsPodcastTrack -EQ $true) ? $Track.DisplayName.Trim() : $Track.FileName.Trim()
+
+        If($FallbackName.Length -EQ 0) {
+            $FallbackName = ($null -NE $Track.DisplayName) ? $Track.DisplayName.Trim() : ''
+        }
+
+        Return [String[]]@('PSBoombox', 'Now Playing', $FallbackName)
+    }
+
     [Void]NotifyTrackChange(
         [MMTrackInfo]$Track
     ) {
@@ -407,17 +444,21 @@ Class MMNotificationService {
 
         $this.LastNotifiedTrackPath = $TrackPath
 
-        [String]$TrackName = (($null -NE $Track.DisplayName) -AND ($Track.DisplayName.Trim().Length -GT 0)) ? $Track.DisplayName.Trim() : $Track.FileName
+        [MMMetadataService]::PopulateTrackMetadata($Track)
+
+        [String[]]$ToastLines = $this.BuildNotificationLines($Track)
+        [String]$Line2        = $ToastLines[1]
+        [String]$Line3        = $ToastLines[2]
 
         If($null -NE $this.DispatchOverride) {
             $null = $this.DispatchOverride.Invoke(
                 'Notify',
-                $TrackName,
+                $Line3,
                 @{
                     UniqueIdentifier = [MMNotificationService]::UniqueIdentifier
                     Silent           = $true
                     IconPath         = $this.IconPath
-                    Lines            = @('PSBoombox', 'Now Playing', $TrackName)
+                    Lines            = $ToastLines
                 }
             )
 
@@ -432,7 +473,9 @@ Class MMNotificationService {
 
         Try {
             $this.SharedState['PendingAction']           = 'Notify'
-            $this.SharedState['PendingTrackName']        = $TrackName
+            $this.SharedState['PendingTrackName']        = $Line3
+            $this.SharedState['PendingLine2']            = $Line2
+            $this.SharedState['PendingLine3']            = $Line3
             $this.SharedState['PendingSequence']         = ([Int64]$this.SharedState['PendingSequence']) + 1
             $this.SharedState['HasPendingOrActiveToast'] = $true
         } Finally {
@@ -473,6 +516,8 @@ Class MMNotificationService {
             If(([Boolean]$this.SharedState['HasPendingOrActiveToast'] -EQ $true) -OR ([Boolean]$this.SharedState['HasActiveToast'] -EQ $true) -OR ([String]$this.SharedState['PendingAction'] -EQ 'Notify')) {
                 $this.SharedState['PendingAction']    = 'Dismiss'
                 $this.SharedState['PendingTrackName'] = ''
+                $this.SharedState['PendingLine2']     = 'Now Playing'
+                $this.SharedState['PendingLine3']     = ''
                 $this.SharedState['PendingSequence']  = ([Int64]$this.SharedState['PendingSequence']) + 1
                 $ShouldSignal                         = $true
             }
@@ -510,6 +555,8 @@ Class MMNotificationService {
             Try {
                 $this.SharedState['PendingAction']    = 'Shutdown'
                 $this.SharedState['PendingTrackName'] = ''
+                $this.SharedState['PendingLine2']     = 'Now Playing'
+                $this.SharedState['PendingLine3']     = ''
                 $this.SharedState['PendingSequence']  = ([Int64]$this.SharedState['PendingSequence']) + 1
             } Finally {
                 [Monitor]::Exit($this.SyncLock)

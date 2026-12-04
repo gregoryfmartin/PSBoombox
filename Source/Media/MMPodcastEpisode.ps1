@@ -114,11 +114,13 @@ Class MMPodcastEpisode {
         [MMTrackInfo]$Track     = [MMTrackInfo]::new()
         [String]$Ext            = $this.InferExtension()
 
-        $Track.FullPath    = $ResolvedSource
-        $Track.FileName    = "$($DisplayTitle)$($Ext)"
-        $Track.DisplayName = $DisplayTitle
-        $Track.Extension   = $Ext
-        $Track.DurationMs  = $this.DurationMs
+        $Track.FullPath       = $ResolvedSource
+        $Track.FileName       = "$($DisplayTitle)$($Ext)"
+        $Track.DisplayName    = $DisplayTitle
+        $Track.Extension      = $Ext
+        $Track.DurationMs     = $this.DurationMs
+        $Track.IsPodcastTrack = $true
+        $Track.MetadataLoaded = $true
 
         Return $Track
     }

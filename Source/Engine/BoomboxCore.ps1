@@ -823,7 +823,7 @@ Class BoomboxCore : AppCore {
             )
 
             [String]$RawTitle = ($null -NE $Episode) ? $Episode.Title : 'episode'
-            [String]$Title    = ($RawTitle.Length -GT 32) ? "$($RawTitle.Substring(0, 29))..." : $RawTitle
+            [String]$Title    = $SelfCore.TruncateDisplayText($RawTitle, 32)
             $SelfCore.FooterPanel.SetStatus("Downloading '$($Title)'... $($Percent)%")
         }.GetNewClosure()
 
@@ -2881,5 +2881,12 @@ Class BoomboxCore : AppCore {
         }
 
         ([AppCore]$this).Cleanup()
+    }
+
+    [String]TruncateDisplayText(
+        [String]$Text,
+        [Int]$MaxWidth
+    ) {
+        Return Format-TruncatedText $Text $MaxWidth
     }
 }

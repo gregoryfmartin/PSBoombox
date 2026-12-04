@@ -225,11 +225,13 @@ Class UIListItem : UIBase {
         [String]$DisplayText = "$($PrefixGlyph)$($this.LabelText)"
 
         If($this.MaxDisplayWidth -GT 0) {
-            [String]$Clipped = Format-TruncatedText $DisplayText $this.MaxDisplayWidth
-            $this.UserData   = $Clipped.PadRight($this.MaxDisplayWidth, ' ')
+            $this.UserData = Format-PaddedText $DisplayText $this.MaxDisplayWidth
             $this.SetBlankSize($this.MaxDisplayWidth)
         } Else {
-            $this.SetUserData($DisplayText)
+            [String]$Sanitized = Remove-TerminalControlChars $DisplayText
+            [Int]$DisplayCells = Get-TerminalDisplayWidth $Sanitized
+            $this.UserData     = $Sanitized
+            $this.SetBlankSize($DisplayCells)
         }
 
         $this.Dirty = $true

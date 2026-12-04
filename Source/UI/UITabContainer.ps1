@@ -110,7 +110,7 @@ Class UITabContainer : UIContainer {
         [Int]$TargetColumn = $this.LeftTop.Column.Value + 2
 
         If(($this.TabAlignment -EQ [UITabAlignment]::Top) -AND ($this.UseTitle -EQ $true) -AND ($this.Title.Length -GT 0)) {
-            $TargetColumn = $this.LeftTop.Column.Value + $this.Title.Length + 4
+            $TargetColumn = $this.LeftTop.Column.Value + (Get-TerminalDisplayWidth $this.Title) + 4
         }
 
         $this.TabGroup.DrawCoordinates = [ATCoordinates]::new($TargetRow, $TargetColumn)

@@ -104,7 +104,20 @@ Class UIPlaylistPanel : UIPanel {
         [Int]$PlayingIndex
     ) {
         For([Int]$Idx = 0; $Idx -LT $this.PlaylistList.Items.Count; $Idx++) {
-            $this.PlaylistList.Items[$Idx].SetPlaying(($Idx -EQ $PlayingIndex))
+            [UIListItem]$Item  = $this.PlaylistList.Items[$Idx]
+            [MMTrackInfo]$Trk  = $Item.Tag -AS [MMTrackInfo]
+
+            If($null -NE $Trk) {
+                [String]$NumStr   = ($Idx + 1).ToString('00')
+                [String]$Expected = "$($NumStr). $($Trk.DisplayName)"
+
+                If($Item.LabelText -NE $Expected) {
+                    $Item.SetLabel($Expected)
+                    $this.PlaylistList.Dirty = $true
+                }
+            }
+
+            $Item.SetPlaying(($Idx -EQ $PlayingIndex))
         }
     }
 }

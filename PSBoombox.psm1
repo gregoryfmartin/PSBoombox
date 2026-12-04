@@ -78,6 +78,7 @@ Foreach($EnumFile in (Get-ChildItem -Path $Script:DirEnums -Filter '*.ps1' | Sor
 . "$($Script:DirMedia)/MMTrackInfo.ps1"
 . "$($Script:DirMedia)/MMDirectoryEntry.ps1"
 . "$($Script:DirMedia)/MMDirectoryService.ps1"
+. "$($Script:DirMedia)/MMMetadataService.ps1"
 . "$($Script:DirMedia)/MMPlaylist.ps1"
 . "$($Script:DirMedia)/MMPlaylistFileService.ps1"
 . "$($Script:DirMedia)/MMMediaPlayer.ps1"

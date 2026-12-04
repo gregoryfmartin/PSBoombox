@@ -3864,11 +3864,16 @@ Export-ModuleMember -Function 'New-BurntToastNotification', 'Remove-BTNotificati
                 Assert-True ($Html.Contains('setOnAirState(false)')) 'Web player must flip On-Air pill to Off-Air when broadcast stops'
                 Assert-True ($Html.Contains('Broadcast is off-air')) 'Web player must display Off-Air connection state when server stops'
                 Assert-True ($Html.Contains('audio.addEventListener("ended"')) 'Web player must handle audio stream ended event on broadcast stop'
+                Assert-True ($Html.Contains('id="nowPlayingAlbum"')) 'Web player must display album line container in Now Playing box'
+                Assert-False ($Html.Contains('class="stream-specs"') -OR $Html.Contains('id="bitrateReadout"')) 'Web player must remove format/sample-rate/kbps stream-specs line'
 
                 [String]$JsonRaw = $Http.GetStringAsync("http://127.0.0.1:$($WPort)/status.json").GetAwaiter().GetResult()
                 [Object]$StatusObj = $JsonRaw | ConvertFrom-Json -ErrorAction Stop
                 Assert-Equal $StatusObj.stationName 'PSBoombox Branded FM' 'status.json must return stationName'
                 Assert-Equal $StatusObj.nowPlaying 'web_track.wav' 'status.json must return nowPlaying track'
+                Assert-True ($null -NE $StatusObj.PSObject.Properties['trackArtist']) 'status.json must include trackArtist field'
+                Assert-True ($null -NE $StatusObj.PSObject.Properties['trackTitle']) 'status.json must include trackTitle field'
+                Assert-True ($null -NE $StatusObj.PSObject.Properties['trackAlbum']) 'status.json must include trackAlbum field'
                 Assert-True ([Boolean]$StatusObj.isOnAir) 'status.json must report isOnAir=true'
                 Assert-Equal ([Int]$StatusObj.bitrateKbps) 128 'status.json must return bitrateKbps'
                 Assert-False ([Boolean]$StatusObj.hasBackground) 'status.json must report hasBackground=false when bg missing'
@@ -4146,6 +4151,550 @@ Export-ModuleMember -Function 'New-BurntToastNotification', 'Remove-BTNotificati
             [PBConfigService]::ConfigDirectoryOverride = $PrevCfgOv
             If([Directory]::Exists($FsmRoot) -EQ $true) {
                 Remove-Item -Path $FsmRoot -Recurse -Force -ErrorAction SilentlyContinue
+            }
+        }
+    }
+
+    & $InvokeCase -Name 'Audio Metadata Reader (MP3 ID3v2, FLAC Vorbis, WAV INFO) and Conditional Display / BurntToast' -Body {
+        [MMMetadataService]::ClearCache()
+
+        [String]$MetaRoot = Join-Path ([Path]::GetTempPath()) "PSBoombox_MetaTest_$([Guid]::NewGuid().ToString('N'))"
+        [String]$MetaCfg  = Join-Path $MetaRoot 'Cfg'
+        [String]$PrevCfg  = [PBConfigService]::ConfigDirectoryOverride
+        $null             = New-Item -Path $MetaRoot -ItemType Directory -Force
+        $null             = New-Item -Path $MetaCfg -ItemType Directory -Force
+
+        [ScriptBlock]$AppendWavInfo = {
+            Param(
+                [String]$WavPath,
+                [Hashtable]$Chunks
+            )
+
+            [MemoryStream]$InfoBody = [MemoryStream]::new()
+            [Byte[]]$InfoHdr       = [System.Text.Encoding]::ASCII.GetBytes('INFO')
+            $InfoBody.Write($InfoHdr, 0, 4)
+
+            Foreach($Key in $Chunks.Keys) {
+                [Byte[]]$TagId  = [System.Text.Encoding]::ASCII.GetBytes($Key.Substring(0, 4))
+                [Byte[]]$ValRaw = [System.Text.Encoding]::UTF8.GetBytes("$([String]$Chunks[$Key])`0")
+                [Byte[]]$SzLe   = [BitConverter]::GetBytes([UInt32]$ValRaw.Length)
+                $InfoBody.Write($TagId, 0, 4)
+                $InfoBody.Write($SzLe, 0, 4)
+                $InfoBody.Write($ValRaw, 0, $ValRaw.Length)
+                If(($ValRaw.Length -BAND 1) -NE 0) {
+                    $InfoBody.WriteByte(0)
+                }
+            }
+
+            [Byte[]]$InfoPayload = $InfoBody.ToArray()
+            [Byte[]]$OrigBytes   = [File]::ReadAllBytes($WavPath)
+            [MemoryStream]$OutMs = [MemoryStream]::new()
+            $OutMs.Write($OrigBytes, 0, $OrigBytes.Length)
+            If(($OrigBytes.Length -BAND 1) -NE 0) {
+                $OutMs.WriteByte(0)
+            }
+            $OutMs.Write([System.Text.Encoding]::ASCII.GetBytes('LIST'), 0, 4)
+            $OutMs.Write([BitConverter]::GetBytes([UInt32]$InfoPayload.Length), 0, 4)
+            $OutMs.Write($InfoPayload, 0, $InfoPayload.Length)
+
+            [Byte[]]$FinalWav    = $OutMs.ToArray()
+            [Byte[]]$RiffLen     = [BitConverter]::GetBytes([UInt32]($FinalWav.Length - 8))
+            [Array]::Copy($RiffLen, 0, $FinalWav, 4, 4)
+            [File]::WriteAllBytes($WavPath, $FinalWav)
+            $InfoBody.Dispose()
+            $OutMs.Dispose()
+        }
+
+        [ScriptBlock]$BuildId3v2Mp3 = {
+            Param(
+                [String]$Mp3Path,
+                [Hashtable]$Frames
+            )
+
+            [MemoryStream]$Body = [MemoryStream]::new()
+
+            Foreach($Fid in $Frames.Keys) {
+                [Byte[]]$IdBytes  = [System.Text.Encoding]::ASCII.GetBytes($Fid.Substring(0, 4))
+                [Byte[]]$TxtBytes = [System.Text.Encoding]::UTF8.GetBytes([String]$Frames[$Fid])
+                [Int]$FrameLen    = 1 + $TxtBytes.Length
+                [Byte[]]$SzBe     = [Byte[]]@(
+                    [Byte](($FrameLen -SHR 24) -BAND 0xFF),
+                    [Byte](($FrameLen -SHR 16) -BAND 0xFF),
+                    [Byte](($FrameLen -SHR 8) -BAND 0xFF),
+                    [Byte]($FrameLen -BAND 0xFF)
+                )
+                $Body.Write($IdBytes, 0, 4)
+                $Body.Write($SzBe, 0, 4)
+                $Body.WriteByte(0)
+                $Body.WriteByte(0)
+                $Body.WriteByte(0x03)
+                $Body.Write($TxtBytes, 0, $TxtBytes.Length)
+            }
+
+            [Byte[]]$TagBody = $Body.ToArray()
+            [Int]$TagLen     = $TagBody.Length
+            [Byte[]]$Hdr     = [Byte[]]@(
+                0x49, 0x44, 0x33, 0x03, 0x00, 0x00,
+                [Byte](($TagLen -SHR 21) -BAND 0x7F),
+                [Byte](($TagLen -SHR 14) -BAND 0x7F),
+                [Byte](($TagLen -SHR 7) -BAND 0x7F),
+                [Byte]($TagLen -BAND 0x7F)
+            )
+            [MemoryStream]$Mp3Ms = [MemoryStream]::new()
+            $Mp3Ms.Write($Hdr, 0, 10)
+            $Mp3Ms.Write($TagBody, 0, $TagBody.Length)
+            # MINIMAL MPEG FRAME (SYNC + PADDING)
+            [Byte[]]$MpegFrame = [Byte[]]::new(417)
+            $MpegFrame[0]      = 0xFF
+            $MpegFrame[1]      = 0xFB
+            $MpegFrame[2]      = 0x90
+            $MpegFrame[3]      = 0x00
+            $Mp3Ms.Write($MpegFrame, 0, $MpegFrame.Length)
+            [File]::WriteAllBytes($Mp3Path, $Mp3Ms.ToArray())
+            $Body.Dispose()
+            $Mp3Ms.Dispose()
+        }
+
+        [ScriptBlock]$BuildTaggedFlac = {
+            Param(
+                [String]$FlacPath,
+                [String[]]$Comments
+            )
+
+            [MemoryStream]$Vc = [MemoryStream]::new()
+            [Byte[]]$Vendor   = [System.Text.Encoding]::UTF8.GetBytes('PSBoombox')
+            $Vc.Write([BitConverter]::GetBytes([UInt32]$Vendor.Length), 0, 4)
+            $Vc.Write($Vendor, 0, $Vendor.Length)
+            $Vc.Write([BitConverter]::GetBytes([UInt32]$Comments.Length), 0, 4)
+
+            Foreach($Cmt in $Comments) {
+                [Byte[]]$CBytes = [System.Text.Encoding]::UTF8.GetBytes($Cmt)
+                $Vc.Write([BitConverter]::GetBytes([UInt32]$CBytes.Length), 0, 4)
+                $Vc.Write($CBytes, 0, $CBytes.Length)
+            }
+
+            [Byte[]]$VcBody  = $Vc.ToArray()
+            [Int]$VcLen      = $VcBody.Length
+            [Byte[]]$SiBody  = [Byte[]]::new(34)
+            [MemoryStream]$Fl = [MemoryStream]::new()
+            $Fl.Write([System.Text.Encoding]::ASCII.GetBytes('fLaC'), 0, 4)
+            $Fl.WriteByte(0x00)
+            $Fl.WriteByte(0x00)
+            $Fl.WriteByte(0x00)
+            $Fl.WriteByte(34)
+            $Fl.Write($SiBody, 0, 34)
+            $Fl.WriteByte(0x84)
+            $Fl.WriteByte([Byte](($VcLen -SHR 16) -BAND 0xFF))
+            $Fl.WriteByte([Byte](($VcLen -SHR 8) -BAND 0xFF))
+            $Fl.WriteByte([Byte]($VcLen -BAND 0xFF))
+            $Fl.Write($VcBody, 0, $VcBody.Length)
+            [File]::WriteAllBytes($FlacPath, $Fl.ToArray())
+            $Vc.Dispose()
+            $Fl.Dispose()
+        }
+
+        Try {
+            [PBConfigService]::ConfigDirectoryOverride = $MetaCfg
+
+            # 1. GENERATE MP3, FLAC, AND WAV FIXTURES (FULL, PARTIAL, UNTAGGED)
+            [String]$Mp3Path = Join-Path $MetaRoot 'mp3_fixture.mp3'
+            & $BuildId3v2Mp3 $Mp3Path @{
+                TIT2 = 'Time'
+                TPE1 = 'Pink Floyd'
+                TALB = 'Dark Side of the Moon'
+                TRCK = '4/10'
+                TYER = '1973'
+            }
+
+            [String]$FlacPath = Join-Path $MetaRoot 'flac_fixture.flac'
+            & $BuildTaggedFlac $FlacPath @(
+                'TITLE=Echoes',
+                'ARTIST=Pink Floyd',
+                'ALBUM=Meddle',
+                'TRACKNUMBER=6',
+                'DATE=1971'
+            )
+
+            [String]$WavFullPath = Join-Path $MetaRoot 'wav_full.wav'
+            New-TestWavFile -FilePath $WavFullPath -DurationMs 1400 -FrequencyHz 440
+            & $AppendWavInfo $WavFullPath @{
+                INAM = 'Time'
+                IART = 'Pink Floyd'
+                IPRD = 'Dark Side of the Moon'
+                ICRD = '1973'
+            }
+
+            [String]$WavArtistTitlePath = Join-Path $MetaRoot 'wav_artist_title.wav'
+            New-TestWavFile -FilePath $WavArtistTitlePath -DurationMs 1200 -FrequencyHz 520
+            & $AppendWavInfo $WavArtistTitlePath @{
+                INAM = 'Money'
+                IART = 'Pink Floyd'
+            }
+
+            [String]$WavTitleOnlyPath = Join-Path $MetaRoot 'wav_title_only.wav'
+            New-TestWavFile -FilePath $WavTitleOnlyPath -DurationMs 1200 -FrequencyHz 600
+            & $AppendWavInfo $WavTitleOnlyPath @{
+                INAM = 'Only Title'
+            }
+
+            [String]$WavPlainPath = Join-Path $MetaRoot 'wav_plain.wav'
+            New-TestWavFile -FilePath $WavPlainPath -DurationMs 1200 -FrequencyHz 660
+
+            # 2. VERIFY MULTI-FORMAT METADATA EXTRACTION (MP3, FLAC, WAV) AND FILENAME FALLBACKS
+            [MMTrackInfo]$Mp3Track = [MMTrackInfo]::new($Mp3Path)
+            [MMMetadataService]::PopulateTrackMetadata($Mp3Track)
+            Assert-Equal $Mp3Track.Title 'Time' 'MP3 TIT2 title must be parsed'
+            Assert-Equal $Mp3Track.Artist 'Pink Floyd' 'MP3 TPE1 artist must be parsed'
+            Assert-Equal $Mp3Track.Album 'Dark Side of the Moon' 'MP3 TALB album must be parsed'
+            Assert-Equal $Mp3Track.TrackNumber 4 'MP3 TRCK number must be parsed'
+            Assert-Equal $Mp3Track.Year 1973 'MP3 TYER year must be parsed'
+            Assert-Equal $Mp3Track.DisplayName 'Pink Floyd - Time' 'MP3 DisplayName must format as Artist - Title'
+
+            [MMTrackInfo]$FlacTrack = [MMTrackInfo]::new($FlacPath)
+            [MMMetadataService]::PopulateTrackMetadata($FlacTrack)
+            Assert-Equal $FlacTrack.Title 'Echoes' 'FLAC Vorbis TITLE must be parsed'
+            Assert-Equal $FlacTrack.Artist 'Pink Floyd' 'FLAC Vorbis ARTIST must be parsed'
+            Assert-Equal $FlacTrack.Album 'Meddle' 'FLAC Vorbis ALBUM must be parsed'
+            Assert-Equal $FlacTrack.DisplayName 'Pink Floyd - Echoes' 'FLAC DisplayName must format as Artist - Title'
+
+            [MMTrackInfo]$WavTitleTrack = [MMTrackInfo]::new($WavTitleOnlyPath)
+            [MMMetadataService]::PopulateTrackMetadata($WavTitleTrack)
+            Assert-Equal $WavTitleTrack.Title 'Only Title' 'WAV INAM must be parsed'
+            Assert-Equal $WavTitleTrack.Artist '' 'Title-only WAV must have empty Artist'
+            Assert-False ($WavTitleTrack.HasArtistAndTitle()) 'Partial Title-only track must report HasArtistAndTitle = false'
+            Assert-Equal $WavTitleTrack.DisplayName 'wav_title_only.wav' 'Partial metadata (missing Artist) must fall back to filename'
+
+            [MMTrackInfo]$WavPlainTrack = [MMTrackInfo]::new($WavPlainPath)
+            [MMMetadataService]::PopulateTrackMetadata($WavPlainTrack)
+            Assert-Equal $WavPlainTrack.DisplayName 'wav_plain.wav' 'Untagged track must fall back to filename'
+
+            # 3. VERIFY MUSIC MODE PLAYBACK HEADER, PLAYLIST SYNC, AND CONDITIONAL BURNTTOAST LINES
+            [BoomboxCore]$Core   = [BoomboxCore]::new($MetaRoot, '')
+            [List[Object]]$Notifs = [List[Object]]::new()
+            $Core.InitializeStates()
+            $Core.Logic(0.016)
+
+            $Core.NotificationService.DispatchOverride = {
+                Param(
+                    [String]$Action,
+                    [String]$TrackName,
+                    [Hashtable]$Params
+                )
+
+                $Notifs.Add(@{
+                    Action    = $Action
+                    TrackName = $TrackName
+                    Lines     = $Params.Lines
+                })
+            }.GetNewClosure()
+            $Core.NotificationService.InitializeWithModulePath('C:\Fake\BurntToast.psd1', $false)
+            [Hashtable]$BtRes = $Core.NotificationService.SetEnabled($true, '')
+            Assert-True ([Boolean]$BtRes.Enabled) 'NotificationService must enable cleanly for metadata test'
+
+            [MMTrackInfo]$PlayFullTrack = [MMTrackInfo]::new($WavFullPath)
+            $Core.PlayTrack($PlayFullTrack)
+            $Core.PlaybackPanel.SyncFromPlayer($Core.MediaPlayer, $Core.Playlist)
+            Assert-Equal $PlayFullTrack.DisplayName 'Pink Floyd - Time' 'Music Mode track DisplayName must be Artist - Title'
+            Assert-True ($Core.PlaybackPanel.TrackValueLabel.UserData.TrimEnd().StartsWith('Pink Floyd - Time')) 'Music Mode playback header must display Artist - Title'
+            Assert-Equal $Notifs.Count 1 'Full-tag track must trigger BurntToast'
+            Assert-Equal $Notifs[0].Lines[0] 'PSBoombox' 'BurntToast Line 1 must be PSBoombox'
+            Assert-Equal $Notifs[0].Lines[1] 'Pink Floyd - Dark Side of the Moon' 'BurntToast Line 2 must be Artist - Album when full tags present'
+            Assert-Equal $Notifs[0].Lines[2] 'Time' 'BurntToast Line 3 must be Title when full tags present'
+
+            [MMTrackInfo]$PlayNoAlbumTrack = [MMTrackInfo]::new($WavArtistTitlePath)
+            $Core.PlayTrack($PlayNoAlbumTrack)
+            Assert-Equal $PlayNoAlbumTrack.DisplayName 'Pink Floyd - Money' 'Track with Artist + Title must display Artist - Title in player'
+            Assert-Equal $Notifs.Count 2 'Missing-Album track must trigger BurntToast'
+            Assert-Equal $Notifs[1].Lines[1] 'Now Playing' 'BurntToast Line 2 must fall back to Now Playing when Album missing'
+            Assert-Equal $Notifs[1].Lines[2] 'wav_artist_title.wav' 'BurntToast Line 3 must fall back to filename when Album missing'
+
+            [MMTrackInfo]$PlayPartialTrack = [MMTrackInfo]::new($WavTitleOnlyPath)
+            $Core.PlayTrack($PlayPartialTrack)
+            $Core.PlaybackPanel.SyncFromPlayer($Core.MediaPlayer, $Core.Playlist)
+            Assert-Equal $PlayPartialTrack.DisplayName 'wav_title_only.wav' 'Music Mode must fall back to filename when Artist missing'
+            Assert-Equal $Notifs[2].Lines[1] 'Now Playing' 'BurntToast Line 2 must be Now Playing for partial tags'
+            Assert-Equal $Notifs[2].Lines[2] 'wav_title_only.wav' 'BurntToast Line 3 must be filename for partial tags'
+
+            [MMTrackInfo]$PlayPlainTrack = [MMTrackInfo]::new($WavPlainPath)
+            $Core.PlayTrack($PlayPlainTrack)
+            Assert-Equal $Notifs[3].Lines[1] 'Now Playing' 'BurntToast Line 2 must be Now Playing for untagged file'
+            Assert-Equal $Notifs[3].Lines[2] 'wav_plain.wav' 'BurntToast Line 3 must be filename for untagged file'
+
+            # VERIFY PLAYLIST PANEL REFRESHES DISPLAY NAME TO ARTIST - TITLE ON LOAD/PLAY
+            $Core.Playlist.Clear()
+            [MMTrackInfo]$PlItem = [MMTrackInfo]::new($WavFullPath)
+            [void]$Core.Playlist.AddTrack($PlItem)
+            $Core.PlaylistPanel.SyncFromPlaylist($Core.Playlist, 0)
+            [MMMetadataService]::PopulateTrackMetadata($PlItem)
+            $Core.PlaylistPanel.UpdatePlayingIndex(0)
+            Assert-True ($Core.PlaylistPanel.PlaylistList.Items[0].LabelText.Contains('Pink Floyd - Time')) 'Playlist row must update to Artist - Title once metadata loads'
+
+            $Core.Cleanup()
+
+            # 4. VERIFY RADIO MODE ICY / WEB PLAYER STRUCTURED METADATA AND ALBUM DISPLAY
+            [String]$RadM3u = Join-Path $MetaRoot 'meta_radio.m3u'
+            [File]::WriteAllText($RadM3u, "$($WavFullPath)`r`n$($WavTitleOnlyPath)`r`n", [System.Text.Encoding]::UTF8)
+
+            [PBConfigService]$RadCfg = [PBConfigService]::new($MetaCfg)
+            $RadCfg.Load()
+            $RadCfg.SetRadioSection($false, 8889, 128, 4, '/stream', 'MetaTest FM', $true)
+            $null = $RadCfg.Save()
+
+            [MMRadioService]$RadSvc = [MMRadioService]::new($RadCfg)
+            Try {
+                Assert-True ($RadSvc.LoadPlaylist($RadM3u)) 'Radio metadata playlist must load'
+                Assert-True ($RadSvc.PlayTrackAtIndex(0)) 'Radio tagged WAV must play'
+                Assert-Equal $RadSvc.CurrentTrack.DisplayName 'Pink Floyd - Time' 'Radio Mode CurrentTrack must show Artist - Title'
+                Assert-True ($RadSvc.StartBroadcast()) "Radio broadcast must start: $($RadSvc.LastError)"
+                [Int]$RPort = [Int]$RadSvc.NativeEngine.BoundPort
+
+                [System.Net.Http.HttpClient]$Http = [System.Net.Http.HttpClient]::new()
+                Try {
+                    [String]$Json1  = $Http.GetStringAsync("http://127.0.0.1:$($RPort)/status.json").GetAwaiter().GetResult()
+                    [Object]$St1    = $Json1 | ConvertFrom-Json -ErrorAction Stop
+                    Assert-Equal $St1.nowPlaying 'Pink Floyd - Time' 'status.json nowPlaying must be Artist - Title'
+                    Assert-Equal $St1.trackArtist 'Pink Floyd' 'status.json trackArtist mismatch'
+                    Assert-Equal $St1.trackTitle 'Time' 'status.json trackTitle mismatch'
+                    Assert-Equal $St1.trackAlbum 'Dark Side of the Moon' 'status.json trackAlbum mismatch'
+
+                    [String]$Html1 = $Http.GetStringAsync("http://127.0.0.1:$($RPort)/").GetAwaiter().GetResult()
+                    Assert-True ($Html1.Contains('Pink Floyd - Time')) 'Web player HTML must show Artist - Title'
+                    Assert-True ($Html1.Contains('Dark Side of the Moon')) 'Web player HTML must show Album under Now Playing'
+
+                    # ADVANCE TO PARTIAL-METADATA TRACK -> STRICT FILENAME FALLBACK + BLANK ALBUM
+                    Assert-True ($RadSvc.PlayTrackAtIndex(1)) 'Radio partial WAV must play'
+                    [String]$Json2 = $Http.GetStringAsync("http://127.0.0.1:$($RPort)/status.json").GetAwaiter().GetResult()
+                    [Object]$St2   = $Json2 | ConvertFrom-Json -ErrorAction Stop
+                    Assert-Equal $St2.nowPlaying 'wav_title_only.wav' 'Radio status.json must fall back to filename on partial tags'
+                    Assert-Equal $St2.trackAlbum '' 'Radio status.json trackAlbum must be empty when absent'
+                } Finally {
+                    $Http.Dispose()
+                }
+            } Finally {
+                $RadSvc.Dispose()
+            }
+
+            # 5. VERIFY REAL DEDICATED BURNTTOAST BACKGROUND WORKER RUNSPACE PASSES ARTIST - ALBUM AND TITLE
+            [String]$BtModDir  = Join-Path $MetaRoot 'BurntToast'
+            [String]$BtModPath = Join-Path $BtModDir 'BurntToast.psm1'
+            [String]$BtLogPath = Join-Path $MetaRoot 'bt_meta.jsonl'
+            $null              = New-Item -Path $BtModDir -ItemType Directory -Force
+            [String]$BtCode    = @"
+`$Script:BtMetaLog = '$($BtLogPath.Replace("'", "''"))'
+Function New-BurntToastNotification {
+    Param([String[]]`$Text, [Switch]`$Silent, [String]`$UniqueIdentifier, [String]`$AppLogo)
+    `$Entry = @{ Text = `$Text } | ConvertTo-Json -Compress
+    [System.IO.File]::AppendAllText(`$Script:BtMetaLog, "`$(`$Entry)`n")
+}
+Function Remove-BTNotification {
+    Param([String]`$UniqueIdentifier)
+}
+Export-ModuleMember -Function 'New-BurntToastNotification', 'Remove-BTNotification'
+"@
+            [File]::WriteAllText($BtModPath, $BtCode)
+
+            [MMNotificationService]$BgSvc = [MMNotificationService]::new()
+            Try {
+                $BgSvc.DebounceMs = 60
+                $BgSvc.InitializeWithModulePath($BtModPath, $false)
+                [Diagnostics.Stopwatch]$BtSw = [Diagnostics.Stopwatch]::StartNew()
+                While(($BgSvc.SharedState['WorkerReady'] -NE $true) -AND ($BgSvc.SharedState['WorkerFailed'] -NE $true) -AND ($BtSw.ElapsedMilliseconds -LT 3000)) {
+                    [Threading.Thread]::Sleep(15)
+                }
+                Assert-True ([Boolean]$BgSvc.SharedState['WorkerReady']) 'Mock BurntToast worker must initialize'
+                $null = $BgSvc.ToggleEnabled('')
+
+                $BgSvc.NotifyTrackChange([MMTrackInfo]::new($WavFullPath))
+                $BtSw.Restart()
+                While((([File]::Exists($BtLogPath) -EQ $false) -OR ([File]::ReadAllLines($BtLogPath).Length -LT 1)) -AND ($BtSw.ElapsedMilliseconds -LT 2500)) {
+                    [Threading.Thread]::Sleep(20)
+                }
+                [Threading.Thread]::Sleep(80)
+                [String[]]$BgLines = [File]::ReadAllLines($BtLogPath)
+                [Object]$BgObj     = $BgLines[0] | ConvertFrom-Json
+                Assert-Equal $BgObj.Text[0] 'PSBoombox' 'Worker toast line 1 mismatch'
+                Assert-Equal $BgObj.Text[1] 'Pink Floyd - Dark Side of the Moon' 'Worker toast line 2 must be Artist - Album'
+                Assert-Equal $BgObj.Text[2] 'Time' 'Worker toast line 3 must be Title'
+            } Finally {
+                $BgSvc.Dispose()
+            }
+        } Finally {
+            [PBConfigService]::ConfigDirectoryOverride = $PrevCfg
+            [MMMetadataService]::ClearCache()
+            If([Directory]::Exists($MetaRoot) -EQ $true) {
+                Remove-Item -Path $MetaRoot -Recurse -Force -ErrorAction SilentlyContinue
+            }
+        }
+    }
+
+    & $InvokeCase -Name 'Unicode East Asian Wide (Japanese/CJK) Display-Cell Width, Truncation, Padding, and UI Alignment' -Body {
+        [MMMetadataService]::ClearCache()
+
+        # 1. DISPLAY-CELL WIDTH MEASUREMENT (ASCII, JAPANESE KANJI/HIRAGANA/KATAKANA, FULLWIDTH/HALFWIDTH, COMBINING MARKS, EMOJI)
+        [String]$AsciiSample   = 'Hello'
+        [String]$JpTrackSample = '東京事変 - 群青日和'
+        [String]$JpBracket     = '「音楽」'
+        [String]$HalfKana      = 'ｱｲｳ'
+        [String]$CombiningText = "e`u{0301}"
+        [String]$EmojiText     = "`u{1F3B5}"
+
+        Assert-Equal (Get-TerminalDisplayWidth $AsciiSample) 5 'Plain ASCII must equal 5 display cells'
+        Assert-Equal $JpTrackSample.Length 11 'UTF-16 Length of Japanese track string is 11 chars'
+        Assert-Equal (Get-TerminalDisplayWidth $JpTrackSample) 19 'Japanese track string must measure 19 terminal display cells (4*2 + 3 + 4*2)'
+        Assert-Equal (Get-TerminalDisplayWidth $JpBracket) 8 'Fullwidth brackets + kanji must measure 8 display cells'
+        Assert-Equal (Get-TerminalDisplayWidth $HalfKana) 3 'Halfwidth Katakana must measure 1 cell per glyph (3 total)'
+        Assert-Equal (Get-TerminalDisplayWidth $CombiningText) 1 'Base char + combining acute mark must measure 1 cell'
+        Assert-Equal (Get-TerminalDisplayWidth $EmojiText) 2 'Musical note emoji must measure 2 display cells'
+
+        # 2. CONTROL CHARACTER SANITIZATION (NEWLINES, TABS, ESC)
+        [String]$DirtyTag  = "宇多田ヒカル`r`n`e[31m - Automatic"
+        [String]$CleanTag  = Remove-TerminalControlChars $DirtyTag
+        Assert-False ($CleanTag.Contains("`r") -OR $CleanTag.Contains("`n") -OR $CleanTag.Contains("`e")) 'Remove-TerminalControlChars must strip CR/LF and ESC bytes'
+        Assert-True ($CleanTag.Contains('宇多田ヒカル')) 'Sanitization must preserve Japanese characters'
+
+        # 3. CELL-AWARE TRUNCATION AND EXACT-WIDTH PADDING AT ODD & EVEN BOUNDARIES
+        [String]$LongJp = '宇多田ヒカル - First Love (日本語タイトル長文テスト)'
+        ForEach($W in @(9, 10, 11, 14, 15, 24)) {
+            [String]$Clipped = Format-TruncatedText $LongJp $W
+            [Int]$ClipCells  = Get-TerminalDisplayWidth $Clipped
+            Assert-True ($ClipCells -LE $W) "Truncated Japanese text width ($($ClipCells)) must not exceed MaxWidth=$($W)"
+            Assert-True ($Clipped.EndsWith('...')) "Truncated Japanese text at width $($W) must end with ..."
+
+            [String]$Padded  = Format-PaddedText $LongJp $W
+            [Int]$PadCells   = Get-TerminalDisplayWidth $Padded
+            Assert-Equal $PadCells $W "Format-PaddedText must equal exact cell width $($W), got $($PadCells)"
+
+            [String]$LeftPad  = Format-LeftPaddedText $JpBracket $W
+            Assert-Equal (Get-TerminalDisplayWidth $LeftPad) $W "Format-LeftPaddedText must equal exact cell width $($W)"
+        }
+
+        [String]$ShortJpPadded = Format-PaddedText '群青' 11
+        Assert-Equal (Get-TerminalDisplayWidth $ShortJpPadded) 11 'Padding 2 kanji (4 cells) to 11 cells must append 7 spaces'
+        Assert-Equal ($ShortJpPadded.Length - '群青'.Length) 7 'Space count must be 11 - 4 = 7 spaces (not 11 - 2 = 9)'
+
+        [String]$EmojiMixed     = "♪ `u{1F3B5}`u{1F3B5}`u{1F3B5} 東京"
+        [String]$ClippedEmoji   = Format-TruncatedText $EmojiMixed 9
+        Assert-True ((Get-TerminalDisplayWidth $ClippedEmoji) -LE 9) 'Truncating surrogate-pair emoji + kanji must fit within 9 cells'
+        Assert-Equal (Get-TerminalDisplayWidth (Format-PaddedText $EmojiMixed 9)) 9 'Padded emoji + kanji must occupy exact 9 cells'
+
+        # 4. UILABEL & UILISTITEM DISPLAY-CELL BOUNDARY SAFETY WITH JAPANESE TRACKS
+        [UILabel]$JpLabel = [UILabel]::new($LongJp, [ATCoordinates]::new(2, 11), [ColorLibrary]::TextColor, 25)
+        Assert-Equal (Get-TerminalDisplayWidth $JpLabel.UserData) 25 'UILabel with Japanese text must occupy exactly MaxWidth=25 display cells'
+
+        [UIListItem]$JpItem = [UIListItem]::new($LongJp, [ATCoordinates]::new(1, 1), $null)
+        $JpItem.MaxDisplayWidth = 28
+        $JpItem.ApplyVisuals()
+        Assert-Equal (Get-TerminalDisplayWidth $JpItem.UserData) 28 'UIListItem with Japanese text must occupy exactly MaxDisplayWidth=28 display cells'
+
+        [UIList]$JpList = [UIList]::new([ATCoordinates]::new(1, 1), $null, 5)
+        $JpList.AddItem('東京事変 - 群青日和')
+        Assert-Equal $JpList.MaxItemWidth 19 'UIList.MaxItemWidth must measure 19 display cells instead of 11 UTF-16 chars'
+
+        # 5. END-TO-END JAPANESE ID3V2/WAV METADATA EXTRACTION + PLAYBACK PANEL CELL ALIGNMENT
+        [String]$JpRoot = Join-Path ([Path]::GetTempPath()) "PSBoombox_JpMetaTest_$([Guid]::NewGuid().ToString('N'))"
+        [String]$JpCfg  = Join-Path $JpRoot 'Cfg'
+        [String]$PrevCv = [PBConfigService]::ConfigDirectoryOverride
+        $null           = New-Item -Path $JpRoot -ItemType Directory -Force
+        $null           = New-Item -Path $JpCfg -ItemType Directory -Force
+
+        Try {
+            [PBConfigService]::ConfigDirectoryOverride = $JpCfg
+
+            [String]$JpWav = Join-Path $JpRoot 'jp_track.wav'
+            New-TestWavFile -FilePath $JpWav -DurationMs 1200 -FrequencyHz 440
+
+            [MemoryStream]$InfoBody = [MemoryStream]::new()
+            $InfoBody.Write([System.Text.Encoding]::ASCII.GetBytes('INFO'), 0, 4)
+            Foreach($Pair in @(
+                @{ Id = 'INAM'; Val = "Automatic`r`n" },
+                @{ Id = 'IART'; Val = '宇多田ヒカル' },
+                @{ Id = 'IPRD'; Val = 'First Love' }
+            )) {
+                [Byte[]]$TId = [System.Text.Encoding]::ASCII.GetBytes($Pair.Id)
+                [Byte[]]$VBy = [System.Text.Encoding]::UTF8.GetBytes("$($Pair.Val)`0")
+                $InfoBody.Write($TId, 0, 4)
+                $InfoBody.Write([BitConverter]::GetBytes([UInt32]$VBy.Length), 0, 4)
+                $InfoBody.Write($VBy, 0, $VBy.Length)
+                If(($VBy.Length -BAND 1) -NE 0) { $InfoBody.WriteByte(0) }
+            }
+            [Byte[]]$InfoBuf  = $InfoBody.ToArray()
+            [Byte[]]$OrigWav  = [File]::ReadAllBytes($JpWav)
+            [MemoryStream]$Wm = [MemoryStream]::new()
+            $Wm.Write($OrigWav, 0, $OrigWav.Length)
+            If(($OrigWav.Length -BAND 1) -NE 0) { $Wm.WriteByte(0) }
+            $Wm.Write([System.Text.Encoding]::ASCII.GetBytes('LIST'), 0, 4)
+            $Wm.Write([BitConverter]::GetBytes([UInt32]$InfoBuf.Length), 0, 4)
+            $Wm.Write($InfoBuf, 0, $InfoBuf.Length)
+            [Byte[]]$OutWav = $Wm.ToArray()
+            [Array]::Copy([BitConverter]::GetBytes([UInt32]($OutWav.Length - 8)), 0, $OutWav, 4, 4)
+            [File]::WriteAllBytes($JpWav, $OutWav)
+            $InfoBody.Dispose()
+            $Wm.Dispose()
+
+            [String]$JpMp3 = Join-Path $JpRoot 'jp_id3.mp3'
+            [MemoryStream]$Id3Body = [MemoryStream]::new()
+            Foreach($Pair in @(
+                @{ Fid = 'TPE1'; Val = '東京事変' },
+                @{ Fid = 'TIT2'; Val = '群青日和' },
+                @{ Fid = 'TALB'; Val = '教育' }
+            )) {
+                [Byte[]]$TBytes = [System.Text.Encoding]::UTF8.GetBytes($Pair.Val)
+                [Int]$FLen      = 1 + $TBytes.Length
+                $Id3Body.Write([System.Text.Encoding]::ASCII.GetBytes($Pair.Fid), 0, 4)
+                $Id3Body.Write([Byte[]]@(
+                    [Byte](($FLen -SHR 24) -BAND 0xFF),
+                    [Byte](($FLen -SHR 16) -BAND 0xFF),
+                    [Byte](($FLen -SHR 8) -BAND 0xFF),
+                    [Byte]($FLen -BAND 0xFF)
+                ), 0, 4)
+                $Id3Body.WriteByte(0)
+                $Id3Body.WriteByte(0)
+                $Id3Body.WriteByte(0x03)
+                $Id3Body.Write($TBytes, 0, $TBytes.Length)
+            }
+            [Byte[]]$Id3Bytes = $Id3Body.ToArray()
+            [Int]$TagSz       = $Id3Bytes.Length
+            [MemoryStream]$Mp3Stream = [MemoryStream]::new()
+            $Mp3Stream.Write([Byte[]]@(
+                0x49, 0x44, 0x33, 0x03, 0x00, 0x00,
+                [Byte](($TagSz -SHR 21) -BAND 0x7F),
+                [Byte](($TagSz -SHR 14) -BAND 0x7F),
+                [Byte](($TagSz -SHR 7) -BAND 0x7F),
+                [Byte]($TagSz -BAND 0x7F)
+            ), 0, 10)
+            $Mp3Stream.Write($Id3Bytes, 0, $Id3Bytes.Length)
+            [Byte[]]$Mp3Frame = [Byte[]]::new(417)
+            $Mp3Frame[0] = 0xFF; $Mp3Frame[1] = 0xFB; $Mp3Frame[2] = 0x90
+            $Mp3Stream.Write($Mp3Frame, 0, $Mp3Frame.Length)
+            [File]::WriteAllBytes($JpMp3, $Mp3Stream.ToArray())
+            $Id3Body.Dispose()
+            $Mp3Stream.Dispose()
+
+            [MMTrackInfo]$JpMp3Trk = [MMTrackInfo]::new($JpMp3)
+            [MMMetadataService]::PopulateTrackMetadata($JpMp3Trk)
+            Assert-Equal $JpMp3Trk.Artist '東京事変' 'Japanese MP3 ID3v2 Artist must parse cleanly'
+            Assert-Equal $JpMp3Trk.Title '群青日和' 'Japanese MP3 ID3v2 Title must parse cleanly'
+            Assert-Equal $JpMp3Trk.Album '教育' 'Japanese MP3 ID3v2 Album must parse cleanly'
+            Assert-Equal $JpMp3Trk.DisplayName '東京事変 - 群青日和' 'Japanese MP3 DisplayName must format as Artist - Title'
+
+            [BoomboxCore]$Core = [BoomboxCore]::new($JpRoot, '')
+            $Core.InitializeStates()
+            $Core.Logic(0.016)
+            [MMTrackInfo]$JpTrk = [MMTrackInfo]::new($JpWav)
+            $Core.PlayTrack($JpTrk)
+            $Core.PlaybackPanel.SyncFromPlayer($Core.MediaPlayer, $Core.Playlist)
+
+            Assert-Equal $JpTrk.Artist '宇多田ヒカル' 'Japanese Artist metadata must parse cleanly'
+            Assert-Equal $JpTrk.Title 'Automatic' 'Japanese track Title with trailing CRLF must sanitize cleanly'
+            Assert-Equal $JpTrk.DisplayName '宇多田ヒカル - Automatic' 'Japanese DisplayName must format cleanly'
+            Assert-Equal (Get-TerminalDisplayWidth $Core.PlaybackPanel.TrackValueLabel.UserData) $Core.PlaybackPanel.TrackValueLabel.MaxWidth 'PlaybackPanel TrackValueLabel must align to exact display-cell width without overflowing badges'
+
+            $Core.Cleanup()
+        } Finally {
+            [PBConfigService]::ConfigDirectoryOverride = $PrevCv
+            [MMMetadataService]::ClearCache()
+            If([Directory]::Exists($JpRoot) -EQ $true) {
+                Remove-Item -Path $JpRoot -Recurse -Force -ErrorAction SilentlyContinue
             }
         }
     }

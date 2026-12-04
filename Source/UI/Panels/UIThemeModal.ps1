@@ -414,8 +414,7 @@ Class UIThemeModal : UITabContainer {
 
         [String]$HexSummary     = "BG:$([ColorLibrary]::ThemeBackground.ToHexString()) FG:$([ColorLibrary]::TextActiveColor.ToHexString())"
         [Int]$RemainingForHex   = [Math]::Max(0, ($InnerWidth - 9 - ($SampleColors.Length * 3)))
-        [String]$ClippedHex     = Format-TruncatedText $HexSummary $RemainingForHex
-        [String]$PaddedHex      = $ClippedHex.PadRight($RemainingForHex, ' ')
+        [String]$PaddedHex      = Format-PaddedText $HexSummary $RemainingForHex
 
         $SwatchLine.CompositeActual.Add(
             [ATString]@{

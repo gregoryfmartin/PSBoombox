@@ -456,6 +456,8 @@ Class MMMediaPlayer {
 
         $this.CloseCurrentAlias()
 
+        [MMMetadataService]::PopulateTrackMetadata($Track)
+
         $this.LastError    = ''
         $this.CurrentTrack = $Track
         $this.PositionMs   = 0

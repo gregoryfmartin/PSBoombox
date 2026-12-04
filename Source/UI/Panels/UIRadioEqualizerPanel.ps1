@@ -364,9 +364,9 @@ Class UIRadioEqualizerPanel : UIPanel {
         [String]$PresetName
     ) {
         [String]$SafeName = ($null -EQ $PresetName) ? 'Flat' : $PresetName
-        [String]$Clipped  = Format-TruncatedText $SafeName 14
+        [String]$Padded   = Format-PaddedText $SafeName 14
 
-        Return "< $($Clipped.PadRight(14, ' ')) >"
+        Return "< $($Padded) >"
     }
 
     [Void]SetInlineStatus(

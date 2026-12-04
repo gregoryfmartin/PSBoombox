@@ -135,13 +135,15 @@ Class UILabel : UIBase {
         $this.RawText     = $SafeText
 
         If($this.MaxWidth -GT 0) {
-            [String]$Clipped = Format-TruncatedText $SafeText $this.MaxWidth
-            $this.UserData   = $Clipped.PadRight($this.MaxWidth, ' ')
+            $this.UserData = Format-PaddedText $SafeText $this.MaxWidth
             $this.SetBlankSize($this.MaxWidth)
         } Elseif($SafeText.Length -EQ 0) {
             $this.UserData = ''
         } Else {
-            $this.SetUserData($SafeText)
+            [String]$Sanitized = Remove-TerminalControlChars $SafeText
+            [Int]$DisplayCells = Get-TerminalDisplayWidth $Sanitized
+            $this.UserData     = $Sanitized
+            $this.SetBlankSize($DisplayCells)
         }
 
         $this.Dirty = $true
@@ -157,7 +159,7 @@ Class UILabel : UIBase {
         If($this.MaxWidth -GT 0) {
             $this.SetBlankSize($this.MaxWidth)
         } Else {
-            $this.SetBlankSize($this.RawText.Length)
+            $this.SetBlankSize((Get-TerminalDisplayWidth $this.RawText))
         }
 
         $this.SetText($this.RawText)
