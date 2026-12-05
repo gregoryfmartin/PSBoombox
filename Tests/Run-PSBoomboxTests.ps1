@@ -82,6 +82,8 @@ Invoke-TestCase -Name 'Style and Pure Native PowerShell Audit' -Body {
         If($CodeFile.Name -NE 'TrueColor.ps1') {
             Assert-False ([Regex]::IsMatch($RawText, '\[TrueColor\]::new\(')) "$($CodeFile.Name) must use ColorLibrary instead of raw TrueColor literals"
         }
+
+        Assert-False ([Regex]::IsMatch($RawText, '\bWrite-(Warning|Error|Verbose|Debug|Information|Output)\b')) "$($CodeFile.Name) must not emit Write-* console streams"
     }
 }
 
@@ -4696,6 +4698,258 @@ Export-ModuleMember -Function 'New-BurntToastNotification', 'Remove-BTNotificati
             If([Directory]::Exists($JpRoot) -EQ $true) {
                 Remove-Item -Path $JpRoot -Recurse -Force -ErrorAction SilentlyContinue
             }
+        }
+    }
+
+    & $InvokeCase -Name 'UI State Machine Zero-Invalid-Transition Audit and Console Output Silencing' -Body {
+        [SMStateMachine]::ResetDiagnostics()
+
+        # 1. COMPOSITE CONTROLS: VOLUME CONTROL & TRACK PROGRESS BAR FOCUS/UNFOCUS
+        [UIVolumeControl]$Vol = [UIVolumeControl]::new([ATCoordinates]::new(4, 10))
+        Assert-True $Vol.VolumeBar.Behavior.CanHaveFocus 'VolumeControl child VolumeBar must be focusable'
+        $Vol.Activate($null)
+        Assert-True ($Vol.IsActive()) 'VolumeControl should be active'
+        Assert-True ($Vol.VolumeBar.IsActive()) 'VolumeBar should be active'
+        $Vol.Focus($null)
+        Assert-True ($Vol.IsFocused()) 'VolumeControl should be focused'
+        Assert-True ($Vol.VolumeBar.IsFocused()) 'VolumeBar should be focused'
+        $Vol.Unfocus($null)
+        Assert-False ($Vol.IsFocused()) 'VolumeControl should be unfocused'
+        Assert-False ($Vol.VolumeBar.IsFocused()) 'VolumeBar should be unfocused'
+
+        [UITrackProgressBar]$Scrub = [UITrackProgressBar]::new([ATCoordinates]::new(3, 11), 20)
+        Assert-True $Scrub.ProgressBar.Behavior.CanHaveFocus 'TrackProgressBar child ProgressBar must be focusable'
+        $Scrub.Activate($null)
+        $Scrub.Focus($null)
+        Assert-True ($Scrub.IsFocused()) 'TrackProgressBar should be focused'
+        Assert-True ($Scrub.ProgressBar.IsFocused()) 'ProgressBar should be focused'
+        $Scrub.Unfocus($null)
+        Assert-False ($Scrub.IsFocused()) 'TrackProgressBar should be unfocused'
+        Assert-False ($Scrub.ProgressBar.IsFocused()) 'ProgressBar should be unfocused'
+
+        # 2. IDEMPOTENT REPEATED / OUT-OF-ORDER LIFECYCLE CALLS PRODUCE ZERO INVALID TRANSITIONS
+        [UIButton]$IdBtn       = [UIButton]::new('Ok', [ATCoordinates]::new(1, 1), $null)
+        [UILabel]$IdLbl        = [UILabel]::new('Lbl', [ATCoordinates]::new(2, 1))
+        [UINumberSpinner]$Spin = [UINumberSpinner]::new([ATCoordinates]::new(3, 1), 5, 0, 10, 1)
+        [UIList]$IdList        = [UIList]::new([ATCoordinates]::new(4, 1), $null, 3)
+        [UIOptionsModal]$OptM  = [UIOptionsModal]::new(100, 30)
+        [UIRadioEqualizerPanel]$RadEq = [UIRadioEqualizerPanel]::new(6, 20, 1, 80)
+
+        $IdBtn.Unfocus($null)
+        $IdBtn.Deactivate($null)
+        $IdBtn.Activate($null)
+        $IdBtn.Activate($null)
+        $IdBtn.Focus($null)
+        $IdBtn.Focus($null)
+        $IdBtn.Unfocus($null)
+        $IdBtn.Unfocus($null)
+        $IdBtn.Deactivate($null)
+        $IdBtn.Deactivate($null)
+        $IdBtn.Deinit($null)
+        $IdBtn.Deinit($null)
+
+        $IdLbl.Activate($null)
+        $IdLbl.Focus($null)
+        $IdLbl.Unfocus($null)
+        $IdLbl.Deactivate($null)
+
+        $Vol.Activate($null)
+        $Vol.Focus($null)
+        $Vol.Focus($null)
+        $Vol.Unfocus($null)
+        $Vol.Unfocus($null)
+        $Vol.Deactivate($null)
+        $Vol.Deactivate($null)
+
+        $Scrub.Activate($null)
+        $Scrub.Focus($null)
+        $Scrub.Focus($null)
+        $Scrub.Unfocus($null)
+        $Scrub.Unfocus($null)
+        $Scrub.Deactivate($null)
+        $Scrub.Deactivate($null)
+
+        $Spin.Activate($null)
+        $Spin.Focus($null)
+        $Spin.Unfocus($null)
+        $Spin.Deactivate($null)
+        $Spin.Deactivate($null)
+
+        $IdList.Activate($null)
+        $IdList.Focus($null)
+        $IdList.Unfocus($null)
+        $IdList.Deactivate($null)
+
+        $OptM.Activate($null)
+        $OptM.Activate($null)
+        $OptM.Deactivate($null)
+        $OptM.Deactivate($null)
+
+        $RadEq.Activate($null)
+        $RadEq.EnterNamingMode('MyPreset', $null)
+        $RadEq.Deactivate($null)
+        Assert-False $RadEq.IsNamingPreset 'RadioEqualizerPanel.Deactivate must exit naming mode cleanly'
+
+        Assert-Equal ([SMStateMachine]::TotalInvalidTransitions) 0 'Idempotent lifecycle operations must record 0 invalid transitions'
+
+        # 3. FULL HEADLESS NAVIGATION PASS ACROSS MUSIC / MODALS / PODCAST / RADIO
+        [String]$NavRoot   = Join-Path ([Path]::GetTempPath()) "PSBoombox_NavAudit_$([Guid]::NewGuid().ToString('N'))"
+        [String]$PrevCfgOv = [PBConfigService]::ConfigDirectoryOverride
+        $null              = New-Item -Path $NavRoot -ItemType Directory -Force
+        [PBConfigService]::ConfigDirectoryOverride = Join-Path $NavRoot 'Cfg'
+
+        Try {
+            [BoomboxCore]$NavCore = [BoomboxCore]::new($NavRoot, '', '')
+            $NavCore.Setup()
+
+            [Context]$NavCtx = [Context]::new(@{
+                [SMState]::ContextBoomboxCore = $NavCore
+                [SMState]::ContextDeltaTime   = 0.016
+                [SMState]::ContextKeysPressed = [List[ConsoleKeyInfo]]::new()
+            })
+
+            [System.Management.Automation.WarningRecord[]]$CapturedWarnings = @()
+            $null = & {
+                $NavCore.Logic(0.016)
+                $NavCore.SetFocusZone([BoomboxFocusZone]::PlaybackControls, $NavCtx)
+                For([Int]$Step = 0; $Step -LT 12; $Step++) {
+                    $NavCore.PlaybackPanel.FocusNext($NavCtx)
+                }
+                $NavCore.SetFocusZone([BoomboxFocusZone]::DirectoryBrowser, $NavCtx)
+
+                $NavCore.AppState.Trigger('OpenOptions', $NavCtx)
+                $NavCore.Logic(0.016)
+                For([Int]$Step = 0; $Step -LT 10; $Step++) { $NavCore.OptionsModal.StepNormalFocus(1, $NavCtx) }
+                $NavCore.OptionsModal.SelectTab(1, $NavCtx)
+                For([Int]$Step = 0; $Step -LT 8; $Step++) { $NavCore.OptionsModal.StepNormalFocus(1, $NavCtx) }
+                $NavCore.OptionsModal.SelectTab(2, $NavCtx)
+                For([Int]$Step = 0; $Step -LT 12; $Step++) { $NavCore.OptionsModal.StepNormalFocus(1, $NavCtx) }
+                $NavCore.TriggerCloseModal('CloseOptions', $NavCtx)
+                $NavCore.Logic(0.016)
+
+                $NavCore.AppState.Trigger('OpenEqualizer', $NavCtx)
+                $NavCore.Logic(0.016)
+                $NavCore.EqualizerModal.EnterNamingMode('TestPreset', $NavCtx)
+                $NavCore.EqualizerModal.UpdateNamingFocus(1, $NavCtx)
+                $NavCore.EqualizerModal.ExitNamingMode($NavCtx, 'ok')
+                $NavCore.TriggerCloseModal('CloseEqualizer', $NavCtx)
+                $NavCore.Logic(0.016)
+
+                $NavCore.AppState.Trigger('OpenThemeSelector', $NavCtx)
+                $NavCore.Logic(0.016)
+                $NavCore.ThemeModal.SelectNextTab($NavCtx)
+                $NavCore.ThemeModal.FocusNext($NavCtx)
+                $NavCore.TriggerCloseModal('CloseThemeSelector', $NavCtx)
+                $NavCore.Logic(0.016)
+
+                $NavCore.AppState.Trigger('OpenHelp', $NavCtx)
+                $NavCore.Logic(0.016)
+                $NavCore.HelpModal.SelectNextTab($NavCtx)
+                $NavCore.TriggerCloseModal('CloseHelp', $NavCtx)
+                $NavCore.Logic(0.016)
+
+                $NavCore.AppState.Trigger('OpenPodcastMode', $NavCtx)
+                $NavCore.Logic(0.016)
+                $NavCore.SetPodcastFocusZone([PodcastFocusZone]::PlaybackControls, $NavCtx)
+                For([Int]$Step = 0; $Step -LT 10; $Step++) { $NavCore.PlaybackPanel.FocusNext($NavCtx) }
+
+                $NavCore.AppState.Trigger('OpenRadioMode', $NavCtx)
+                $NavCore.Logic(0.016)
+                $NavCore.SetRadioFocusZone([RadioFocusZone]::PlaybackControls, $NavCtx)
+                For([Int]$Step = 0; $Step -LT 10; $Step++) { $NavCore.RadioPlaybackPanel.FocusNext($NavCtx) }
+                $NavCore.SetRadioFocusZone([RadioFocusZone]::BroadcastInfo, $NavCtx)
+                $NavCore.RadioBroadcastPanel.FocusElementByKey(0, $NavCtx)
+                $NavCore.RadioBroadcastPanel.FocusElementByKey(10, $NavCtx)
+                $NavCore.RadioBroadcastPanel.FocusElementByKey(11, $NavCtx)
+                $NavCore.SetRadioFocusZone([RadioFocusZone]::Equalizer, $NavCtx)
+                $NavCore.RadioEqualizerPanel.EnterNamingMode('RadioPreset', $NavCtx)
+                $NavCore.RadioEqualizerPanel.ExitNamingMode($NavCtx, 'ok')
+
+                $NavCore.AppState.Trigger('OpenMainPlayer', $NavCtx)
+                $NavCore.Logic(0.016)
+                $NavCore.Cleanup()
+            } 3>&1 | ForEach-Object {
+                If($_ -IS [System.Management.Automation.WarningRecord]) {
+                    $CapturedWarnings += $_
+                }
+            }
+
+            Assert-Equal $CapturedWarnings.Count 0 'Full UI navigation pass must emit 0 PowerShell warnings'
+            Assert-Equal ([SMStateMachine]::TotalInvalidTransitions) 0 'Full UI navigation pass must record 0 invalid FSM transitions'
+            Assert-Equal ([SMStateMachine]::LastGlobalWarning) '' 'Full UI navigation pass must have empty LastGlobalWarning'
+        } Finally {
+            [PBConfigService]::ConfigDirectoryOverride = $PrevCfgOv
+            If([Directory]::Exists($NavRoot) -EQ $true) {
+                Remove-Item -Path $NavRoot -Recurse -Force -ErrorAction SilentlyContinue
+            }
+        }
+
+        # 4. DIRECT INVALID TRANSITION & THROWING CALLBACK SILENCING
+        [SMStateMachine]::ResetDiagnostics()
+        [SMStateMachine]$RawSm = [SMStateMachine]::new('Start')
+        [SMState]$ThrowState   = [SMState]::new('Start')
+        $ThrowState.OnUpdate   = { Param([Context]$C) Throw 'BoomUpdate' }
+        $ThrowState.OnExit     = { Param([Context]$C) Throw 'BoomExit' }
+        [SMState]$EndState     = [SMState]::new('End')
+        $EndState.OnEnter      = { Param([Context]$C) Throw 'BoomEnter' }
+        $RawSm.AddStates(@($ThrowState, $EndState))
+        $RawSm.AddTransition([SMTransition]::new('Start', 'Go', 'End'))
+
+        [System.Management.Automation.WarningRecord[]]$SmWarnings = @()
+        $null = & {
+            $RawSm.Trigger('BogusEvent', $null)
+        } 3>&1 | ForEach-Object {
+            If($_ -IS [System.Management.Automation.WarningRecord]) {
+                $SmWarnings += $_
+            }
+        }
+        Assert-Equal $SmWarnings.Count 0 'Invalid SMStateMachine.Trigger must emit 0 console warnings'
+        Assert-Equal $RawSm.InvalidTransitionCount 1 'Invalid SMStateMachine.Trigger must increment InvalidTransitionCount'
+        Assert-True ($RawSm.LastWarning.Contains('BogusEvent')) 'Invalid SMStateMachine.Trigger must populate LastWarning'
+
+        $RawSm.Update([Context]::new())
+        Assert-True ($RawSm.LastError.Contains('BoomUpdate')) 'SMStateMachine.Update must catch and record exception silently'
+        $RawSm.Trigger('Go', [Context]::new())
+        Assert-Equal $RawSm.CurrentState 'End' 'SMStateMachine.Trigger must complete transition cleanly even if OnExit/OnEnter throws'
+        Assert-True ($RawSm.LastError.Contains('BoomEnter')) 'SMStateMachine.Trigger must record callback exception in LastError'
+
+        [UIButton]$ThrowBtn = [UIButton]::new('T', [ATCoordinates]::new(1, 1), $null)
+        $ThrowBtn.Subscribe('SMUiElementActive_OnEnter', { Param([Context]$C) Throw 'BoomSubscribe' })
+        $ThrowBtn.Activate($null)
+        Assert-True ([SMStateMachine]::LastGlobalError.Contains('BoomSubscribe')) 'UIBase.Publish must catch callback exception silently'
+
+        # 5. APPCORE STREAM SILENCING, PREFERENCE RESTORATION & RUN() EXCEPTION CONTAINMENT
+        [String]$PrevWarnPref = [String]$Global:WarningPreference
+        [String]$PrevErrPref  = [String]$Global:ErrorActionPreference
+        $Global:WarningPreference     = 'Continue'
+        $Global:ErrorActionPreference = 'Stop'
+
+        Try {
+            [AppCore]$SilCore = [AppCore]::new()
+            $SilCore.SilenceConsoleStreams()
+            Assert-Equal ([String]$Global:WarningPreference) 'SilentlyContinue' 'SilenceConsoleStreams must set Global WarningPreference to SilentlyContinue'
+            Assert-Equal ([String]$Global:ErrorActionPreference) 'SilentlyContinue' 'SilenceConsoleStreams must set Global ErrorActionPreference to SilentlyContinue'
+            $SilCore.Cleanup()
+            Assert-Equal ([String]$Global:WarningPreference) 'Continue' 'Cleanup must restore Global WarningPreference'
+            Assert-Equal ([String]$Global:ErrorActionPreference) 'Stop' 'Cleanup must restore Global ErrorActionPreference'
+
+            [AppCore]$CrashCore = [AppCore]::new()
+            [System.Management.Automation.WarningRecord[]]$AppWarnings = @()
+            $null = & {
+                $CrashCore.Run()
+            } 3>&1 | ForEach-Object {
+                If($_ -IS [System.Management.Automation.WarningRecord]) {
+                    $AppWarnings += $_
+                }
+            }
+            Assert-Equal $AppWarnings.Count 0 'AppCore.Run with uninitialized AppState must emit 0 console warnings'
+            Assert-Equal $CrashCore.LastError 'No App State Machine was initialized!' 'AppCore.Setup must record missing AppState in LastError silently'
+            Assert-False $CrashCore.IsRunning 'CrashCore should stop cleanly when AppState is null'
+            Assert-Equal ([String]$Global:WarningPreference) 'Continue' 'Run() Finally must restore Global WarningPreference'
+            Assert-Equal ([String]$Global:ErrorActionPreference) 'Stop' 'Run() Finally must restore Global ErrorActionPreference'
+        } Finally {
+            $Global:WarningPreference     = $PrevWarnPref
+            $Global:ErrorActionPreference = $PrevErrPref
         }
     }
         } Finally {

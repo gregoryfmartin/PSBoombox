@@ -88,7 +88,8 @@ Class UIVolumeControl : UIBase {
             100,
             $SafeBarWidth
         )
-        $this.VolumeBar.ShowNumericText = $false
+        $this.VolumeBar.ShowNumericText       = $false
+        $this.VolumeBar.Behavior.CanHaveFocus = $true
 
         $this.SyncRenderState()
         $this.SetupStates()
@@ -308,25 +309,39 @@ Class UIVolumeControl : UIBase {
     [Void]Activate(
         [Context]$Context
     ) {
-        ([UIBase]$this).Activate($Context)
-        $this.VolumeBar.Activate($Context)
+        If($this.IsActive() -EQ $false) {
+            ([UIBase]$this).Activate($Context)
+        }
+
+        If($this.VolumeBar.IsActive() -EQ $false) {
+            $this.VolumeBar.Activate($Context)
+        }
+
         $this.SyncRenderState()
     }
 
     [Void]Deactivate(
         [Context]$Context
     ) {
-        ([UIBase]$this).Deactivate($Context)
-        $this.VolumeBar.Deactivate($Context)
+        If($this.IsActive() -EQ $true) {
+            ([UIBase]$this).Deactivate($Context)
+        }
+
+        If($this.VolumeBar.IsActive() -EQ $true) {
+            $this.VolumeBar.Deactivate($Context)
+        }
+
         $this.SyncRenderState()
     }
 
     [Void]Focus(
         [Context]$Context
     ) {
-        ([UIBase]$this).Focus($Context)
+        If(($this.IsActive() -EQ $true) -AND ($this.Behavior.CanHaveFocus -EQ $true) -AND ($this.IsFocused() -EQ $false)) {
+            ([UIBase]$this).Focus($Context)
+        }
 
-        If($this.Behavior.CanHaveFocus -EQ $true) {
+        If(($this.IsFocused() -EQ $true) -AND ($this.VolumeBar.IsActive() -EQ $true) -AND ($this.VolumeBar.IsFocused() -EQ $false)) {
             $this.VolumeBar.Focus($Context)
             $this.SyncRenderState()
         }
@@ -335,8 +350,14 @@ Class UIVolumeControl : UIBase {
     [Void]Unfocus(
         [Context]$Context
     ) {
-        ([UIBase]$this).Unfocus($Context)
-        $this.VolumeBar.Unfocus($Context)
+        If($this.IsFocused() -EQ $true) {
+            ([UIBase]$this).Unfocus($Context)
+        }
+
+        If($this.VolumeBar.IsFocused() -EQ $true) {
+            $this.VolumeBar.Unfocus($Context)
+        }
+
         $this.SyncRenderState()
     }
 

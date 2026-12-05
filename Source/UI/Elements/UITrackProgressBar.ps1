@@ -68,8 +68,9 @@ Class UITrackProgressBar : UIBase {
             1000,
             $SafeBarWidth
         )
-        $this.ProgressBar.ShowNumericText = $false
-        $this.ProgressBar.FilledColor     = [ColorLibrary]::BoomboxScrubberFilled
+        $this.ProgressBar.ShowNumericText       = $false
+        $this.ProgressBar.FilledColor           = [ColorLibrary]::BoomboxScrubberFilled
+        $this.ProgressBar.Behavior.CanHaveFocus = $true
 
         $this.SyncRenderState()
         $this.SetupStates()
@@ -225,25 +226,39 @@ Class UITrackProgressBar : UIBase {
     [Void]Activate(
         [Context]$Context
     ) {
-        ([UIBase]$this).Activate($Context)
-        $this.ProgressBar.Activate($Context)
+        If($this.IsActive() -EQ $false) {
+            ([UIBase]$this).Activate($Context)
+        }
+
+        If($this.ProgressBar.IsActive() -EQ $false) {
+            $this.ProgressBar.Activate($Context)
+        }
+
         $this.SyncRenderState()
     }
 
     [Void]Deactivate(
         [Context]$Context
     ) {
-        ([UIBase]$this).Deactivate($Context)
-        $this.ProgressBar.Deactivate($Context)
+        If($this.IsActive() -EQ $true) {
+            ([UIBase]$this).Deactivate($Context)
+        }
+
+        If($this.ProgressBar.IsActive() -EQ $true) {
+            $this.ProgressBar.Deactivate($Context)
+        }
+
         $this.SyncRenderState()
     }
 
     [Void]Focus(
         [Context]$Context
     ) {
-        ([UIBase]$this).Focus($Context)
+        If(($this.IsActive() -EQ $true) -AND ($this.Behavior.CanHaveFocus -EQ $true) -AND ($this.IsFocused() -EQ $false)) {
+            ([UIBase]$this).Focus($Context)
+        }
 
-        If($this.Behavior.CanHaveFocus -EQ $true) {
+        If(($this.IsFocused() -EQ $true) -AND ($this.ProgressBar.IsActive() -EQ $true) -AND ($this.ProgressBar.IsFocused() -EQ $false)) {
             $this.ProgressBar.Focus($Context)
             $this.SyncRenderState()
         }
@@ -252,8 +267,14 @@ Class UITrackProgressBar : UIBase {
     [Void]Unfocus(
         [Context]$Context
     ) {
-        ([UIBase]$this).Unfocus($Context)
-        $this.ProgressBar.Unfocus($Context)
+        If($this.IsFocused() -EQ $true) {
+            ([UIBase]$this).Unfocus($Context)
+        }
+
+        If($this.ProgressBar.IsFocused() -EQ $true) {
+            $this.ProgressBar.Unfocus($Context)
+        }
+
         $this.SyncRenderState()
     }
 

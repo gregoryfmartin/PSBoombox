@@ -168,11 +168,18 @@ Class MMNotificationService {
         $null = $this.WorkerPowerShell.AddScript({
             Set-StrictMode -Version Latest
 
+            $WarningPreference     = 'SilentlyContinue'
+            $VerbosePreference     = 'SilentlyContinue'
+            $DebugPreference       = 'SilentlyContinue'
+            $InformationPreference = 'SilentlyContinue'
+            $ProgressPreference    = 'SilentlyContinue'
+            $ErrorActionPreference = 'SilentlyContinue'
+
             [String]$ModPath  = [String]$SharedState['ModulePath']
             [String]$UniqueId = [String]$SharedState['UniqueId']
 
             Try {
-                Import-Module -Name $ModPath -DisableNameChecking -ErrorAction Stop
+                Import-Module -Name $ModPath -DisableNameChecking -ErrorAction Stop 3>$null 4>$null 5>$null 6>$null
                 $SharedState['WorkerReady'] = $true
             } Catch {
                 $SharedState['WorkerFailed'] = $true
@@ -190,11 +197,11 @@ Class MMNotificationService {
 
                     If($null -NE $RemoveCmd) {
                         If($RemoveCmd.Parameters.ContainsKey('UniqueIdentifier') -EQ $true) {
-                            Remove-BTNotification -UniqueIdentifier $TargetId -ErrorAction SilentlyContinue
+                            Remove-BTNotification -UniqueIdentifier $TargetId -ErrorAction SilentlyContinue 3>$null 4>$null 5>$null 6>$null
                         } Elseif(($RemoveCmd.Parameters.ContainsKey('Tag') -EQ $true) -AND ($RemoveCmd.Parameters.ContainsKey('Group') -EQ $true)) {
-                            Remove-BTNotification -Tag $TargetId -Group $TargetId -ErrorAction SilentlyContinue
+                            Remove-BTNotification -Tag $TargetId -Group $TargetId -ErrorAction SilentlyContinue 3>$null 4>$null 5>$null 6>$null
                         } Else {
-                            Remove-BTNotification -ErrorAction SilentlyContinue
+                            Remove-BTNotification -ErrorAction SilentlyContinue 3>$null 4>$null 5>$null 6>$null
                         }
                     } Else {
                         [Type]$CompatType = 'Microsoft.Toolkit.Uwp.Notifications.ToastNotificationManagerCompat' -AS [Type]
@@ -337,7 +344,7 @@ Class MMNotificationService {
                     }
 
                     Try {
-                        New-BurntToastNotification @ToastParams -ErrorAction Stop
+                        New-BurntToastNotification @ToastParams -ErrorAction Stop 3>$null 4>$null 5>$null 6>$null
                         $SharedState['HasActiveToast'] = $true
                     } Catch {
                         # IGNORE TOAST DISPATCH ERRORS

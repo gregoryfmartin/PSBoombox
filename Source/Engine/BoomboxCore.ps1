@@ -347,7 +347,10 @@ Class BoomboxCore : AppCore {
                 If($this.MediaPlayer.IsStopped() -EQ $true) {
                     $this.IsSuspendedForResize = $false
 
-                    $this.VisualizerTrackLabel.Deactivate($Context)
+                    If($this.VisualizerTrackLabel.IsActive() -EQ $true) {
+                        $this.VisualizerTrackLabel.Deactivate($Context)
+                    }
+
                     $this.FooterPanel.SetStatus('Playback stopped. Returned to Playlist Mode.')
                     $this.AppState.Trigger('Resume_PBStateMainPlayer', $Context)
 
@@ -355,7 +358,10 @@ Class BoomboxCore : AppCore {
                 } Elseif($this.MediaPlayer.IsEqualizerBypassedForCurrentTrack() -EQ $true) {
                     $this.IsSuspendedForResize = $false
 
-                    $this.VisualizerTrackLabel.Deactivate($Context)
+                    If($this.VisualizerTrackLabel.IsActive() -EQ $true) {
+                        $this.VisualizerTrackLabel.Deactivate($Context)
+                    }
+
                     $this.OpenMidiVisualizerNotice($Context, 'Resume_PBStateNoticeModal')
 
                     Return

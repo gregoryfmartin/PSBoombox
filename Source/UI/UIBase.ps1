@@ -93,19 +93,23 @@ Class UIBase : ATString {
     [Void]Activate(
         [Context]$Context
     ) {
-        $this.BaseStateMachine.Trigger([SMUiElementStateMachine]::TransitionActivate, $this.PrepareContext($Context))
+        If($this.BaseStateMachine.CanTrigger([SMUiElementStateMachine]::TransitionActivate) -EQ $true) {
+            $this.BaseStateMachine.Trigger([SMUiElementStateMachine]::TransitionActivate, $this.PrepareContext($Context))
+        }
     }
 
     [Void]Deactivate(
         [Context]$Context
     ) {
-        $this.BaseStateMachine.Trigger([SMUiElementStateMachine]::TransitionDeactivate, $this.PrepareContext($Context))
+        If($this.BaseStateMachine.CanTrigger([SMUiElementStateMachine]::TransitionDeactivate) -EQ $true) {
+            $this.BaseStateMachine.Trigger([SMUiElementStateMachine]::TransitionDeactivate, $this.PrepareContext($Context))
+        }
     }
 
     [Void]Focus(
         [Context]$Context
     ) {
-        If($this.Behavior.CanHaveFocus -EQ $true) {
+        If(($this.Behavior.CanHaveFocus -EQ $true) -AND ($this.BaseStateMachine.CanTrigger([SMUiElementStateMachine]::TransitionFocus) -EQ $true)) {
             $this.BaseStateMachine.Trigger([SMUiElementStateMachine]::TransitionFocus, $this.PrepareContext($Context))
         }
     }
@@ -113,13 +117,17 @@ Class UIBase : ATString {
     [Void]Unfocus(
         [Context]$Context
     ) {
-        $this.BaseStateMachine.Trigger([SMUiElementStateMachine]::TransitionUnfocus, $this.PrepareContext($Context))
+        If($this.BaseStateMachine.CanTrigger([SMUiElementStateMachine]::TransitionUnfocus) -EQ $true) {
+            $this.BaseStateMachine.Trigger([SMUiElementStateMachine]::TransitionUnfocus, $this.PrepareContext($Context))
+        }
     }
 
     [Void]Deinit(
         [Context]$Context
     ) {
-        $this.BaseStateMachine.Trigger([SMUiElementStateMachine]::TransitionDeinit, $this.PrepareContext($Context))
+        If($this.BaseStateMachine.CanTrigger([SMUiElementStateMachine]::TransitionDeinit) -EQ $true) {
+            $this.BaseStateMachine.Trigger([SMUiElementStateMachine]::TransitionDeinit, $this.PrepareContext($Context))
+        }
     }
 
     [Void]ToggleFocus(
@@ -171,7 +179,11 @@ Class UIBase : ATString {
     ) {
         If($this.StateEvents.ContainsKey($EventName) -EQ $true) {
             Foreach($Action in $this.StateEvents[$EventName]) {
-                $Action.Invoke($Context)
+                Try {
+                    $Action.Invoke($Context)
+                } Catch {
+                    [SMStateMachine]::LastGlobalError = $_.Exception.Message
+                }
             }
         }
     }

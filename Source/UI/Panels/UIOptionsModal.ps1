@@ -1032,18 +1032,25 @@ Class UIOptionsModal : UITabContainer {
     ) {
         ([UITabContainer]$this).Activate($Context)
 
-        $this.ErrorLabel.Activate($Context)
-        $this.SaveButton.Activate($Context)
-        $this.CancelButton.Activate($Context)
+        [UIBase[]]$ExtraElements = @(
+            $this.ErrorLabel,
+            $this.SaveButton,
+            $this.CancelButton,
+            $this.RelocateHeaderLabel,
+            $this.RelocateLine1Label,
+            $this.RelocateLine2Label,
+            $this.RelocateLine3Label,
+            $this.RelocateLine4Label,
+            $this.RelocateMoveButton,
+            $this.RelocateLeaveButton,
+            $this.RelocateBackButton
+        )
 
-        $this.RelocateHeaderLabel.Activate($Context)
-        $this.RelocateLine1Label.Activate($Context)
-        $this.RelocateLine2Label.Activate($Context)
-        $this.RelocateLine3Label.Activate($Context)
-        $this.RelocateLine4Label.Activate($Context)
-        $this.RelocateMoveButton.Activate($Context)
-        $this.RelocateLeaveButton.Activate($Context)
-        $this.RelocateBackButton.Activate($Context)
+        Foreach($Elem in $ExtraElements) {
+            If(($null -NE $Elem) -AND ($Elem.IsActive() -EQ $false)) {
+                $Elem.Activate($Context)
+            }
+        }
     }
 
     [Void]Deactivate(
@@ -1051,19 +1058,35 @@ Class UIOptionsModal : UITabContainer {
     ) {
         $this.IsRelocationPromptActive = $false
 
-        $this.UnfocusAllRelocationButtons($Context)
-        $this.ErrorLabel.Deactivate($Context)
-        $this.SaveButton.Deactivate($Context)
-        $this.CancelButton.Deactivate($Context)
+        If($this.SaveButton.IsFocused() -EQ $true) {
+            $this.SaveButton.Unfocus($Context)
+        }
 
-        $this.RelocateHeaderLabel.Deactivate($Context)
-        $this.RelocateLine1Label.Deactivate($Context)
-        $this.RelocateLine2Label.Deactivate($Context)
-        $this.RelocateLine3Label.Deactivate($Context)
-        $this.RelocateLine4Label.Deactivate($Context)
-        $this.RelocateMoveButton.Deactivate($Context)
-        $this.RelocateLeaveButton.Deactivate($Context)
-        $this.RelocateBackButton.Deactivate($Context)
+        If($this.CancelButton.IsFocused() -EQ $true) {
+            $this.CancelButton.Unfocus($Context)
+        }
+
+        $this.UnfocusAllRelocationButtons($Context)
+
+        [UIBase[]]$ExtraElements = @(
+            $this.ErrorLabel,
+            $this.SaveButton,
+            $this.CancelButton,
+            $this.RelocateHeaderLabel,
+            $this.RelocateLine1Label,
+            $this.RelocateLine2Label,
+            $this.RelocateLine3Label,
+            $this.RelocateLine4Label,
+            $this.RelocateMoveButton,
+            $this.RelocateLeaveButton,
+            $this.RelocateBackButton
+        )
+
+        Foreach($Elem in $ExtraElements) {
+            If(($null -NE $Elem) -AND ($Elem.IsActive() -EQ $true)) {
+                $Elem.Deactivate($Context)
+            }
+        }
 
         ([UITabContainer]$this).Deactivate($Context)
     }

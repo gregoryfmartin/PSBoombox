@@ -66,11 +66,15 @@ Function Start-PSBoombox {
     If($Playlist.Trim().Length -GT 0) {
         [String]$Candidate = $Playlist.Trim()
 
-        If([Path]::IsPathRooted($Candidate) -EQ $false) {
-            $Candidate = [Path]::Combine((Get-Location).Path, $Candidate)
-        }
+        Try {
+            If([Path]::IsPathRooted($Candidate) -EQ $false) {
+                $Candidate = [Path]::Combine((Get-Location).Path, $Candidate)
+            }
 
-        $ResolvedPlaylistPath = [Path]::GetFullPath($Candidate)
+            $ResolvedPlaylistPath = [Path]::GetFullPath($Candidate)
+        } Catch {
+            $ResolvedPlaylistPath = ''
+        }
     }
 
     [String]$ResolvedTheme = ''
@@ -96,6 +100,10 @@ Function Start-PSBoombox {
         }
     }
 
-    [BoomboxCore]$Core = [BoomboxCore]::new($ResolvedStartPath, $ResolvedPlaylistPath, $ResolvedTheme)
-    $Core.Run()
+    Try {
+        [BoomboxCore]$Core = [BoomboxCore]::new($ResolvedStartPath, $ResolvedPlaylistPath, $ResolvedTheme)
+        $Core.Run()
+    } Catch {
+        # SILENCE UNHANDLED LAUNCH EXCEPTIONS TO PROTECT TERMINAL OUTPUT
+    }
 }

@@ -924,7 +924,7 @@ Class PBConfigService {
                 }
             }
 
-            [String]$JsonText        = $Payload | ConvertTo-Json -Depth 6
+            [String]$JsonText        = $Payload | ConvertTo-Json -Depth 6 -WarningAction SilentlyContinue
             [UTF8Encoding]$Utf8NoBom = [UTF8Encoding]::new($false)
 
             [File]::WriteAllText($this.ConfigFilePath, $JsonText, $Utf8NoBom)

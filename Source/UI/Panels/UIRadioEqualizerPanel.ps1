@@ -413,13 +413,27 @@ Class UIRadioEqualizerPanel : UIPanel {
 
         $this.UnfocusAllElements($Context)
 
-        $this.SavePromptLabel.Activate($Context)
-        $this.PresetNameInput.Activate($Context)
-        $this.ConfirmSaveButton.Activate($Context)
-        $this.CancelSaveButton.Activate($Context)
+        If($this.SavePromptLabel.IsActive() -EQ $false) {
+            $this.SavePromptLabel.Activate($Context)
+        }
+
+        If($this.PresetNameInput.IsActive() -EQ $false) {
+            $this.PresetNameInput.Activate($Context)
+        }
+
+        If($this.ConfirmSaveButton.IsActive() -EQ $false) {
+            $this.ConfirmSaveButton.Activate($Context)
+        }
+
+        If($this.CancelSaveButton.IsActive() -EQ $false) {
+            $this.CancelSaveButton.Activate($Context)
+        }
 
         $this.PresetNameInput.SetTextAndMoveEnd($InitialName)
-        $this.PresetNameInput.Focus($Context)
+
+        If($this.PresetNameInput.IsFocused() -EQ $false) {
+            $this.PresetNameInput.Focus($Context)
+        }
 
         $this.SavePromptLabel.Dirty   = $true
         $this.PresetNameInput.Dirty   = $true
@@ -446,10 +460,21 @@ Class UIRadioEqualizerPanel : UIPanel {
             $this.CancelSaveButton.Unfocus($Context)
         }
 
-        $this.SavePromptLabel.Deactivate($Context)
-        $this.PresetNameInput.Deactivate($Context)
-        $this.ConfirmSaveButton.Deactivate($Context)
-        $this.CancelSaveButton.Deactivate($Context)
+        If($this.SavePromptLabel.IsActive() -EQ $true) {
+            $this.SavePromptLabel.Deactivate($Context)
+        }
+
+        If($this.PresetNameInput.IsActive() -EQ $true) {
+            $this.PresetNameInput.Deactivate($Context)
+        }
+
+        If($this.ConfirmSaveButton.IsActive() -EQ $true) {
+            $this.ConfirmSaveButton.Deactivate($Context)
+        }
+
+        If($this.CancelSaveButton.IsActive() -EQ $true) {
+            $this.CancelSaveButton.Deactivate($Context)
+        }
 
         $this.StatusLineLabel.Dirty = $true
 
@@ -657,6 +682,45 @@ Class UIRadioEqualizerPanel : UIPanel {
         $this.PresetNameInput.Dirty   = $true
         $this.ConfirmSaveButton.Dirty = $true
         $this.CancelSaveButton.Dirty  = $true
+    }
+
+    [Void]Deactivate(
+        [Context]$Context
+    ) {
+        If($this.IsNamingPreset -EQ $true) {
+            $this.IsNamingPreset      = $false
+            $this.NamingRowClearDirty = $true
+
+            If($this.PresetNameInput.IsFocused() -EQ $true) {
+                $this.PresetNameInput.Unfocus($Context)
+            }
+
+            If($this.ConfirmSaveButton.IsFocused() -EQ $true) {
+                $this.ConfirmSaveButton.Unfocus($Context)
+            }
+
+            If($this.CancelSaveButton.IsFocused() -EQ $true) {
+                $this.CancelSaveButton.Unfocus($Context)
+            }
+
+            If($this.SavePromptLabel.IsActive() -EQ $true) {
+                $this.SavePromptLabel.Deactivate($Context)
+            }
+
+            If($this.PresetNameInput.IsActive() -EQ $true) {
+                $this.PresetNameInput.Deactivate($Context)
+            }
+
+            If($this.ConfirmSaveButton.IsActive() -EQ $true) {
+                $this.ConfirmSaveButton.Deactivate($Context)
+            }
+
+            If($this.CancelSaveButton.IsActive() -EQ $true) {
+                $this.CancelSaveButton.Deactivate($Context)
+            }
+        }
+
+        ([UIPanel]$this).Deactivate($Context)
     }
 
     [Void]Draw() {

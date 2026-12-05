@@ -22,6 +22,15 @@ Set-StrictMode -Version Latest
 ###############################################################################
 
 Class AppCore {
+    Static [String[]]$SilencedPreferenceNames = @(
+        'WarningPreference',
+        'VerbosePreference',
+        'DebugPreference',
+        'InformationPreference',
+        'ProgressPreference',
+        'ErrorActionPreference'
+    )
+
     [Boolean]$IsRunning
     [Boolean]$IsHeadlessMode
     [Boolean]$AltScreenActive
@@ -38,6 +47,10 @@ Class AppCore {
     [ConcurrentQueue[ConsoleKeyInfo]]$InputQueue
     [Runspace]$InputRunspace
     [PowerShell]$InputPowerShell
+    [String]$LastError
+    [Boolean]$ConsoleStreamsSilenced
+    [Hashtable]$SavedGlobalPreferences
+    [Hashtable]$SavedScriptPreferences
 
     AppCore() {
         $this.IsRunning                    = $true
@@ -48,14 +61,92 @@ Class AppCore {
         $this.HighResTimerActive           = $false
         $this.TerminalGraphicsCapabilities = $null
         $this.Sw                           = [Stopwatch]::new()
-        $this.LastTime           = 0.0
-        $this.BufferSpec         = [BufferSpecDefinition]::new()
-        $this.Janitor            = [Janitor]::new($Global:PSVersionTable)
-        $this.ContextBroadcaster = [ContextBroadcaster]::new()
-        $this.InputQueue         = [ConcurrentQueue[ConsoleKeyInfo]]::new()
-        $this.InputRunspace      = $null
-        $this.InputPowerShell    = $null
-        $this.AppState           = $null
+        $this.LastTime                     = 0.0
+        $this.BufferSpec                   = [BufferSpecDefinition]::new()
+        $this.Janitor                      = [Janitor]::new($Global:PSVersionTable)
+        $this.ContextBroadcaster           = [ContextBroadcaster]::new()
+        $this.InputQueue                   = [ConcurrentQueue[ConsoleKeyInfo]]::new()
+        $this.InputRunspace                = $null
+        $this.InputPowerShell              = $null
+        $this.AppState                     = $null
+        $this.LastError                    = ''
+        $this.ConsoleStreamsSilenced       = $false
+        $this.SavedGlobalPreferences       = @{}
+        $this.SavedScriptPreferences       = @{}
+    }
+
+    [Void]SilenceConsoleStreams() {
+        If($this.ConsoleStreamsSilenced -EQ $true) {
+            Return
+        }
+
+        Foreach($PrefName in [AppCore]::SilencedPreferenceNames) {
+            [PSVariable]$GlobalVar = Get-Variable -Name $PrefName -Scope Global -ErrorAction SilentlyContinue
+
+            If($null -NE $GlobalVar) {
+                $this.SavedGlobalPreferences[$PrefName] = @{
+                    Exists = $true
+                    Value  = $GlobalVar.Value
+                }
+            } Else {
+                $this.SavedGlobalPreferences[$PrefName] = @{
+                    Exists = $false
+                    Value  = $null
+                }
+            }
+
+            Set-Variable -Name $PrefName -Value 'SilentlyContinue' -Scope Global
+
+            [PSVariable]$ScriptVar = Get-Variable -Name $PrefName -Scope Script -ErrorAction SilentlyContinue
+
+            If($null -NE $ScriptVar) {
+                $this.SavedScriptPreferences[$PrefName] = @{
+                    Exists = $true
+                    Value  = $ScriptVar.Value
+                }
+            } Else {
+                $this.SavedScriptPreferences[$PrefName] = @{
+                    Exists = $false
+                    Value  = $null
+                }
+            }
+
+            Set-Variable -Name $PrefName -Value 'SilentlyContinue' -Scope Script
+        }
+
+        $this.ConsoleStreamsSilenced = $true
+    }
+
+    [Void]RestoreConsoleStreams() {
+        If($this.ConsoleStreamsSilenced -EQ $false) {
+            Return
+        }
+
+        Foreach($PrefName in [AppCore]::SilencedPreferenceNames) {
+            If($this.SavedGlobalPreferences.ContainsKey($PrefName) -EQ $true) {
+                [Hashtable]$GlobalEntry = $this.SavedGlobalPreferences[$PrefName]
+
+                If($GlobalEntry.Exists -EQ $true) {
+                    Set-Variable -Name $PrefName -Value $GlobalEntry.Value -Scope Global -ErrorAction SilentlyContinue
+                } Else {
+                    Remove-Variable -Name $PrefName -Scope Global -ErrorAction SilentlyContinue
+                }
+            }
+
+            If($this.SavedScriptPreferences.ContainsKey($PrefName) -EQ $true) {
+                [Hashtable]$ScriptEntry = $this.SavedScriptPreferences[$PrefName]
+
+                If($ScriptEntry.Exists -EQ $true) {
+                    Set-Variable -Name $PrefName -Value $ScriptEntry.Value -Scope Script -ErrorAction SilentlyContinue
+                } Else {
+                    Remove-Variable -Name $PrefName -Scope Script -ErrorAction SilentlyContinue
+                }
+            }
+        }
+
+        $this.SavedGlobalPreferences.Clear()
+        $this.SavedScriptPreferences.Clear()
+        $this.ConsoleStreamsSilenced = $false
     }
 
     [Void]InitializeStates() {}
@@ -103,6 +194,8 @@ Class AppCore {
 
     [Void]Setup() {
         If($this.IsHeadlessMode -EQ $false) {
+            $this.SilenceConsoleStreams()
+
             # PROBE KGP / SIXEL / CELL DIMENSIONS BEFORE LAUNCHING INPUT RUNSPACE SO VT REPLIES ARE NEVER STOLEN BY READKEY
             $this.TerminalGraphicsCapabilities = [MMEqualizerEngineNative]::ProbeTerminalGraphics()
 
@@ -111,9 +204,20 @@ Class AppCore {
             $this.InputRunspace.SessionStateProxy.SetVariable('InputQueue', $this.InputQueue)
 
             $this.InputPowerShell = [PowerShell]::Create().AddScript({
+                $WarningPreference     = 'SilentlyContinue'
+                $VerbosePreference     = 'SilentlyContinue'
+                $DebugPreference       = 'SilentlyContinue'
+                $InformationPreference = 'SilentlyContinue'
+                $ProgressPreference    = 'SilentlyContinue'
+                $ErrorActionPreference = 'SilentlyContinue'
+
                 While($true) {
-                    If([Console]::KeyAvailable -EQ $true) {
-                        $InputQueue.Enqueue([Console]::ReadKey($true))
+                    Try {
+                        If([Console]::KeyAvailable -EQ $true) {
+                            $InputQueue.Enqueue([Console]::ReadKey($true))
+                        }
+                    } Catch {
+                        # IGNORE INPUT THREAD ERRORS
                     }
 
                     Start-Sleep -Milliseconds 8
@@ -128,7 +232,7 @@ Class AppCore {
         $this.InitializeStates()
 
         If($null -EQ $this.AppState) {
-            Write-Warning 'No App State Machine was initialized!'
+            $this.LastError = 'No App State Machine was initialized!'
 
             $this.IsRunning = $false
         }
@@ -161,16 +265,28 @@ Class AppCore {
 
     [Void]Run() {
         Try {
+            $this.SilenceConsoleStreams()
             $this.Setup()
 
-            [Double]$NextFrameTarget = $this.Sw.Elapsed.TotalSeconds
+            [Double]$NextFrameTarget    = $this.Sw.Elapsed.TotalSeconds
+            [Int]$ConsecutiveFrameErrors = 0
 
             While($this.IsRunning -EQ $true) {
                 [Double]$CurrentTime = $this.Sw.Elapsed.TotalSeconds
                 [Double]$Dt          = $CurrentTime - $this.LastTime
                 $this.LastTime       = $CurrentTime
 
-                $this.Logic($Dt)
+                Try {
+                    $this.Logic($Dt)
+                    $ConsecutiveFrameErrors = 0
+                } Catch {
+                    $this.LastError = $_.Exception.Message
+                    $ConsecutiveFrameErrors++
+
+                    If($ConsecutiveFrameErrors -GE 10) {
+                        $this.IsRunning = $false
+                    }
+                }
 
                 $NextFrameTarget      += $this.TargetFrameTime
                 [Double]$NowAfterWork  = $this.Sw.Elapsed.TotalSeconds
@@ -201,6 +317,8 @@ Class AppCore {
                     }
                 }
             }
+        } Catch {
+            $this.LastError = $_.Exception.Message
         } Finally {
             $this.Cleanup()
         }
@@ -248,5 +366,7 @@ Class AppCore {
         } Elseif([Console]::IsOutputRedirected -EQ $false) {
             Write-Host "$([ATControlSequences]::ModifierReset)$([ATControlSequences]::CursorShow)" -NoNewline
         }
+
+        $this.RestoreConsoleStreams()
     }
 }

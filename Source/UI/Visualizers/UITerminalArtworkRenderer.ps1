@@ -179,7 +179,7 @@ Class UITerminalArtworkRenderer {
         [String]$ModuleProto = $this.GetModuleProtocolName($this.ActiveProtocol)
 
         Try {
-            [Object]$CmdResult = ConvertTo-Sixel -Path $ImagePath -Width $CellCols -Height $CellRows -Protocol $ModuleProto -Force
+            [Object]$CmdResult = ConvertTo-Sixel -Path $ImagePath -Width $CellCols -Height $CellRows -Protocol $ModuleProto -Force -ErrorAction Stop 3>$null 4>$null 5>$null 6>$null
 
             If($CmdResult -IS [Array]) {
                 $RawSeq = ($CmdResult -join "`n")

@@ -326,7 +326,7 @@ Class MMPodcastService {
                 PlaybackProgress = $ProgressMap
             }
 
-            [String]$JsonText        = $Payload | ConvertTo-Json -Depth 7
+            [String]$JsonText        = $Payload | ConvertTo-Json -Depth 7 -WarningAction SilentlyContinue
             [UTF8Encoding]$Utf8NoBom = [UTF8Encoding]::new($false)
             [String]$TempPath        = "$($this.PodcastsFilePath).tmp"
 

@@ -375,36 +375,67 @@ Class UINumberSpinner : UIBase {
     [Void]Activate(
         [Context]$Context
     ) {
-        ([UIBase]$this).Activate($Context)
-        $this.LeftChevron.Activate($Context)
-        $this.RightChevron.Activate($Context)
+        If($this.IsActive() -EQ $false) {
+            ([UIBase]$this).Activate($Context)
+        }
+
+        If($this.LeftChevron.IsActive() -EQ $false) {
+            $this.LeftChevron.Activate($Context)
+        }
+
+        If($this.RightChevron.IsActive() -EQ $false) {
+            $this.RightChevron.Activate($Context)
+        }
     }
 
     [Void]Deactivate(
         [Context]$Context
     ) {
-        ([UIBase]$this).Deactivate($Context)
-        $this.LeftChevron.Deactivate($Context)
-        $this.RightChevron.Deactivate($Context)
+        If($this.IsActive() -EQ $true) {
+            ([UIBase]$this).Deactivate($Context)
+        }
+
+        If($this.LeftChevron.IsActive() -EQ $true) {
+            $this.LeftChevron.Deactivate($Context)
+        }
+
+        If($this.RightChevron.IsActive() -EQ $true) {
+            $this.RightChevron.Deactivate($Context)
+        }
     }
 
     [Void]Focus(
         [Context]$Context
     ) {
-        ([UIBase]$this).Focus($Context)
+        If(($this.IsActive() -EQ $true) -AND ($this.Behavior.CanHaveFocus -EQ $true) -AND ($this.IsFocused() -EQ $false)) {
+            ([UIBase]$this).Focus($Context)
+        }
 
-        If($this.Behavior.CanHaveFocus -EQ $true) {
-            $this.LeftChevron.Focus($Context)
-            $this.RightChevron.Focus($Context)
+        If($this.IsFocused() -EQ $true) {
+            If(($this.LeftChevron.IsActive() -EQ $true) -AND ($this.LeftChevron.IsFocused() -EQ $false)) {
+                $this.LeftChevron.Focus($Context)
+            }
+
+            If(($this.RightChevron.IsActive() -EQ $true) -AND ($this.RightChevron.IsFocused() -EQ $false)) {
+                $this.RightChevron.Focus($Context)
+            }
         }
     }
 
     [Void]Unfocus(
         [Context]$Context
     ) {
-        ([UIBase]$this).Unfocus($Context)
-        $this.LeftChevron.Unfocus($Context)
-        $this.RightChevron.Unfocus($Context)
+        If($this.IsFocused() -EQ $true) {
+            ([UIBase]$this).Unfocus($Context)
+        }
+
+        If($this.LeftChevron.IsFocused() -EQ $true) {
+            $this.LeftChevron.Unfocus($Context)
+        }
+
+        If($this.RightChevron.IsFocused() -EQ $true) {
+            $this.RightChevron.Unfocus($Context)
+        }
     }
 
     [Void]Update(

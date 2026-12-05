@@ -93,10 +93,21 @@ Class PBStateEqualizer : SMState {
                     $Core.EqualizerModal.CancelSaveButton.Unfocus($Context)
                 }
 
-                $Core.EqualizerModal.SavePromptLabel.Deactivate($Context)
-                $Core.EqualizerModal.PresetNameInput.Deactivate($Context)
-                $Core.EqualizerModal.ConfirmSaveButton.Deactivate($Context)
-                $Core.EqualizerModal.CancelSaveButton.Deactivate($Context)
+                If($Core.EqualizerModal.SavePromptLabel.IsActive() -EQ $true) {
+                    $Core.EqualizerModal.SavePromptLabel.Deactivate($Context)
+                }
+
+                If($Core.EqualizerModal.PresetNameInput.IsActive() -EQ $true) {
+                    $Core.EqualizerModal.PresetNameInput.Deactivate($Context)
+                }
+
+                If($Core.EqualizerModal.ConfirmSaveButton.IsActive() -EQ $true) {
+                    $Core.EqualizerModal.ConfirmSaveButton.Deactivate($Context)
+                }
+
+                If($Core.EqualizerModal.CancelSaveButton.IsActive() -EQ $true) {
+                    $Core.EqualizerModal.CancelSaveButton.Deactivate($Context)
+                }
             }
 
             $Core.EqualizerModal.UnfocusAllElements($Context)

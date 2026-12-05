@@ -18,16 +18,48 @@ Set-StrictMode -Version Latest
 ###############################################################################
 
 Class SMStateMachine {
+    Static [Int]$TotalInvalidTransitions = 0
+    Static [String]$LastGlobalWarning     = ''
+    Static [String]$LastGlobalError       = ''
+
     [String]$CurrentState
     [Dictionary[String, SMState]]$States
     [List[SMTransition]]$Transitions
+    [String]$LastWarning
+    [String]$LastError
+    [Int]$InvalidTransitionCount
 
     SMStateMachine(
         [String]$InitialState
     ) {
-        $this.CurrentState = $InitialState
-        $this.States       = [Dictionary[String, SMState]]::new()
-        $this.Transitions  = [List[SMTransition]]::new()
+        $this.CurrentState           = $InitialState
+        $this.States                 = [Dictionary[String, SMState]]::new()
+        $this.Transitions            = [List[SMTransition]]::new()
+        $this.LastWarning            = ''
+        $this.LastError              = ''
+        $this.InvalidTransitionCount = 0
+    }
+
+    Static [Void]ResetDiagnostics() {
+        [SMStateMachine]::TotalInvalidTransitions = 0
+        [SMStateMachine]::LastGlobalWarning       = ''
+        [SMStateMachine]::LastGlobalError         = ''
+    }
+
+    [Boolean]CanTrigger(
+        [String]$StateEvent
+    ) {
+        If(($null -EQ $StateEvent) -OR ($StateEvent.Length -EQ 0)) {
+            Return $false
+        }
+
+        Foreach($Transition in $this.Transitions) {
+            If(($Transition.FromState -EQ $this.CurrentState) -AND ($Transition.UserEvent -EQ $StateEvent)) {
+                Return $true
+            }
+        }
+
+        Return $false
     }
 
     [Void]AddState(
@@ -68,7 +100,12 @@ Class SMStateMachine {
                 $Context.References[[SMState]::ContextSelfState] = $CurrentStateObject
             }
 
-            $CurrentStateObject.OnUpdate.Invoke(@($Context))
+            Try {
+                $CurrentStateObject.OnUpdate.Invoke(@($Context))
+            } Catch {
+                $this.LastError                  = $_.Exception.Message
+                [SMStateMachine]::LastGlobalError = $this.LastError
+            }
         }
     }
 
@@ -87,9 +124,13 @@ Class SMStateMachine {
             }
         }
 
-        # HANDLE INVALID EVENTS
+        # HANDLE INVALID EVENTS SILENTLY WITHOUT CONSOLE STREAM POLLUTION
         If($null -EQ $ValidTransition) {
-            Write-Warning "Event '$($StateEvent)' is not valid for current state '$($this.CurrentState)'."
+            [String]$WarnMsg                   = "Event '$($StateEvent)' is not valid for current state '$($this.CurrentState)'."
+            $this.LastWarning                  = $WarnMsg
+            $this.InvalidTransitionCount++
+            [SMStateMachine]::TotalInvalidTransitions++
+            [SMStateMachine]::LastGlobalWarning = $WarnMsg
 
             Return
         }
@@ -104,12 +145,22 @@ Class SMStateMachine {
                 $Context.References[[SMState]::ContextSelfState] = $CurrentStateObj
             }
 
-            $CurrentStateObj.OnExit.Invoke($Context)
+            Try {
+                $CurrentStateObj.OnExit.Invoke($Context)
+            } Catch {
+                $this.LastError                   = $_.Exception.Message
+                [SMStateMachine]::LastGlobalError = $this.LastError
+            }
         }
 
         # STEP 2: EXECUTE TRANSITION SPECIFIC ACTION (IF ANY)
         If($null -NE $ValidTransition.Action) {
-            $ValidTransition.Action.Invoke($Context)
+            Try {
+                $ValidTransition.Action.Invoke($Context)
+            } Catch {
+                $this.LastError                   = $_.Exception.Message
+                [SMStateMachine]::LastGlobalError = $this.LastError
+            }
         }
 
         # STEP 3: CHANGE THE CURRENT STATE
@@ -121,7 +172,12 @@ Class SMStateMachine {
                 $Context.References[[SMState]::ContextSelfState] = $NextStateObj
             }
 
-            $NextStateObj.OnEnter.Invoke($Context)
+            Try {
+                $NextStateObj.OnEnter.Invoke($Context)
+            } Catch {
+                $this.LastError                   = $_.Exception.Message
+                [SMStateMachine]::LastGlobalError = $this.LastError
+            }
         }
     }
 }

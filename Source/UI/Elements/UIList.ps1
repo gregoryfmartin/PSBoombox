@@ -823,7 +823,9 @@ Class UIList : UIBase {
     [Void]Activate(
         [Context]$Context
     ) {
-        ([UIBase]$this).Activate($Context)
+        If($this.IsActive() -EQ $false) {
+            ([UIBase]$this).Activate($Context)
+        }
 
         $this.SyncVisibleItemsState($Context)
         $this.LayoutItems()
@@ -835,7 +837,9 @@ Class UIList : UIBase {
     [Void]Deactivate(
         [Context]$Context
     ) {
-        ([UIBase]$this).Deactivate($Context)
+        If($this.IsActive() -EQ $true) {
+            ([UIBase]$this).Deactivate($Context)
+        }
 
         $this.SyncVisibleItemsState($Context)
 
@@ -846,7 +850,9 @@ Class UIList : UIBase {
     [Void]Focus(
         [Context]$Context
     ) {
-        ([UIBase]$this).Focus($Context)
+        If(($this.IsActive() -EQ $true) -AND ($this.Behavior.CanHaveFocus -EQ $true) -AND ($this.IsFocused() -EQ $false)) {
+            ([UIBase]$this).Focus($Context)
+        }
 
         $this.SyncVisibleItemsState($Context)
 
@@ -856,7 +862,9 @@ Class UIList : UIBase {
     [Void]Unfocus(
         [Context]$Context
     ) {
-        ([UIBase]$this).Unfocus($Context)
+        If($this.IsFocused() -EQ $true) {
+            ([UIBase]$this).Unfocus($Context)
+        }
 
         $this.SyncVisibleItemsState($Context)
 
