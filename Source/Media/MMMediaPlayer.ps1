@@ -368,7 +368,7 @@ Class MMMediaPlayer {
 
         $this.StagedTempFilePath = $TempPath
 
-        Return [MMWinMMNative]::GetShortPath($TempPath)
+        Return ($Global:IsWindows -EQ $true) ? [MMWinMMNative]::GetShortPath($TempPath) : $TempPath
     }
 
     Static [Boolean]IsRemoteUri(
@@ -420,8 +420,10 @@ Class MMMediaPlayer {
             $this.UsesNativeEngine = $false
             $this.HasOpenAlias     = $false
         } Elseif($this.HasOpenAlias -EQ $true) {
-            $null = [MMWinMMNative]::SendCommand("stop $($this.MciAlias)")
-            $null = [MMWinMMNative]::SendCommand("close $($this.MciAlias)")
+            If($Global:IsWindows -EQ $true) {
+                $null = [MMWinMMNative]::SendCommand("stop $($this.MciAlias)")
+                $null = [MMWinMMNative]::SendCommand("close $($this.MciAlias)")
+            }
 
             $this.HasOpenAlias = $false
         }
@@ -483,7 +485,7 @@ Class MMMediaPlayer {
                 }
             }
 
-            If(($NativeOpened -EQ $false) -AND ($IsRemote -EQ $false) -AND ($Track.FullPath.Length -GT 120)) {
+            If(($NativeOpened -EQ $false) -AND ($IsRemote -EQ $false) -AND ($Global:IsWindows -EQ $true) -AND ($Track.FullPath.Length -GT 120)) {
                 [String]$ShortPath = [MMWinMMNative]::GetShortPath($Track.FullPath)
 
                 If(($ShortPath.Length -GT 0) -AND ($ShortPath -NE $Track.FullPath)) {
@@ -517,6 +519,23 @@ Class MMMediaPlayer {
             $this.NotifyStateChanged()
 
             Return $true
+        }
+
+        If($Global:IsWindows -EQ $false) {
+            If($Track.Extension -IN [MMDirectoryService]::MidiAudioExtensions) {
+                $this.LastError = 'MIDI playback is only supported on Windows.'
+            } Else {
+                $this.LastError = "Unable to open '$($Track.FileName)': Native audio engine unavailable."
+            }
+
+            $this.PlaybackStateMachine.Trigger([SMPlaybackStateMachine]::TransitionLoadFailed, $Ctx)
+            $this.NotifyStateChanged()
+
+            If($null -NE $this.OnError) {
+                $this.OnError.Invoke($this.LastError)
+            }
+
+            Return $false
         }
 
         [String]$OpenTargetPath = ($Track.FullPath.Length -GT 120) ? [MMWinMMNative]::GetShortPath($Track.FullPath) : $Track.FullPath
@@ -625,6 +644,10 @@ Class MMMediaPlayer {
             Return $true
         }
 
+        If($Global:IsWindows -EQ $false) {
+            Return $false
+        }
+
         [Hashtable]$PosResult = [MMWinMMNative]::SendCommand("status $($this.MciAlias) position")
 
         If($PosResult.Success -EQ $true) {
@@ -666,6 +689,10 @@ Class MMMediaPlayer {
             $this.NotifyStateChanged()
 
             Return $true
+        }
+
+        If($Global:IsWindows -EQ $false) {
+            Return $false
         }
 
         [Hashtable]$ResumeResult = [MMWinMMNative]::SendCommand("resume $($this.MciAlias)")
@@ -746,6 +773,10 @@ Class MMMediaPlayer {
             Return $true
         }
 
+        If($Global:IsWindows -EQ $false) {
+            Return $false
+        }
+
         If($this.IsPlaying() -EQ $true) {
             [Hashtable]$PlayFromResult = [MMWinMMNative]::SendCommand("play $($this.MciAlias) from $($SafeTarget)")
 
@@ -780,7 +811,7 @@ Class MMMediaPlayer {
             $this.NativeEngine.SetVolume($this.Volume.Value, $this.IsMuted)
         }
 
-        If($this.UsesNativeEngine -EQ $true) {
+        If(($this.UsesNativeEngine -EQ $true) -OR ($Global:IsWindows -EQ $false)) {
             Return
         }
 
@@ -856,6 +887,10 @@ Class MMMediaPlayer {
                 }
             }
 
+            Return
+        }
+
+        If($Global:IsWindows -EQ $false) {
             Return
         }
 
@@ -948,7 +983,7 @@ Class MMMediaPlayer {
 
         $this.CleanupStagedFile()
 
-        If($this.HasSavedWaveVolume -EQ $true) {
+        If(($this.HasSavedWaveVolume -EQ $true) -AND ($Global:IsWindows -EQ $true)) {
             $null                    = [MMWinMMNative]::SetRawWaveVolume($this.OriginalWaveVolume)
             $this.HasSavedWaveVolume = $false
         }

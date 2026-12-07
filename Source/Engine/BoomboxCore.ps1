@@ -1704,7 +1704,7 @@ Class BoomboxCore : AppCore {
             Return
         }
 
-        [String]$RawDir         = ($null -NE $Draft.DownloadDirectory) ? ([String]$Draft.DownloadDirectory).Trim() : ''
+        [String]$RawDir         = ($null -NE $Draft.DownloadDirectory) ? (Expand-UserPath ([String]$Draft.DownloadDirectory)) : ''
         [String]$OldResolvedDir = [Path]::GetFullPath($this.ConfigService.GetResolvedPodcastDownloadDirectory())
         [String]$NewStoredDir   = ''
         [String]$NewResolvedDir = ''
@@ -1729,7 +1729,8 @@ Class BoomboxCore : AppCore {
             }
         }
 
-        [Boolean]$DirChanged = ([String]::Equals($OldResolvedDir.TrimEnd('\', '/'), $NewResolvedDir.TrimEnd('\', '/'), [StringComparison]::OrdinalIgnoreCase) -EQ $false)
+        [StringComparison]$PathCmp = ($Global:IsLinux -EQ $true) ? [StringComparison]::Ordinal : [StringComparison]::OrdinalIgnoreCase
+        [Boolean]$DirChanged       = ([String]::Equals($OldResolvedDir.TrimEnd('\', '/'), $NewResolvedDir.TrimEnd('\', '/'), $PathCmp) -EQ $false)
 
         If(($DirChanged -EQ $true) -AND ($RelocationAction -EQ 'Prompt')) {
             [List[Hashtable]]$ManagedFiles = $this.PodcastService.GetManagedDownloadsInDirectory($OldResolvedDir)
@@ -1757,9 +1758,13 @@ Class BoomboxCore : AppCore {
             }
         }
 
-        [Hashtable]$NotifRes = $this.NotificationService.SetEnabled([Boolean]$Draft.BurntToastEnabled, $this.GetCurrentPlayingPath())
+        [Hashtable]$NotifRes       = $this.NotificationService.SetEnabled([Boolean]$Draft.BurntToastEnabled, $this.GetCurrentPlayingPath())
+        [Boolean]$PrevShowDotfiles = $this.ConfigService.GeneralShowDotfiles
+        [Boolean]$NewShowDotfiles  = ($Draft.ContainsKey('ShowDotfiles') -EQ $true) ? [Boolean]$Draft.ShowDotfiles : $PrevShowDotfiles
 
         $this.ConfigService.SetGeneralPromptToQuit([Boolean]$Draft.PromptToQuit)
+        $this.ConfigService.SetGeneralShowDotfiles($NewShowDotfiles)
+        $this.DirectoryService.SetShowDotfiles($NewShowDotfiles)
         $this.ConfigService.SetPodcastRefreshOnStartup([Boolean]$Draft.RefreshOnStartup)
         $this.ConfigService.SetPodcastCompletedRetentionDays([Int]$Draft.CompletedRetentionDays)
         $this.ConfigService.SetPodcastDownloadDirectory($NewStoredDir)
@@ -1815,11 +1820,17 @@ Class BoomboxCore : AppCore {
             $this.SyncPodcastPanelsFromState('')
         }
 
+        If($NewShowDotfiles -NE $PrevShowDotfiles) {
+            $null = $this.DirectoryService.Refresh()
+            $this.DirectoryPanel.SyncFromService($this.DirectoryService, $this.GetCurrentPlayingPath())
+        }
+
         [List[String]]$StatusParts = [List[String]]::new()
         $StatusParts.Add('Options saved')
 
         If(($Draft.BurntToastEnabled -EQ $true) -AND ($this.NotificationService.IsModuleLoaded -EQ $false)) {
-            $StatusParts.Add('BurntToast unavailable in session')
+            [String]$MissingNotifMsg = ($Global:IsWindows -EQ $true) ? 'BurntToast unavailable in session' : (($Global:IsLinux -EQ $true) ? 'notify-send not found on PATH' : 'Notifications unavailable')
+            $StatusParts.Add($MissingNotifMsg)
         } Elseif($NotifRes.Changed -EQ $true) {
             $StatusParts.Add($NotifRes.Message)
         }
@@ -2174,17 +2185,29 @@ Class BoomboxCore : AppCore {
     }
 
     [Void]ConfigureBurntToastMissingNotice() {
-        $this.NoticeModal.Configure(
-            'BurntToast Not Loaded',
-            @(
-                'BurntToast notifications are enabled in config,',
-                'but BurntToast is not imported in this session.',
-                'Press [Q] to quit & relaunch, or Enter to continue.'
-            ),
-            'Continue'
-        )
+        If($Global:IsLinux -EQ $true) {
+            $this.NoticeModal.Configure(
+                'notify-send Not Found',
+                @(
+                    'Desktop notifications are enabled in config, but',
+                    'notify-send (libnotify) is not installed on PATH.',
+                    'Press [Q] to quit, or Enter to disable & continue.'
+                ),
+                'Continue'
+            )
+        } Else {
+            $this.NoticeModal.Configure(
+                'BurntToast Not Loaded',
+                @(
+                    'BurntToast notifications are enabled in config,',
+                    'but BurntToast is not installed or loaded in this session.',
+                    'Press [Q] to quit & relaunch, or Enter to continue.'
+                ),
+                'Continue'
+            )
+        }
 
-        [BoomboxCore]$SelfCore             = $this
+        [BoomboxCore]$SelfCore           = $this
         $this.NoticeModal.AllowQuit      = $true
         $this.NoticeModal.OnAfterDismiss = {
             Param(
@@ -2199,6 +2222,28 @@ Class BoomboxCore : AppCore {
         [Context]$Context
     ) {
         $this.ConfigureBurntToastMissingNotice()
+        $this.AppState.Trigger('OpenNoticeModal', $Context)
+    }
+
+    [Void]ConfigureFfmpegMissingNotice() {
+        $this.NoticeModal.Configure(
+            'FFmpeg Required for Audio',
+            @(
+                'FFmpeg not found on PATH (needed for audio playback):',
+                'macOS: brew install ffmpeg | Deb/Ubuntu: sudo apt install ffmpeg',
+                'Fedora/RHEL: sudo dnf install ffmpeg / sudo yum install ffmpeg'
+            ),
+            'Continue'
+        )
+
+        $this.NoticeModal.AllowQuit      = $true
+        $this.NoticeModal.OnAfterDismiss = $null
+    }
+
+    [Void]OpenFfmpegMissingNotice(
+        [Context]$Context
+    ) {
+        $this.ConfigureFfmpegMissingNotice()
         $this.AppState.Trigger('OpenNoticeModal', $Context)
     }
 

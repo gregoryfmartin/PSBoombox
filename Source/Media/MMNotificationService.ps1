@@ -1,4 +1,5 @@
 using namespace System
+using namespace System.Diagnostics
 using namespace System.IO
 using namespace System.Management.Automation
 using namespace System.Management.Automation.Runspaces
@@ -14,7 +15,8 @@ Set-StrictMode -Version Latest
 #
 # MM NOTIFICATION SERVICE
 #
-# OPTIONAL, OPT-IN BURNTTOAST DESKTOP NOTIFICATION SERVICE USING AN UP-FRONT
+# OPTIONAL, OPT-IN CROSS-PLATFORM DESKTOP NOTIFICATION SERVICE (BURNTTOAST ON
+# WINDOWS, OSASCRIPT ON MACOS, NOTIFY-SEND ON LINUX) USING AN UP-FRONT
 # DEDICATED BACKGROUND RUNSPACE WITH LATEST-WINS DEBOUNCE COALESCING.
 #
 ###############################################################################
@@ -27,6 +29,7 @@ Class MMNotificationService {
 
     [Boolean]$IsModuleLoaded
     [String]$LoadedModulePath
+    [String]$ProviderType
     [Boolean]$IsEnabled
     [Boolean]$IsHeadless
     [Boolean]$IsInitialized
@@ -59,6 +62,7 @@ Class MMNotificationService {
     ) {
         $this.IsModuleLoaded           = $false
         $this.LoadedModulePath         = ''
+        $this.ProviderType             = 'None'
         $this.IsEnabled                = $false
         $this.IsHeadless               = $false
         $this.IsInitialized            = $false
@@ -80,19 +84,42 @@ Class MMNotificationService {
     [Void]Initialize(
         [Boolean]$IsHeadlessMode
     ) {
-        [PSModuleInfo]$LoadedModule = ([MMNotificationService]::SuppressModuleDiscoveryForTest -EQ $true) ? $null : (Get-Module -Name 'BurntToast' | Select-Object -First 1)
-        [String]$ResolvedPath       = ''
+        [String]$ResolvedPath = ''
 
-        If($null -NE $LoadedModule) {
-            If(($null -NE $LoadedModule.Path) -AND ($LoadedModule.Path.Length -GT 0) -AND ([File]::Exists($LoadedModule.Path) -EQ $true)) {
-                $ResolvedPath = $LoadedModule.Path
-            } Elseif(($null -NE $LoadedModule.ModuleBase) -AND ($LoadedModule.ModuleBase.Length -GT 0)) {
-                [String]$ManifestCandidate = [Path]::Combine($LoadedModule.ModuleBase, 'BurntToast.psd1')
+        If([MMNotificationService]::SuppressModuleDiscoveryForTest -EQ $false) {
+            If($Global:IsWindows -EQ $true) {
+                [PSModuleInfo]$LoadedModule = Get-Module -Name 'BurntToast' | Select-Object -First 1
 
-                If([File]::Exists($ManifestCandidate) -EQ $true) {
-                    $ResolvedPath = $ManifestCandidate
-                } Else {
-                    $ResolvedPath = $LoadedModule.ModuleBase
+                If($null -EQ $LoadedModule) {
+                    $LoadedModule = Get-Module -ListAvailable -Name 'BurntToast' | Sort-Object -Property Version -Descending | Select-Object -First 1
+                }
+
+                If($null -NE $LoadedModule) {
+                    If(($null -NE $LoadedModule.Path) -AND ($LoadedModule.Path.Length -GT 0) -AND ([File]::Exists($LoadedModule.Path) -EQ $true)) {
+                        $ResolvedPath = $LoadedModule.Path
+                    } Elseif(($null -NE $LoadedModule.ModuleBase) -AND ($LoadedModule.ModuleBase.Length -GT 0)) {
+                        [String]$ManifestCandidate = [Path]::Combine($LoadedModule.ModuleBase, 'BurntToast.psd1')
+
+                        If([File]::Exists($ManifestCandidate) -EQ $true) {
+                            $ResolvedPath = $ManifestCandidate
+                        } Else {
+                            $ResolvedPath = $LoadedModule.ModuleBase
+                        }
+                    }
+
+                    If($ResolvedPath.Length -GT 0) {
+                        $this.ProviderType = 'BurntToast'
+                    }
+                }
+            } Elseif($Global:IsMacOS -EQ $true) {
+                $this.ProviderType = 'MacOS'
+                $ResolvedPath      = '/usr/bin/osascript'
+            } Elseif($Global:IsLinux -EQ $true) {
+                [CommandInfo]$NotifyCmd = Get-Command -Name 'notify-send' -CommandType Application -ErrorAction SilentlyContinue | Select-Object -First 1
+
+                If(($null -NE $NotifyCmd) -AND ($null -NE $NotifyCmd.Source) -AND ($NotifyCmd.Source.Length -GT 0)) {
+                    $this.ProviderType = 'Linux'
+                    $ResolvedPath      = $NotifyCmd.Source
                 }
             }
         }
@@ -120,10 +147,15 @@ Class MMNotificationService {
         If(($null -EQ $ModulePath) -OR ($ModulePath.Trim().Length -EQ 0)) {
             $this.IsModuleLoaded           = $false
             $this.LoadedModulePath         = ''
+            $this.ProviderType             = 'None'
             $this.IsEnabled                = $false
             $this.NeedsMissingModuleNotice = $PersistedEnabled
 
             Return
+        }
+
+        If(($null -EQ $this.ProviderType) -OR ($this.ProviderType -EQ 'None') -OR ($this.ProviderType.Length -EQ 0)) {
+            $this.ProviderType = 'BurntToast'
         }
 
         $this.IsModuleLoaded           = $true
@@ -152,6 +184,7 @@ Class MMNotificationService {
             IconPath                = $this.IconPath
             UniqueId                = [MMNotificationService]::UniqueIdentifier
             ModulePath              = $this.LoadedModulePath
+            ProviderType            = $this.ProviderType
             WorkerReady             = $false
             WorkerFailed            = $false
         })
@@ -177,11 +210,20 @@ Class MMNotificationService {
 
             [String]$ModPath  = [String]$SharedState['ModulePath']
             [String]$UniqueId = [String]$SharedState['UniqueId']
+            [String]$Provider = [String]$SharedState['ProviderType']
 
-            Try {
-                Import-Module -Name $ModPath -DisableNameChecking -ErrorAction Stop 3>$null 4>$null 5>$null 6>$null
+            If($Provider -EQ 'BurntToast') {
+                Try {
+                    Import-Module -Name $ModPath -DisableNameChecking -ErrorAction Stop 3>$null 4>$null 5>$null 6>$null
+                    $SharedState['WorkerReady'] = $true
+                } Catch {
+                    $SharedState['WorkerFailed'] = $true
+
+                    Return
+                }
+            } Elseif(($Provider -EQ 'MacOS') -OR ($Provider -EQ 'Linux')) {
                 $SharedState['WorkerReady'] = $true
-            } Catch {
+            } Else {
                 $SharedState['WorkerFailed'] = $true
 
                 Return
@@ -242,7 +284,10 @@ Class MMNotificationService {
 
                 If($Action -EQ 'Shutdown') {
                     If([Boolean]$SharedState['HasActiveToast'] -EQ $true) {
-                        & $RemoveActiveToast $UniqueId
+                        If($Provider -EQ 'BurntToast') {
+                            & $RemoveActiveToast $UniqueId
+                        }
+
                         $SharedState['HasActiveToast'] = $false
                     }
 
@@ -262,7 +307,10 @@ Class MMNotificationService {
                     }
 
                     If([Boolean]$SharedState['HasActiveToast'] -EQ $true) {
-                        & $RemoveActiveToast $UniqueId
+                        If($Provider -EQ 'BurntToast') {
+                            & $RemoveActiveToast $UniqueId
+                        }
+
                         $SharedState['HasActiveToast'] = $false
                     }
 
@@ -333,21 +381,82 @@ Class MMNotificationService {
                     [String]$ResolvedLine2  = ($Line2.Length -GT 0) ? $Line2 : 'Now Playing'
                     [String]$ResolvedLine3  = ($Line3.Length -GT 0) ? $Line3 : $TrackName
                     [String]$IconFile       = [String]$SharedState['IconPath']
-                    [Hashtable]$ToastParams = @{
-                        Text             = @('PSBoombox', $ResolvedLine2, $ResolvedLine3)
-                        Silent           = $true
-                        UniqueIdentifier = $UniqueId
-                    }
 
-                    If(($IconFile.Length -GT 0) -AND ([System.IO.File]::Exists($IconFile) -EQ $true)) {
-                        $ToastParams['AppLogo'] = $IconFile
-                    }
+                    If($Provider -EQ 'BurntToast') {
+                        [Hashtable]$ToastParams = @{
+                            Text             = @('PSBoombox', $ResolvedLine2, $ResolvedLine3)
+                            Silent           = $true
+                            UniqueIdentifier = $UniqueId
+                        }
 
-                    Try {
-                        New-BurntToastNotification @ToastParams -ErrorAction Stop 3>$null 4>$null 5>$null 6>$null
-                        $SharedState['HasActiveToast'] = $true
-                    } Catch {
-                        # IGNORE TOAST DISPATCH ERRORS
+                        If(($IconFile.Length -GT 0) -AND ([System.IO.File]::Exists($IconFile) -EQ $true)) {
+                            $ToastParams['AppLogo'] = $IconFile
+                        }
+
+                        Try {
+                            New-BurntToastNotification @ToastParams -ErrorAction Stop 3>$null 4>$null 5>$null 6>$null
+                            $SharedState['HasActiveToast'] = $true
+                        } Catch {
+                            # IGNORE TOAST DISPATCH ERRORS
+                        }
+                    } Elseif($Provider -EQ 'MacOS') {
+                        Try {
+                            [System.Diagnostics.ProcessStartInfo]$Psi = [System.Diagnostics.ProcessStartInfo]::new()
+                            $Psi.FileName               = ($ModPath.Length -GT 0) ? $ModPath : '/usr/bin/osascript'
+                            $Psi.UseShellExecute        = $false
+                            $Psi.CreateNoWindow         = $true
+                            $Psi.RedirectStandardOutput = $true
+                            $Psi.RedirectStandardError  = $true
+                            $null = $Psi.ArgumentList.Add('-e')
+                            $null = $Psi.ArgumentList.Add('on run argv')
+                            $null = $Psi.ArgumentList.Add('-e')
+                            $null = $Psi.ArgumentList.Add('display notification (item 2 of argv) with title "PSBoombox" subtitle (item 1 of argv)')
+                            $null = $Psi.ArgumentList.Add('-e')
+                            $null = $Psi.ArgumentList.Add('end run')
+                            $null = $Psi.ArgumentList.Add('--')
+                            $null = $Psi.ArgumentList.Add($ResolvedLine2)
+                            $null = $Psi.ArgumentList.Add($ResolvedLine3)
+
+                            [System.Diagnostics.Process]$Proc = [System.Diagnostics.Process]::Start($Psi)
+
+                            If($null -NE $Proc) {
+                                $null = $Proc.WaitForExit(3000)
+                                $Proc.Dispose()
+                                $SharedState['HasActiveToast'] = $true
+                            }
+                        } Catch {
+                            # IGNORE MACOS NOTIFICATION DISPATCH ERRORS
+                        }
+                    } Elseif($Provider -EQ 'Linux') {
+                        Try {
+                            [System.Diagnostics.ProcessStartInfo]$Psi = [System.Diagnostics.ProcessStartInfo]::new()
+                            $Psi.FileName               = ($ModPath.Length -GT 0) ? $ModPath : 'notify-send'
+                            $Psi.UseShellExecute        = $false
+                            $Psi.CreateNoWindow         = $true
+                            $Psi.RedirectStandardOutput = $true
+                            $Psi.RedirectStandardError  = $true
+                            $null = $Psi.ArgumentList.Add('--app-name=PSBoombox')
+
+                            If(($IconFile.Length -GT 0) -AND ([System.IO.File]::Exists($IconFile) -EQ $true)) {
+                                $null = $Psi.ArgumentList.Add('-i')
+                                $null = $Psi.ArgumentList.Add($IconFile)
+                            }
+
+                            $null = $Psi.ArgumentList.Add('-h')
+                            $null = $Psi.ArgumentList.Add('string:x-canonical-private-synchronous:psboombox')
+                            $null = $Psi.ArgumentList.Add($ResolvedLine2)
+                            $null = $Psi.ArgumentList.Add($ResolvedLine3)
+
+                            [System.Diagnostics.Process]$Proc = [System.Diagnostics.Process]::Start($Psi)
+
+                            If($null -NE $Proc) {
+                                $null = $Proc.WaitForExit(3000)
+                                $Proc.Dispose()
+                                $SharedState['HasActiveToast'] = $true
+                            }
+                        } Catch {
+                            # IGNORE LINUX NOTIFICATION DISPATCH ERRORS
+                        }
                     }
                 }
             }
@@ -363,10 +472,12 @@ Class MMNotificationService {
         If($this.IsModuleLoaded -EQ $false) {
             $this.IsEnabled = $false
 
+            [String]$UnavailableMsg = ($Global:IsWindows -EQ $true) ? 'BurntToast notifications unavailable (module not installed/loaded)' : (($Global:IsLinux -EQ $true) ? 'Desktop notifications unavailable (notify-send not found on PATH)' : 'Desktop notifications unavailable')
+
             Return @{
                 Changed = $false
                 Enabled = $false
-                Message = 'BurntToast notifications unavailable (module not imported in session)'
+                Message = $UnavailableMsg
             }
         }
 
@@ -378,13 +489,15 @@ Class MMNotificationService {
             $null = $this.ConfigService.Save()
         }
 
+        [String]$LabelPrefix = ($Global:IsWindows -EQ $true) ? 'BurntToast notifications' : 'Desktop notifications'
+
         If($this.IsEnabled -EQ $true) {
             $this.LastNotifiedTrackPath = ($null -EQ $CurrentPlayingPath) ? '' : $CurrentPlayingPath
 
             Return @{
                 Changed = $DidChange
                 Enabled = $true
-                Message = 'BurntToast notifications: On'
+                Message = "$($LabelPrefix): On"
             }
         } Else {
             $this.DismissNotification()
@@ -392,7 +505,7 @@ Class MMNotificationService {
             Return @{
                 Changed = $DidChange
                 Enabled = $false
-                Message = 'BurntToast notifications: Off'
+                Message = "$($LabelPrefix): Off"
             }
         }
     }
@@ -443,9 +556,10 @@ Class MMNotificationService {
             Return
         }
 
-        [String]$TrackPath = ($null -EQ $Track.FullPath) ? '' : $Track.FullPath
+        [String]$TrackPath         = ($null -EQ $Track.FullPath) ? '' : $Track.FullPath
+        [StringComparison]$PathCmp = ($Global:IsLinux -EQ $true) ? [StringComparison]::Ordinal : [StringComparison]::OrdinalIgnoreCase
 
-        If(($TrackPath.Length -GT 0) -AND ($this.LastNotifiedTrackPath.Length -GT 0) -AND ([String]::Equals($TrackPath, $this.LastNotifiedTrackPath, [StringComparison]::OrdinalIgnoreCase) -EQ $true)) {
+        If(($TrackPath.Length -GT 0) -AND ($this.LastNotifiedTrackPath.Length -GT 0) -AND ([String]::Equals($TrackPath, $this.LastNotifiedTrackPath, $PathCmp) -EQ $true)) {
             Return
         }
 

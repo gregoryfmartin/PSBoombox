@@ -18,7 +18,7 @@ Set-StrictMode -Version Latest
 ###############################################################################
 
 Class MMMetadataService {
-    Static [Dictionary[String, Object]]$Cache = [Dictionary[String, Object]]::new([StringComparer]::OrdinalIgnoreCase)
+    Static [Dictionary[String, Object]]$Cache = [Dictionary[String, Object]]::new($IsLinux ? [StringComparer]::Ordinal : [StringComparer]::OrdinalIgnoreCase)
 
     Static [Void]ClearCache() {
         [MMMetadataService]::Cache.Clear()

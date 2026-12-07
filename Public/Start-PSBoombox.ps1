@@ -45,11 +45,7 @@ Function Start-PSBoombox {
         [String]$Theme = ''
     )
 
-    If([Environment]::OSVersion.Platform -NE [PlatformID]::Win32NT) {
-        Throw 'PSBoombox supports Windows only.'
-    }
-
-    [String]$ResolvedStartPath = ($Path.Trim().Length -GT 0) ? $Path.Trim() : (Get-Location).Path
+    [String]$ResolvedStartPath = ($Path.Trim().Length -GT 0) ? (Expand-UserPath $Path) : (Get-Location).Path
 
     Try {
         If([Path]::IsPathRooted($ResolvedStartPath) -EQ $false) {
@@ -64,7 +60,7 @@ Function Start-PSBoombox {
     [String]$ResolvedPlaylistPath = ''
 
     If($Playlist.Trim().Length -GT 0) {
-        [String]$Candidate = $Playlist.Trim()
+        [String]$Candidate = Expand-UserPath $Playlist
 
         Try {
             If([Path]::IsPathRooted($Candidate) -EQ $false) {
@@ -81,7 +77,7 @@ Function Start-PSBoombox {
 
     If($Theme.Trim().Length -GT 0) {
         [String]$TrimmedTheme = $Theme.Trim()
-        [String]$PathProbe    = $TrimmedTheme
+        [String]$PathProbe    = Expand-UserPath $TrimmedTheme
 
         Try {
             If([Path]::IsPathRooted($PathProbe) -EQ $false) {

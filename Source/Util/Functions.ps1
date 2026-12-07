@@ -425,3 +425,39 @@ Function Format-CompactDirectoryPath {
 
     Return "$($NormalizedRoot)..\$($Segments[$Segments.Length - 1])"
 }
+
+
+
+
+
+<#
+.SYNOPSIS
+Expands a leading tilde (~, ~/..., or ~\...) to the current user's profile directory.
+#>
+Function Expand-UserPath {
+    Param(
+        [String]$RawPath
+    )
+
+    If(($null -EQ $RawPath) -OR ($RawPath.Trim().Length -EQ 0)) {
+        Return ''
+    }
+
+    [String]$Trimmed = $RawPath.Trim()
+
+    If(($Trimmed -EQ '~') -OR ($Trimmed.StartsWith('~/') -EQ $true) -OR ($Trimmed.StartsWith('~\') -EQ $true)) {
+        [String]$UserHome = [Environment]::GetFolderPath([Environment+SpecialFolder]::UserProfile)
+
+        If(($null -EQ $UserHome) -OR ($UserHome.Length -EQ 0)) {
+            Return $Trimmed
+        }
+
+        If($Trimmed.Length -LE 2) {
+            Return $UserHome
+        }
+
+        Return [Path]::Combine($UserHome, $Trimmed.Substring(2))
+    }
+
+    Return $Trimmed
+}

@@ -15,9 +15,9 @@ Set-StrictMode -Version Latest
 #
 # PB CONFIG SERVICE
 #
-# CENTRALIZED JSON CONFIGURATION MANAGER FOR %APPDATA%\PSBOOMBOX\CONFIG.JSON
-# WITH GROUPED SECTIONS (THEME, EQUALIZER, NOTIFICATIONS), AUTO-CREATION ON
-# FIRST LAUNCH, LEGACY MIGRATION, AND MALFORMED-JSON FALLBACK.
+# CENTRALIZED JSON CONFIGURATION MANAGER FOR CONFIG.JSON (UNDER %APPDATA%\
+# PSBOOMBOX ON WINDOWS OR ~/.CONFIG/PSBOOMBOX ON LINUX AND MACOS) WITH
+# GROUPED SECTIONS, AUTO-CREATION, LEGACY MIGRATION, AND MALFORMED FALLBACK.
 #
 ###############################################################################
 
@@ -39,6 +39,7 @@ Class PBConfigService {
     Static [Int]$MaxRadioMaxListeners                    = 50
     Static [String]$DefaultRadioMountPath                = '/stream'
     Static [String]$DefaultRadioStationName              = 'PSBoombox Radio'
+    Static [Object]$UseFunctionKeysOverride              = $null
 
     [String]$ConfigDirectory
     [String]$ConfigFilePath
@@ -58,6 +59,7 @@ Class PBConfigService {
     [Int[]]$RadioEqualizerBands
     [List[Hashtable]]$RadioEqualizerUserPresets
     [Boolean]$GeneralPromptToQuit
+    [Boolean]$GeneralShowDotfiles
     [Boolean]$BurntToastEnabled
     [String]$PodcastDownloadDirectory
     [Boolean]$PodcastRefreshOnStartup
@@ -117,6 +119,7 @@ Class PBConfigService {
         $this.RadioEqualizerBands           = [Int[]]@(0, 0, 0, 0, 0, 0, 0, 0, 0, 0)
         $this.RadioEqualizerUserPresets     = [List[Hashtable]]::new()
         $this.GeneralPromptToQuit           = $true
+        $this.GeneralShowDotfiles           = $false
         $this.BurntToastEnabled             = $false
         $this.PodcastDownloadDirectory      = ''
         $this.PodcastRefreshOnStartup       = $false
@@ -158,6 +161,44 @@ Class PBConfigService {
         [Object]$Value
     ) {
         Return (($Value -IS [Int]) -OR ($Value -IS [Int64]) -OR ($Value -IS [Double]) -OR ($Value -IS [Decimal]))
+    }
+
+    Static [Boolean]UseFunctionKeyHotkeys() {
+        If($null -NE [PBConfigService]::UseFunctionKeysOverride) {
+            Return [Boolean][PBConfigService]::UseFunctionKeysOverride
+        }
+
+        Return ($Global:IsWindows -EQ $true)
+    }
+
+    Static [Boolean]IsHelpHotkey(
+        [ConsoleKeyInfo]$KeyInfo
+    ) {
+        If([PBConfigService]::UseFunctionKeyHotkeys() -EQ $true) {
+            Return ($KeyInfo.Key -EQ [ConsoleKey]::F1)
+        }
+
+        Return (($KeyInfo.Key -EQ [ConsoleKey]::D1) -AND ($KeyInfo.Modifiers -EQ [ConsoleModifiers]::None))
+    }
+
+    Static [Boolean]IsModeCycleHotkey(
+        [ConsoleKeyInfo]$KeyInfo
+    ) {
+        If([PBConfigService]::UseFunctionKeyHotkeys() -EQ $true) {
+            Return ($KeyInfo.Key -EQ [ConsoleKey]::F2)
+        }
+
+        Return (($KeyInfo.Key -EQ [ConsoleKey]::D2) -AND ($KeyInfo.Modifiers -EQ [ConsoleModifiers]::None))
+    }
+
+    Static [Boolean]IsOptionsHotkey(
+        [ConsoleKeyInfo]$KeyInfo
+    ) {
+        If([PBConfigService]::UseFunctionKeyHotkeys() -EQ $true) {
+            Return ($KeyInfo.Key -EQ [ConsoleKey]::F3)
+        }
+
+        Return (($KeyInfo.Key -EQ [ConsoleKey]::D3) -AND ($KeyInfo.Modifiers -EQ [ConsoleModifiers]::None))
     }
 
     [Void]ApplyThemeObject(
@@ -305,6 +346,14 @@ Class PBConfigService {
             }
         } Catch {
             # KEEP DEFAULT PROMPT TO QUIT ON MALFORMED VALUE
+        }
+
+        Try {
+            If(($null -NE $GeneralObj.PSObject.Properties['ShowDotfiles']) -AND ($GeneralObj.ShowDotfiles -IS [Boolean])) {
+                $this.GeneralShowDotfiles = [Boolean]$GeneralObj.ShowDotfiles
+            }
+        } Catch {
+            # KEEP DEFAULT SHOW DOTFILES ON MALFORMED VALUE
         }
     }
 
@@ -773,6 +822,12 @@ Class PBConfigService {
         $this.GeneralPromptToQuit = $Enabled
     }
 
+    [Void]SetGeneralShowDotfiles(
+        [Boolean]$Enabled
+    ) {
+        $this.GeneralShowDotfiles = $Enabled
+    }
+
     [Void]SetBurntToastEnabled(
         [Boolean]$Enabled
     ) {
@@ -900,6 +955,7 @@ Class PBConfigService {
                 }
                 General        = [Ordered]@{
                     PromptToQuit = $this.GeneralPromptToQuit
+                    ShowDotfiles = $this.GeneralShowDotfiles
                 }
                 Podcasts       = [Ordered]@{
                     DownloadDirectory      = $this.PodcastDownloadDirectory

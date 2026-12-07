@@ -26,21 +26,30 @@ Class MMDirectoryService {
     [String]$CurrentPath
     [List[MMDirectoryEntry]]$Entries
     [String]$LastError
+    [Boolean]$ShowDotfiles
 
     MMDirectoryService() {
-        $this.CurrentPath = ''
-        $this.Entries     = [List[MMDirectoryEntry]]::new()
-        $this.LastError   = ''
+        $this.CurrentPath  = ''
+        $this.Entries      = [List[MMDirectoryEntry]]::new()
+        $this.LastError    = ''
+        $this.ShowDotfiles = $false
     }
 
     MMDirectoryService(
         [String]$InitialPath
     ) {
-        $this.CurrentPath = ''
-        $this.Entries     = [List[MMDirectoryEntry]]::new()
-        $this.LastError   = ''
+        $this.CurrentPath  = ''
+        $this.Entries      = [List[MMDirectoryEntry]]::new()
+        $this.LastError    = ''
+        $this.ShowDotfiles = $false
 
         $this.LoadDirectory($InitialPath) | Out-Null
+    }
+
+    [Void]SetShowDotfiles(
+        [Boolean]$Enabled
+    ) {
+        $this.ShowDotfiles = $Enabled
     }
 
     Static [Boolean]IsSupportedAudioFile(
@@ -51,6 +60,10 @@ Class MMDirectoryService {
         }
 
         [String]$Ext = [Path]::GetExtension($FilePath).ToLowerInvariant()
+
+        If($Global:IsWindows -EQ $false) {
+            Return ($Ext -IN [MMDirectoryService]::NativeAudioExtensions)
+        }
 
         Return ($Ext -IN [MMDirectoryService]::SupportedAudioExtensions)
     }
@@ -81,7 +94,7 @@ Class MMDirectoryService {
         [String]$ResolvedPath = ''
 
         Try {
-            [String]$Candidate = $TargetPath.Trim()
+            [String]$Candidate = Expand-UserPath $TargetPath
 
             If([Path]::IsPathRooted($Candidate) -EQ $false) {
                 [String]$BaseDir = ($this.CurrentPath.Length -GT 0) ? $this.CurrentPath : (Get-Location).Path
@@ -120,6 +133,10 @@ Class MMDirectoryService {
             [List[DirectoryInfo]]$SubDirs = [List[DirectoryInfo]]::new()
 
             Foreach($SubDir in $DirInfo.GetDirectories()) {
+                If(($this.ShowDotfiles -EQ $false) -AND ($SubDir.Name.StartsWith('.') -EQ $true)) {
+                    Continue
+                }
+
                 $SubDirs.Add($SubDir)
             }
 
@@ -146,6 +163,10 @@ Class MMDirectoryService {
             [List[FileInfo]]$MediaFiles    = [List[FileInfo]]::new()
 
             Foreach($FileItem in $DirInfo.GetFiles()) {
+                If(($this.ShowDotfiles -EQ $false) -AND ($FileItem.Name.StartsWith('.') -EQ $true)) {
+                    Continue
+                }
+
                 If([MMDirectoryService]::IsSupportedPlaylistFile($FileItem.FullName) -EQ $true) {
                     $PlaylistFiles.Add($FileItem)
                 } Elseif([MMDirectoryService]::IsSupportedAudioFile($FileItem.FullName) -EQ $true) {
@@ -260,7 +281,7 @@ Class MMDirectoryService {
         [String]$ResolvedPath = ''
 
         Try {
-            [String]$Candidate = $TargetPath.Trim()
+            [String]$Candidate = Expand-UserPath $TargetPath
 
             If([Path]::IsPathRooted($Candidate) -EQ $false) {
                 [String]$BaseDir = ($this.CurrentPath.Length -GT 0) ? $this.CurrentPath : (Get-Location).Path
@@ -285,6 +306,10 @@ Class MMDirectoryService {
             [List[FileInfo]]$MediaFiles = [List[FileInfo]]::new()
 
             Foreach($FileItem in $DirInfo.GetFiles()) {
+                If(($this.ShowDotfiles -EQ $false) -AND ($FileItem.Name.StartsWith('.') -EQ $true)) {
+                    Continue
+                }
+
                 If([MMDirectoryService]::IsSupportedAudioFile($FileItem.FullName) -EQ $true) {
                     $MediaFiles.Add($FileItem)
                 }

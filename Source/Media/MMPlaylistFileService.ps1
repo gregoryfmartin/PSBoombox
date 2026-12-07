@@ -47,12 +47,25 @@ Class MMPlaylistFileService {
             Return ''
         }
 
+        [String]$Expanded = Expand-UserPath $Trimmed
+
         Try {
-            If([Path]::IsPathRooted($Trimmed) -EQ $true) {
-                Return [Path]::GetFullPath($Trimmed)
+            If([Path]::IsPathRooted($Expanded) -EQ $true) {
+                Return [Path]::GetFullPath($Expanded)
             }
 
-            Return [Path]::GetFullPath([Path]::Combine($BaseDirectory, $Trimmed))
+            [String]$CandidatePath = [Path]::GetFullPath([Path]::Combine($BaseDirectory, $Expanded))
+
+            If(($Global:IsWindows -EQ $false) -AND ($Expanded.Contains('\') -EQ $true) -AND ([File]::Exists($CandidatePath) -EQ $false)) {
+                [String]$NormalizedEntry = $Expanded.Replace('\', '/')
+                [String]$NormalizedPath  = [Path]::GetFullPath([Path]::Combine($BaseDirectory, $NormalizedEntry))
+
+                If([File]::Exists($NormalizedPath) -EQ $true) {
+                    Return $NormalizedPath
+                }
+            }
+
+            Return $CandidatePath
         } Catch {
             Return ''
         }
@@ -75,7 +88,7 @@ Class MMPlaylistFileService {
         [String]$ResolvedPath = ''
 
         Try {
-            [String]$Candidate = $PlaylistPath.Trim()
+            [String]$Candidate = Expand-UserPath $PlaylistPath
 
             If([Path]::IsPathRooted($Candidate) -EQ $false) {
                 $Candidate = [Path]::Combine((Get-Location).Path, $Candidate)
@@ -272,7 +285,7 @@ Class MMPlaylistFileService {
         [String]$FinalPath = ''
 
         Try {
-            [String]$Candidate = $TargetPath.Trim()
+            [String]$Candidate = Expand-UserPath $TargetPath
 
             If([Path]::IsPathRooted($Candidate) -EQ $false) {
                 $Candidate = [Path]::Combine((Get-Location).Path, $Candidate)

@@ -21,6 +21,9 @@ Class Janitor {
     [String]$CurrentPSEdition
     [String]$CurrentOS
     [Boolean]$RunningOnWindows
+    [Boolean]$RunningOnMacOS
+    [Boolean]$RunningOnLinux
+    [Boolean]$IsSupportedOS
 
     Janitor(
         [Hashtable]$PSVersionInfo
@@ -29,7 +32,10 @@ Class Janitor {
         $this.CurrentPSVersion  = $PSVersionInfo.PSVersion
         $this.CurrentPSEdition  = ($null -NE $PSVersionInfo.PSEdition) ? [String]$PSVersionInfo.PSEdition : ''
         $this.CurrentOS         = ($PSVersionInfo.ContainsKey('OS') -EQ $true -AND ($null -NE $PSVersionInfo.OS)) ? [String]$PSVersionInfo.OS : ''
-        $this.RunningOnWindows  = [Environment]::OSVersion.Platform -EQ [PlatformID]::Win32NT
+        $this.RunningOnWindows  = ($Global:IsWindows -EQ $true)
+        $this.RunningOnMacOS    = ($Global:IsMacOS -EQ $true)
+        $this.RunningOnLinux    = ($Global:IsLinux -EQ $true)
+        $this.IsSupportedOS     = ($this.RunningOnWindows -EQ $true) -OR ($this.RunningOnMacOS -EQ $true) -OR ($this.RunningOnLinux -EQ $true)
     }
 
     [Boolean]PerformSystemSetupChecks(
@@ -92,7 +98,7 @@ Class Janitor {
     [Boolean]CheckOS(
         [ContextBroadcaster]$ContextBroadcaster
     ) {
-        If($this.RunningOnWindows -EQ $false) {
+        If($this.IsSupportedOS -EQ $false) {
             If($null -NE $ContextBroadcaster) {
                 $ContextBroadcaster.Broadcast(
                     [CustomEvents]::UnsupportedOS,

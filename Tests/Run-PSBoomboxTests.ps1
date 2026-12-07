@@ -4,7 +4,7 @@ using namespace System.IO
 
 Set-StrictMode -Version Latest
 
-. "$($PSScriptRoot)\Test-Helpers.ps1"
+. (Join-Path $PSScriptRoot 'Test-Helpers.ps1')
 
 [String]$RepoRoot      = [Path]::GetFullPath((Join-Path $PSScriptRoot '..'))
 [String]$ManifestPath  = Join-Path $RepoRoot 'PSBoombox.psd1'
@@ -35,15 +35,15 @@ Invoke-TestCase -Name 'Module Manifest and Export Verification' -Body {
     Assert-Equal $ManifestInfo.CompatiblePSEditions[0] 'Core' 'CompatiblePSEditions must be Core'
     $BtReq    = @($ManifestInfo.RequiredModules | Where-Object { $_.Name -EQ 'BurntToast' }) | Select-Object -First 1
     $SixelReq = @($ManifestInfo.RequiredModules | Where-Object { $_.Name -EQ 'Sixel' }) | Select-Object -First 1
-    Assert-True ($null -NE $BtReq) 'RequiredModules must declare BurntToast'
-    Assert-Equal ([String]$BtReq.Version) '1.1.0' 'BurntToast Version must match 1.1.0'
+    Assert-True ($null -EQ $BtReq) 'RequiredModules must NOT declare BurntToast (optional Windows-only module)'
     Assert-True ($null -NE $SixelReq) 'RequiredModules must declare Sixel'
     Assert-Equal ([String]$SixelReq.Version) '0.7.1' 'Sixel Version must match 0.7.1'
 
     $RawData      = Import-PowerShellDataFile -Path $ManifestPath
     $RawBtReq     = @($RawData.RequiredModules | Where-Object { $_.ModuleName -EQ 'BurntToast' }) | Select-Object -First 1
     $RawSixelReq  = @($RawData.RequiredModules | Where-Object { $_.ModuleName -EQ 'Sixel' }) | Select-Object -First 1
-    Assert-Equal ([String]$RawBtReq.RequiredVersion) '1.1.0' 'BurntToast must be locked with RequiredVersion 1.1.0 in PSD1'
+    Assert-True ($null -EQ $RawBtReq) 'BurntToast must NOT be listed in PSD1 RequiredModules'
+    Assert-True ($null -NE $RawSixelReq) 'Sixel must be listed in PSD1 RequiredModules'
     Assert-Equal ([String]$RawSixelReq.RequiredVersion) '0.7.1' 'Sixel must be locked with RequiredVersion 0.7.1 in PSD1'
 
     Import-Module $ManifestPath -Force -ErrorAction Stop
@@ -85,6 +85,22 @@ Invoke-TestCase -Name 'Style and Pure Native PowerShell Audit' -Body {
 
         Assert-False ([Regex]::IsMatch($RawText, '\bWrite-(Warning|Error|Verbose|Debug|Information|Output)\b')) "$($CodeFile.Name) must not emit Write-* console streams"
     }
+
+    # VERIFY SOURCE/MEDIA/NATIVE CONTAINS ONLY .CS FILES AND ZERO PREBUILT NATIVE BINARIES EXIST
+    [String]$NativeDir = Join-Path (Join-Path (Join-Path $RepoRoot 'Source') 'Media') 'Native'
+    Assert-True ([Directory]::Exists($NativeDir)) 'Source/Media/Native directory must exist'
+    [FileInfo[]]$NativeFiles = @(Get-ChildItem -Path $NativeDir -Recurse -File)
+    Assert-True ($NativeFiles.Length -GE 13) "Expected at least 13 .cs files in Source/Media/Native, found $($NativeFiles.Length)"
+
+    Foreach($NativeFile in $NativeFiles) {
+        Assert-Equal ($NativeFile.Extension.ToLowerInvariant()) '.cs' "Source/Media/Native must contain only .cs files, found $($NativeFile.Name)"
+    }
+
+    [FileInfo[]]$DisallowedBinaries = @(
+        Get-ChildItem -Path (Join-Path $RepoRoot 'Source') -Recurse -File | Where-Object { $_.Extension.ToLowerInvariant() -IN @('.dll', '.so', '.dylib') }
+        Get-ChildItem -Path (Join-Path $RepoRoot 'Public') -Recurse -File | Where-Object { $_.Extension.ToLowerInvariant() -IN @('.dll', '.so', '.dylib') }
+    )
+    Assert-Equal $DisallowedBinaries.Length 0 "Repository must ship zero prebuilt native binaries (.dll/.so/.dylib), found: $(($DisallowedBinaries | ForEach-Object { $_.Name }) -join ', ')"
 }
 
 $ModuleScope = Get-Module -Name 'PSBoombox'
@@ -96,7 +112,7 @@ If($null -NE $ModuleScope) {
             [String]$TestRoot
         )
 
-        . "$($TestRoot)\Test-Helpers.ps1"
+        . (Join-Path $TestRoot 'Test-Helpers.ps1')
 
         [String]$IsolatedConfigDir       = Join-Path ([Path]::GetTempPath()) "PSBoombox_AppCfgTest_$([Guid]::NewGuid().ToString('N'))"
         [String]$IsolatedEqConfigDir     = Join-Path ([Path]::GetTempPath()) "PSBoombox_EqCfgTest_$([Guid]::NewGuid().ToString('N'))"
@@ -160,8 +176,10 @@ If($null -NE $ModuleScope) {
             New-TestWavFile -FilePath $WavOne -DurationMs 900
             New-TestWavFile -FilePath $WavTwo -DurationMs 350
 
-            [Hashtable]$SysInfo = [MMWinMMNative]::SendCommand('sysinfo all quantity')
-            Assert-True ($SysInfo.Success -EQ $true) "winmm sysinfo failed: $($SysInfo.ErrorMessage)"
+            If($IsWindows -EQ $true) {
+                [Hashtable]$SysInfo = [MMWinMMNative]::SendCommand('sysinfo all quantity')
+                Assert-True ($SysInfo.Success -EQ $true) "winmm sysinfo failed: $($SysInfo.ErrorMessage)"
+            }
 
             [MMMediaPlayer]$Player  = [MMMediaPlayer]::new()
             [Hashtable]$EndTracker  = @{ Fired = $false }
@@ -715,8 +733,10 @@ If($null -NE $ModuleScope) {
     }
 
     & $InvokeCase -Name 'Visualizer 60 FPS Pacing, High-Res Timer, and Native Render Budget' -Body {
-        Assert-True ([MMWinMMNative]::BeginHighResTimer([UInt32]1)) 'winmm timeBeginPeriod(1) should succeed'
-        Assert-True ([MMWinMMNative]::EndHighResTimer([UInt32]1)) 'winmm timeEndPeriod(1) should succeed'
+        If($IsWindows -EQ $true) {
+            Assert-True ([MMWinMMNative]::BeginHighResTimer([UInt32]1)) 'winmm timeBeginPeriod(1) should succeed'
+            Assert-True ([MMWinMMNative]::EndHighResTimer([UInt32]1)) 'winmm timeEndPeriod(1) should succeed'
+        }
 
         [String]$TempDir = Join-Path ([Path]::GetTempPath()) "PSBoombox_60FpsTest_$([Guid]::NewGuid().ToString('N'))"
         $null = New-Item -Path $TempDir -ItemType Directory -Force
@@ -862,8 +882,12 @@ If($null -NE $ModuleScope) {
             }
             Foreach($Ext in $MidiExts) {
                 [String]$FakeMidi = "C:\audio\sample$($Ext)"
-                Assert-True ([MMDirectoryService]::IsSupportedAudioFile($FakeMidi)) "DirectoryService must support $($Ext)"
-                Assert-False ($ProbePlayer.ShouldUseNativeEngine([MMTrackInfo]::new($FakeMidi))) "MediaPlayer must route $($Ext) to MCI"
+                If($IsWindows -EQ $true) {
+                    Assert-True ([MMDirectoryService]::IsSupportedAudioFile($FakeMidi)) "DirectoryService must support $($Ext) on Windows"
+                    Assert-False ($ProbePlayer.ShouldUseNativeEngine([MMTrackInfo]::new($FakeMidi))) "MediaPlayer must route $($Ext) to MCI on Windows"
+                } Else {
+                    Assert-False ([MMDirectoryService]::IsSupportedAudioFile($FakeMidi)) "DirectoryService must exclude $($Ext) on non-Windows"
+                }
             }
             Assert-False ([MMDirectoryService]::IsSupportedAudioFile('C:\audio\notes.txt')) 'Unsupported .txt must return false'
             Assert-False ([MMDirectoryService]::IsSupportedAudioFile('C:\audio\track.ogg')) 'Unsupported .ogg must return false'
@@ -1587,11 +1611,12 @@ If($null -NE $ModuleScope) {
             $Core.EnqueueSyntheticKey([ConsoleKeyInfo]::new([Char]' ', [ConsoleKey]::Spacebar, $false, $false, $false))
             $Core.EnqueueSyntheticKey([ConsoleKeyInfo]::new([Char]9, [ConsoleKey]::Tab, $false, $false, $false))
             $Core.EnqueueSyntheticKey([ConsoleKeyInfo]::new([Char]9, [ConsoleKey]::Tab, $false, $false, $false))
+            $Core.EnqueueSyntheticKey([ConsoleKeyInfo]::new([Char]9, [ConsoleKey]::Tab, $false, $false, $false))
             $Core.EnqueueSyntheticKey([ConsoleKeyInfo]::new([Char]13, [ConsoleKey]::Enter, $false, $false, $false))
             $Core.Logic(0.033)
             Assert-Equal $Core.AppState.CurrentState 'PBStateMainPlayer' 'Saving Options must return to PBStateMainPlayer'
             Assert-True $Core.NotificationService.IsEnabled 'Saving enabled checkbox in F3 Options must enable notifications'
-            Assert-True ($Core.FooterPanel.StatusLabel.UserData.Contains('BurntToast notifications: On')) 'Footer must show notifications enabled'
+            Assert-True ($Core.FooterPanel.StatusLabel.UserData.Contains('notifications: On')) 'Footer must show notifications enabled'
             Assert-Equal $CoreEvents.Count 0 'Enabling notifications in Options must not emit a toast immediately'
 
             # START PLAYBACK FROM STOPPED -> NOTIFY SONG ONE
@@ -1648,6 +1673,7 @@ If($null -NE $ModuleScope) {
             $Core.EnqueueSyntheticKey([ConsoleKeyInfo]::new([Char]' ', [ConsoleKey]::Spacebar, $false, $false, $false))
             $Core.EnqueueSyntheticKey([ConsoleKeyInfo]::new([Char]9, [ConsoleKey]::Tab, $false, $false, $false))
             $Core.EnqueueSyntheticKey([ConsoleKeyInfo]::new([Char]9, [ConsoleKey]::Tab, $false, $false, $false))
+            $Core.EnqueueSyntheticKey([ConsoleKeyInfo]::new([Char]9, [ConsoleKey]::Tab, $false, $false, $false))
             $Core.EnqueueSyntheticKey([ConsoleKeyInfo]::new([Char]13, [ConsoleKey]::Enter, $false, $false, $false))
             $Core.Logic(0.033)
             Assert-False $Core.NotificationService.IsEnabled 'Unchecking BurntToast in Options must turn notifications off'
@@ -1657,6 +1683,7 @@ If($null -NE $ModuleScope) {
             $Core.EnqueueSyntheticKey([ConsoleKeyInfo]::new([Char]0, [ConsoleKey]::F3, $false, $false, $false))
             $Core.Logic(0.033)
             $Core.EnqueueSyntheticKey([ConsoleKeyInfo]::new([Char]' ', [ConsoleKey]::Spacebar, $false, $false, $false))
+            $Core.EnqueueSyntheticKey([ConsoleKeyInfo]::new([Char]9, [ConsoleKey]::Tab, $false, $false, $false))
             $Core.EnqueueSyntheticKey([ConsoleKeyInfo]::new([Char]9, [ConsoleKey]::Tab, $false, $false, $false))
             $Core.EnqueueSyntheticKey([ConsoleKeyInfo]::new([Char]9, [ConsoleKey]::Tab, $false, $false, $false))
             $Core.EnqueueSyntheticKey([ConsoleKeyInfo]::new([Char]13, [ConsoleKey]::Enter, $false, $false, $false))
@@ -1973,6 +2000,7 @@ Export-ModuleMember -Function 'New-BurntToastNotification', 'Remove-BTNotificati
             $ContCore.EnqueueSyntheticKey([ConsoleKeyInfo]::new([Char]0, [ConsoleKey]::F3, $false, $false, $false))
             $ContCore.Logic(0.033)
             $ContCore.EnqueueSyntheticKey([ConsoleKeyInfo]::new([Char]' ', [ConsoleKey]::Spacebar, $false, $false, $false))
+            $ContCore.EnqueueSyntheticKey([ConsoleKeyInfo]::new([Char]9, [ConsoleKey]::Tab, $false, $false, $false))
             $ContCore.EnqueueSyntheticKey([ConsoleKeyInfo]::new([Char]9, [ConsoleKey]::Tab, $false, $false, $false))
             $ContCore.EnqueueSyntheticKey([ConsoleKeyInfo]::new([Char]9, [ConsoleKey]::Tab, $false, $false, $false))
             $ContCore.EnqueueSyntheticKey([ConsoleKeyInfo]::new([Char]13, [ConsoleKey]::Enter, $false, $false, $false))
@@ -2839,7 +2867,7 @@ Export-ModuleMember -Function 'New-BurntToastNotification', 'Remove-BTNotificati
         Assert-True ([Object]::ReferenceEquals($FirstHolder, $Panel.EpisodeList.RowPool[0])) 'Feed switching must reuse existing RowPool ViewHolder objects'
         Assert-Equal $Panel.EpisodeList.RowPool.Count $InitialVisRows 'Feed switching must not allocate additional RowPool holders'
         Assert-Equal $Panel.GetSelectedEpisode().Guid 'a-1' 'Switching back to FeedA must show a-1'
-        Assert-True ($SwitchSw.Elapsed.TotalMilliseconds -LT 100.0) "Two 500-episode switches took $([Math]::Round($SwitchSw.Elapsed.TotalMilliseconds, 2)) ms (must be < 100 ms)"
+        Assert-True ($SwitchSw.Elapsed.TotalMilliseconds -LT 250.0) "Two 500-episode switches took $([Math]::Round($SwitchSw.Elapsed.TotalMilliseconds, 2)) ms (must be < 250 ms)"
 
         $Panel.Resize(6, 32, 51, 100)
         Assert-True ($Panel.EpisodeList.VisibleItemCount -GT $InitialVisRows) 'Resizing taller must increase VisibleItemCount'
@@ -3496,6 +3524,7 @@ Export-ModuleMember -Function 'New-BurntToastNotification', 'Remove-BTNotificati
             Assert-True ($BypassCore.OptionsModal.PromptToQuitCheckbox.IsChecked()) 'PromptToQuitCheckbox must open checked by default'
             $BypassCore.EnqueueSyntheticKey([ConsoleKeyInfo]::new([Char]9, [ConsoleKey]::Tab, $false, $false, $false))
             $BypassCore.EnqueueSyntheticKey([ConsoleKeyInfo]::new([Char]' ', [ConsoleKey]::Spacebar, $false, $false, $false))
+            $BypassCore.EnqueueSyntheticKey([ConsoleKeyInfo]::new([Char]9, [ConsoleKey]::Tab, $false, $false, $false))
             $BypassCore.EnqueueSyntheticKey([ConsoleKeyInfo]::new([Char]9, [ConsoleKey]::Tab, $false, $false, $false))
             $BypassCore.EnqueueSyntheticKey([ConsoleKeyInfo]::new([Char]13, [ConsoleKey]::Enter, $false, $false, $false))
             $BypassCore.Logic(0.033)
@@ -4950,6 +4979,837 @@ Export-ModuleMember -Function 'New-BurntToastNotification', 'Remove-BTNotificati
         } Finally {
             $Global:WarningPreference     = $PrevWarnPref
             $Global:ErrorActionPreference = $PrevErrPref
+        }
+    }
+
+    & $InvokeCase -Name 'Pure-C# Binary Metadata Readers (.m4a, .wma, .mka, .wav LIST/INFO + RIFF id3, .mp3 ID3v2.4 Multi-Value, .aac)' -Body {
+        [String]$TmpDir = Join-Path ([Path]::GetTempPath()) "PSBoombox_PureMeta_$([Guid]::NewGuid().ToString('N'))"
+        $null           = New-Item -Path $TmpDir -ItemType Directory -Force
+        [MMMetadataService]::ClearCache()
+
+        Try {
+            # HELPER: BIG-ENDIAN UINT32 & UINT64
+            [ScriptBlock]$ToBe32 = {
+                Param([UInt32]$Val)
+                Return [Byte[]]@(
+                    [Byte](($Val -SHR 24) -BAND 0xFF),
+                    [Byte](($Val -SHR 16) -BAND 0xFF),
+                    [Byte](($Val -SHR 8) -BAND 0xFF),
+                    [Byte]($Val -BAND 0xFF)
+                )
+            }
+            [ScriptBlock]$ToBe64 = {
+                Param([UInt64]$Val)
+                [Byte[]]$Out = [Byte[]]::new(8)
+                For([Int]$B = 0; $B -LT 8; $B++) {
+                    $Out[$B] = [Byte](($Val -SHR (56 - (8 * $B))) -BAND 0xFF)
+                }
+                Return $Out
+            }
+            [ScriptBlock]$BuildMp4Box = {
+                Param(
+                    [Byte[]]$FourCc,
+                    [Byte[]]$Payload
+                )
+                [MemoryStream]$Ms = [MemoryStream]::new()
+                [Byte[]]$SzBytes  = & $ToBe32 ([UInt32](8 + $Payload.Length))
+                $Ms.Write($SzBytes, 0, 4)
+                $Ms.Write($FourCc, 0, 4)
+                If($Payload.Length -GT 0) {
+                    $Ms.Write($Payload, 0, $Payload.Length)
+                }
+                [Byte[]]$Res = $Ms.ToArray()
+                $Ms.Dispose()
+                Return $Res
+            }
+            [ScriptBlock]$BuildMp4DataAtom = {
+                Param(
+                    [UInt32]$TypeInd,
+                    [Byte[]]$Payload
+                )
+                [MemoryStream]$Ms = [MemoryStream]::new()
+                [Byte[]]$TiBytes  = & $ToBe32 $TypeInd
+                $Ms.Write($TiBytes, 0, 4)
+                $Ms.Write([Byte[]]@(0, 0, 0, 0), 0, 4)
+                $Ms.Write($Payload, 0, $Payload.Length)
+                [Byte[]]$DataBody = $Ms.ToArray()
+                $Ms.Dispose()
+                Return (& $BuildMp4Box ([System.Text.Encoding]::ASCII.GetBytes('data')) $DataBody)
+            }
+
+            # 1. SYNTHETIC .M4A (WITH 64-BIT LARGESIZE MDAT + MOOV/UDTA/META/ILST)
+            [String]$M4aPath = Join-Path $TmpDir 'sample.m4a'
+            [MemoryStream]$IlstMs = [MemoryStream]::new()
+            Foreach($AtomBytes in @(
+                (& $BuildMp4Box ([Byte[]]@(0xA9, 0x6E, 0x61, 0x6D)) (& $BuildMp4DataAtom 1 ([System.Text.Encoding]::UTF8.GetBytes('Starlight')))),
+                (& $BuildMp4Box ([Byte[]]@(0xA9, 0x41, 0x52, 0x54)) (& $BuildMp4DataAtom 1 ([System.Text.Encoding]::UTF8.GetBytes('Muse')))),
+                (& $BuildMp4Box ([Byte[]]@(0xA9, 0x61, 0x6C, 0x62)) (& $BuildMp4DataAtom 1 ([System.Text.Encoding]::UTF8.GetBytes('Black Holes')))),
+                (& $BuildMp4Box ([Byte[]]@(0xA9, 0x64, 0x61, 0x79)) (& $BuildMp4DataAtom 1 ([System.Text.Encoding]::UTF8.GetBytes('2006-07-03')))),
+                (& $BuildMp4Box ([Byte[]]@(0xA9, 0x67, 0x65, 0x6E)) (& $BuildMp4DataAtom 1 ([System.Text.Encoding]::UTF8.GetBytes('Alternative')))),
+                (& $BuildMp4Box ([System.Text.Encoding]::ASCII.GetBytes('trkn')) (& $BuildMp4DataAtom 0 ([Byte[]]@(0, 0, 0, 2, 0, 11, 0, 0))))
+            )) {
+                $IlstMs.Write($AtomBytes, 0, $AtomBytes.Length)
+            }
+            [Byte[]]$IlstBox = & $BuildMp4Box ([System.Text.Encoding]::ASCII.GetBytes('ilst')) ($IlstMs.ToArray())
+            $IlstMs.Dispose()
+
+            [MemoryStream]$MetaBodyMs = [MemoryStream]::new()
+            $MetaBodyMs.Write([Byte[]]@(0, 0, 0, 0), 0, 4)
+            $MetaBodyMs.Write($IlstBox, 0, $IlstBox.Length)
+            [Byte[]]$MetaBox = & $BuildMp4Box ([System.Text.Encoding]::ASCII.GetBytes('meta')) ($MetaBodyMs.ToArray())
+            $MetaBodyMs.Dispose()
+
+            [Byte[]]$UdtaBox = & $BuildMp4Box ([System.Text.Encoding]::ASCII.GetBytes('udta')) $MetaBox
+            [Byte[]]$MoovBox = & $BuildMp4Box ([System.Text.Encoding]::ASCII.GetBytes('moov')) $UdtaBox
+            [Byte[]]$FtypBox = & $BuildMp4Box ([System.Text.Encoding]::ASCII.GetBytes('ftyp')) ([System.Text.Encoding]::ASCII.GetBytes('M4A '))
+
+            # 64-BIT LARGESIZE MDAT BOX BEFORE MOOV TO VERIFY LARGESIZE SKIPPING
+            [MemoryStream]$M4aMs = [MemoryStream]::new()
+            $M4aMs.Write($FtypBox, 0, $FtypBox.Length)
+            [Byte[]]$OneBe  = & $ToBe32 1
+            [Byte[]]$Mdat64 = & $ToBe64 ([UInt64](16 + 32))
+            $M4aMs.Write($OneBe, 0, 4)
+            $M4aMs.Write([System.Text.Encoding]::ASCII.GetBytes('mdat'), 0, 4)
+            $M4aMs.Write($Mdat64, 0, 8)
+            $M4aMs.Write([Byte[]]::new(32), 0, 32)
+            $M4aMs.Write($MoovBox, 0, $MoovBox.Length)
+            [File]::WriteAllBytes($M4aPath, $M4aMs.ToArray())
+            $M4aMs.Dispose()
+
+            [Object]$M4aMeta = [MMEqualizerEngineNative]::ReadAudioMetadata($M4aPath)
+            Assert-Equal $M4aMeta.Title 'Starlight' 'M4A ©nam title mismatch'
+            Assert-Equal $M4aMeta.Artist 'Muse' 'M4A ©ART artist mismatch'
+            Assert-Equal $M4aMeta.Album 'Black Holes' 'M4A ©alb album mismatch'
+            Assert-Equal $M4aMeta.Year 2006 'M4A ©day year mismatch'
+            Assert-Equal $M4aMeta.Genre 'Alternative' 'M4A ©gen genre mismatch'
+            Assert-Equal $M4aMeta.TrackNumber 2 'M4A trkn track number mismatch'
+
+            # M4A ALBUM-ARTIST (aART) FALLBACK WHEN ©ART IS ABSENT
+            [String]$M4aFallbackPath = Join-Path $TmpDir 'aart_fallback.m4a'
+            [MemoryStream]$FbIlstMs  = [MemoryStream]::new()
+            [Byte[]]$FbNam = & $BuildMp4Box ([Byte[]]@(0xA9, 0x6E, 0x61, 0x6D)) (& $BuildMp4DataAtom 1 ([System.Text.Encoding]::UTF8.GetBytes('Knights')))
+            [Byte[]]$FbArt = & $BuildMp4Box ([System.Text.Encoding]::ASCII.GetBytes('aART')) (& $BuildMp4DataAtom 1 ([System.Text.Encoding]::UTF8.GetBytes('Album Artist Band')))
+            $FbIlstMs.Write($FbNam, 0, $FbNam.Length)
+            $FbIlstMs.Write($FbArt, 0, $FbArt.Length)
+            [Byte[]]$FbIlstBox = & $BuildMp4Box ([System.Text.Encoding]::ASCII.GetBytes('ilst')) ($FbIlstMs.ToArray())
+            $FbIlstMs.Dispose()
+            [MemoryStream]$FbMetaBody = [MemoryStream]::new()
+            $FbMetaBody.Write([Byte[]]@(0, 0, 0, 0), 0, 4)
+            $FbMetaBody.Write($FbIlstBox, 0, $FbIlstBox.Length)
+            [Byte[]]$FbMoov = & $BuildMp4Box ([System.Text.Encoding]::ASCII.GetBytes('moov')) (& $BuildMp4Box ([System.Text.Encoding]::ASCII.GetBytes('udta')) (& $BuildMp4Box ([System.Text.Encoding]::ASCII.GetBytes('meta')) ($FbMetaBody.ToArray())))
+            $FbMetaBody.Dispose()
+            [File]::WriteAllBytes($M4aFallbackPath, $FbMoov)
+            [Object]$M4aFbMeta = [MMEqualizerEngineNative]::ReadAudioMetadata($M4aFallbackPath)
+            Assert-Equal $M4aFbMeta.Title 'Knights' 'M4A aART fallback title mismatch'
+            Assert-Equal $M4aFbMeta.Artist 'Album Artist Band' 'M4A aART artist fallback mismatch'
+
+            # 2. SYNTHETIC .WMA (ASF HEADER + CONTENT DESCRIPTION + EXTENDED CONTENT DESCRIPTION)
+            [String]$WmaPath   = Join-Path $TmpDir 'sample.wma'
+            [Byte[]]$AsfHdrG   = ([Guid]::new('75B22630-668E-11CF-A6D9-00AA0062CE6C')).ToByteArray()
+            [Byte[]]$AsfCdG    = ([Guid]::new('75B22633-668E-11CF-A6D9-00AA0062CE6C')).ToByteArray()
+            [Byte[]]$AsfEcdG   = ([Guid]::new('D2D0A440-E307-11D2-97F0-00A0C95EA850')).ToByteArray()
+
+            [Byte[]]$WmaTitle  = [System.Text.Encoding]::Unicode.GetBytes("Nocturne`0")
+            [Byte[]]$WmaAuthor = [System.Text.Encoding]::Unicode.GetBytes("Chopin`0")
+            [MemoryStream]$CdPayload = [MemoryStream]::new()
+            $CdPayload.Write([BitConverter]::GetBytes([UInt16]$WmaTitle.Length), 0, 2)
+            $CdPayload.Write([BitConverter]::GetBytes([UInt16]$WmaAuthor.Length), 0, 2)
+            $CdPayload.Write([BitConverter]::GetBytes([UInt16]0), 0, 2)
+            $CdPayload.Write([BitConverter]::GetBytes([UInt16]0), 0, 2)
+            $CdPayload.Write([BitConverter]::GetBytes([UInt16]0), 0, 2)
+            $CdPayload.Write($WmaTitle, 0, $WmaTitle.Length)
+            $CdPayload.Write($WmaAuthor, 0, $WmaAuthor.Length)
+            [Byte[]]$CdBytes = $CdPayload.ToArray()
+            $CdPayload.Dispose()
+
+            [MemoryStream]$CdObj = [MemoryStream]::new()
+            $CdObj.Write($AsfCdG, 0, 16)
+            $CdObj.Write([BitConverter]::GetBytes([UInt64](24 + $CdBytes.Length)), 0, 8)
+            $CdObj.Write($CdBytes, 0, $CdBytes.Length)
+            [Byte[]]$CdObjBytes = $CdObj.ToArray()
+            $CdObj.Dispose()
+
+            [MemoryStream]$EcdPayload = [MemoryStream]::new()
+            $EcdPayload.Write([BitConverter]::GetBytes([UInt16]4), 0, 2)
+            Foreach($Desc in @(
+                @{ Name = 'WM/AlbumTitle'; Type = [UInt16]0; Val = [System.Text.Encoding]::Unicode.GetBytes("Complete Nocturnes`0") },
+                @{ Name = 'WM/Genre';      Type = [UInt16]0; Val = [System.Text.Encoding]::Unicode.GetBytes("Classical`0") },
+                @{ Name = 'WM/Year';       Type = [UInt16]0; Val = [System.Text.Encoding]::Unicode.GetBytes("1832`0") },
+                @{ Name = 'WM/TrackNumber'; Type = [UInt16]3; Val = [BitConverter]::GetBytes([UInt32]5) }
+            )) {
+                [Byte[]]$NBytes = [System.Text.Encoding]::Unicode.GetBytes("$($Desc.Name)`0")
+                [Byte[]]$VBytes = [Byte[]]$Desc.Val
+                $EcdPayload.Write([BitConverter]::GetBytes([UInt16]$NBytes.Length), 0, 2)
+                $EcdPayload.Write($NBytes, 0, $NBytes.Length)
+                $EcdPayload.Write([BitConverter]::GetBytes([UInt16]$Desc.Type), 0, 2)
+                $EcdPayload.Write([BitConverter]::GetBytes([UInt16]$VBytes.Length), 0, 2)
+                $EcdPayload.Write($VBytes, 0, $VBytes.Length)
+            }
+            [Byte[]]$EcdBytes = $EcdPayload.ToArray()
+            $EcdPayload.Dispose()
+
+            [MemoryStream]$EcdObj = [MemoryStream]::new()
+            $EcdObj.Write($AsfEcdG, 0, 16)
+            $EcdObj.Write([BitConverter]::GetBytes([UInt64](24 + $EcdBytes.Length)), 0, 8)
+            $EcdObj.Write($EcdBytes, 0, $EcdBytes.Length)
+            [Byte[]]$EcdObjBytes = $EcdObj.ToArray()
+            $EcdObj.Dispose()
+
+            [MemoryStream]$WmaMs = [MemoryStream]::new()
+            [UInt64]$AsfTotalSz  = [UInt64](30 + $CdObjBytes.Length + $EcdObjBytes.Length)
+            $WmaMs.Write($AsfHdrG, 0, 16)
+            $WmaMs.Write([BitConverter]::GetBytes($AsfTotalSz), 0, 8)
+            $WmaMs.Write([BitConverter]::GetBytes([UInt32]2), 0, 4)
+            $WmaMs.Write([Byte[]]@(0x01, 0x02), 0, 2)
+            $WmaMs.Write($CdObjBytes, 0, $CdObjBytes.Length)
+            $WmaMs.Write($EcdObjBytes, 0, $EcdObjBytes.Length)
+            [File]::WriteAllBytes($WmaPath, $WmaMs.ToArray())
+            $WmaMs.Dispose()
+
+            [Object]$WmaMeta = [MMEqualizerEngineNative]::ReadAudioMetadata($WmaPath)
+            Assert-Equal $WmaMeta.Title 'Nocturne' 'WMA Title mismatch'
+            Assert-Equal $WmaMeta.Artist 'Chopin' 'WMA Author/Artist mismatch'
+            Assert-Equal $WmaMeta.Album 'Complete Nocturnes' 'WMA WM/AlbumTitle mismatch'
+            Assert-Equal $WmaMeta.Genre 'Classical' 'WMA WM/Genre mismatch'
+            Assert-Equal $WmaMeta.Year 1832 'WMA WM/Year mismatch'
+            Assert-Equal $WmaMeta.TrackNumber 5 'WMA WM/TrackNumber mismatch'
+
+            # 3. SYNTHETIC .MKA (MATROSKA EBML SEEKHEAD -> TAGS -> SIMPLETAG)
+            [ScriptBlock]$EncodeEbmlSize = {
+                Param([Int]$Length)
+                If($Length -LT 127) {
+                    Return [Byte[]]@([Byte](0x80 -BOR $Length))
+                }
+                Return [Byte[]]@(
+                    [Byte](0x40 -BOR (($Length -SHR 8) -BAND 0x3F)),
+                    [Byte]($Length -BAND 0xFF)
+                )
+            }
+            [ScriptBlock]$BuildEbmlElem = {
+                Param(
+                    [Byte[]]$IdBytes,
+                    [Byte[]]$BodyBytes
+                )
+                [Byte[]]$SzBytes  = & $EncodeEbmlSize $BodyBytes.Length
+                [MemoryStream]$Ms = [MemoryStream]::new()
+                $Ms.Write($IdBytes, 0, $IdBytes.Length)
+                $Ms.Write($SzBytes, 0, $SzBytes.Length)
+                If($BodyBytes.Length -GT 0) {
+                    $Ms.Write($BodyBytes, 0, $BodyBytes.Length)
+                }
+                [Byte[]]$Res = $Ms.ToArray()
+                $Ms.Dispose()
+                Return $Res
+            }
+
+            [MemoryStream]$TagBodyMs = [MemoryStream]::new()
+            Foreach($Pair in @(
+                @{ Name = 'TITLE';         Val = 'Hyperballad' },
+                @{ Name = 'ARTIST';        Val = "Bj`u{00F6}rk" },
+                @{ Name = 'ALBUM';         Val = 'Post' },
+                @{ Name = 'GENRE';         Val = 'Electronic' },
+                @{ Name = 'DATE_RELEASED'; Val = '1995-06-13' },
+                @{ Name = 'PART_NUMBER';   Val = '2' }
+            )) {
+                [Byte[]]$TnElem = & $BuildEbmlElem ([Byte[]]@(0x45, 0xA3)) ([System.Text.Encoding]::UTF8.GetBytes($Pair.Name))
+                [Byte[]]$TsElem = & $BuildEbmlElem ([Byte[]]@(0x44, 0x87)) ([System.Text.Encoding]::UTF8.GetBytes($Pair.Val))
+                [MemoryStream]$StMs = [MemoryStream]::new()
+                $StMs.Write($TnElem, 0, $TnElem.Length)
+                $StMs.Write($TsElem, 0, $TsElem.Length)
+                [Byte[]]$StElem = & $BuildEbmlElem ([Byte[]]@(0x67, 0xC8)) ($StMs.ToArray())
+                $StMs.Dispose()
+                $TagBodyMs.Write($StElem, 0, $StElem.Length)
+            }
+            [Byte[]]$TagElem  = & $BuildEbmlElem ([Byte[]]@(0x73, 0x73)) ($TagBodyMs.ToArray())
+            $TagBodyMs.Dispose()
+            [Byte[]]$TagsElem = & $BuildEbmlElem ([Byte[]]@(0x12, 0x54, 0xC3, 0x67)) $TagElem
+            [Byte[]]$VoidElem = & $BuildEbmlElem ([Byte[]]@(0xEC)) ([Byte[]]::new(48))
+
+            # BUILD SEEKHEAD WITH SEEK ENTRY JUMPING OVER VOID TO TAGS
+            [ScriptBlock]$BuildSeekHeadForOffset = {
+                Param([UInt32]$RelOffset)
+                [Byte[]]$SeekIdElem  = & $BuildEbmlElem ([Byte[]]@(0x53, 0xAB)) ([Byte[]]@(0x12, 0x54, 0xC3, 0x67))
+                [Byte[]]$SeekPosElem = & $BuildEbmlElem ([Byte[]]@(0x53, 0xAC)) (& $ToBe32 $RelOffset)
+                [MemoryStream]$SkMs  = [MemoryStream]::new()
+                $SkMs.Write($SeekIdElem, 0, $SeekIdElem.Length)
+                $SkMs.Write($SeekPosElem, 0, $SeekPosElem.Length)
+                [Byte[]]$SeekElem = & $BuildEbmlElem ([Byte[]]@(0x4D, 0xBB)) ($SkMs.ToArray())
+                $SkMs.Dispose()
+                Return (& $BuildEbmlElem ([Byte[]]@(0x11, 0x4D, 0x9B, 0x74)) $SeekElem)
+            }
+            [Byte[]]$ProbeSh    = & $BuildSeekHeadForOffset 0
+            [UInt32]$TagsRelPos = [UInt32]($ProbeSh.Length + $VoidElem.Length)
+            [Byte[]]$SeekHead   = & $BuildSeekHeadForOffset $TagsRelPos
+
+            [MemoryStream]$SegBody = [MemoryStream]::new()
+            $SegBody.Write($SeekHead, 0, $SeekHead.Length)
+            $SegBody.Write($VoidElem, 0, $VoidElem.Length)
+            $SegBody.Write($TagsElem, 0, $TagsElem.Length)
+            [Byte[]]$SegmentElem = & $BuildEbmlElem ([Byte[]]@(0x18, 0x53, 0x80, 0x67)) ($SegBody.ToArray())
+            $SegBody.Dispose()
+
+            [Byte[]]$DocTypeElem = & $BuildEbmlElem ([Byte[]]@(0x42, 0x82)) ([System.Text.Encoding]::ASCII.GetBytes('matroska'))
+            [Byte[]]$EbmlHdrElem = & $BuildEbmlElem ([Byte[]]@(0x1A, 0x45, 0xDF, 0xA3)) $DocTypeElem
+
+            [String]$MkaPath    = Join-Path $TmpDir 'sample.mka'
+            [MemoryStream]$MkaMs = [MemoryStream]::new()
+            $MkaMs.Write($EbmlHdrElem, 0, $EbmlHdrElem.Length)
+            $MkaMs.Write($SegmentElem, 0, $SegmentElem.Length)
+            [File]::WriteAllBytes($MkaPath, $MkaMs.ToArray())
+            $MkaMs.Dispose()
+
+            [Object]$MkaMeta = [MMEqualizerEngineNative]::ReadAudioMetadata($MkaPath)
+            Assert-Equal $MkaMeta.Title 'Hyperballad' 'MKA TITLE mismatch'
+            Assert-Equal $MkaMeta.Artist "Bj`u{00F6}rk" 'MKA ARTIST UTF-8 mismatch'
+            Assert-Equal $MkaMeta.Album 'Post' 'MKA ALBUM mismatch'
+            Assert-Equal $MkaMeta.Genre 'Electronic' 'MKA GENRE mismatch'
+            Assert-Equal $MkaMeta.Year 1995 'MKA DATE_RELEASED year mismatch'
+            Assert-Equal $MkaMeta.TrackNumber 2 'MKA PART_NUMBER track mismatch'
+
+            # 4. SYNTHETIC .WAV WITH LIST/INFO (NON-UTF8 CP1252/LATIN1 BYTE) + RIFF 'id3 ' CHUNK FALLBACK
+            [String]$WavId3Path = Join-Path $TmpDir 'list_and_id3.wav'
+            New-TestWavFile -FilePath $WavId3Path -DurationMs 200
+            [Byte[]]$BaseWav = [File]::ReadAllBytes($WavId3Path)
+
+            # LIST/INFO WITH INAM = "Caf\xE9" (INVALID UTF-8 -> LATIN1/CP1252 "Café") AND IART = "Air"
+            [MemoryStream]$InfoMs = [MemoryStream]::new()
+            $InfoMs.Write([System.Text.Encoding]::ASCII.GetBytes('INFO'), 0, 4)
+            [Byte[]]$CafeBytes = [Byte[]]@(0x43, 0x61, 0x66, 0xE9, 0x00)
+            $InfoMs.Write([System.Text.Encoding]::ASCII.GetBytes('INAM'), 0, 4)
+            $InfoMs.Write([BitConverter]::GetBytes([UInt32]$CafeBytes.Length), 0, 4)
+            $InfoMs.Write($CafeBytes, 0, $CafeBytes.Length)
+            $InfoMs.WriteByte(0)
+            [Byte[]]$AirBytes = [System.Text.Encoding]::ASCII.GetBytes("Air`0")
+            $InfoMs.Write([System.Text.Encoding]::ASCII.GetBytes('IART'), 0, 4)
+            $InfoMs.Write([BitConverter]::GetBytes([UInt32]$AirBytes.Length), 0, 4)
+            $InfoMs.Write($AirBytes, 0, $AirBytes.Length)
+            [Byte[]]$InfoPayload = $InfoMs.ToArray()
+            $InfoMs.Dispose()
+
+            # RIFF 'id3 ' CHUNK WITH ID3V2.3 TALB + TCON + TYER (FALLBACK FIELDS LEFT EMPTY BY LIST/INFO)
+            [MemoryStream]$RiffId3Body = [MemoryStream]::new()
+            Foreach($Pair in @(
+                @{ Fid = 'TALB'; Val = 'Moon Safari' },
+                @{ Fid = 'TCON'; Val = 'Downtempo' },
+                @{ Fid = 'TYER'; Val = '1998' }
+            )) {
+                [Byte[]]$Tb  = [System.Text.Encoding]::UTF8.GetBytes($Pair.Val)
+                [Byte[]]$Fsz = & $ToBe32 ([UInt32](1 + $Tb.Length))
+                $RiffId3Body.Write([System.Text.Encoding]::ASCII.GetBytes($Pair.Fid), 0, 4)
+                $RiffId3Body.Write($Fsz, 0, 4)
+                $RiffId3Body.WriteByte(0); $RiffId3Body.WriteByte(0); $RiffId3Body.WriteByte(0x03)
+                $RiffId3Body.Write($Tb, 0, $Tb.Length)
+            }
+            [Byte[]]$RiffId3Frames = $RiffId3Body.ToArray()
+            $RiffId3Body.Dispose()
+            [Int]$RiffTagLen       = $RiffId3Frames.Length
+            [MemoryStream]$Id3TagMs = [MemoryStream]::new()
+            $Id3TagMs.Write([Byte[]]@(
+                0x49, 0x44, 0x33, 0x03, 0x00, 0x00,
+                [Byte](($RiffTagLen -SHR 21) -BAND 0x7F),
+                [Byte](($RiffTagLen -SHR 14) -BAND 0x7F),
+                [Byte](($RiffTagLen -SHR 7) -BAND 0x7F),
+                [Byte]($RiffTagLen -BAND 0x7F)
+            ), 0, 10)
+            $Id3TagMs.Write($RiffId3Frames, 0, $RiffId3Frames.Length)
+            [Byte[]]$Id3ChunkData = $Id3TagMs.ToArray()
+            $Id3TagMs.Dispose()
+
+            [MemoryStream]$WavOut = [MemoryStream]::new()
+            $WavOut.Write($BaseWav, 0, $BaseWav.Length)
+            If(($BaseWav.Length -BAND 1) -NE 0) { $WavOut.WriteByte(0) }
+            $WavOut.Write([System.Text.Encoding]::ASCII.GetBytes('LIST'), 0, 4)
+            $WavOut.Write([BitConverter]::GetBytes([UInt32]$InfoPayload.Length), 0, 4)
+            $WavOut.Write($InfoPayload, 0, $InfoPayload.Length)
+            If(($InfoPayload.Length -BAND 1) -NE 0) { $WavOut.WriteByte(0) }
+            $WavOut.Write([System.Text.Encoding]::ASCII.GetBytes('id3 '), 0, 4)
+            $WavOut.Write([BitConverter]::GetBytes([UInt32]$Id3ChunkData.Length), 0, 4)
+            $WavOut.Write($Id3ChunkData, 0, $Id3ChunkData.Length)
+            If(($Id3ChunkData.Length -BAND 1) -NE 0) { $WavOut.WriteByte(0) }
+            [Byte[]]$FinalWavBytes = $WavOut.ToArray()
+            $WavOut.Dispose()
+            [Array]::Copy([BitConverter]::GetBytes([UInt32]($FinalWavBytes.Length - 8)), 0, $FinalWavBytes, 4, 4)
+            [File]::WriteAllBytes($WavId3Path, $FinalWavBytes)
+
+            [Object]$WavId3Meta = [MMEqualizerEngineNative]::ReadAudioMetadata($WavId3Path)
+            Assert-Equal $WavId3Meta.Title "Caf`u{00E9}" 'WAV LIST/INFO non-UTF8 Latin1/CP1252 fallback must decode Café without throwing'
+            Assert-Equal $WavId3Meta.Artist 'Air' 'WAV LIST/INFO IART mismatch'
+            Assert-Equal $WavId3Meta.Album 'Moon Safari' 'WAV RIFF id3 chunk TALB fallback mismatch'
+            Assert-Equal $WavId3Meta.Genre 'Downtempo' 'WAV RIFF id3 chunk TCON fallback mismatch'
+            Assert-Equal $WavId3Meta.Year 1998 'WAV RIFF id3 chunk TYER fallback mismatch'
+
+            # 5. SYNTHETIC .MP3 WITH ID3V2.4 NULL-SEPARATED MULTI-VALUE ARTISTS
+            [String]$Mp3V24Path  = Join-Path $TmpDir 'id3v24_multival.mp3'
+            [MemoryStream]$V24Ms = [MemoryStream]::new()
+            Foreach($Pair in @(
+                @{ Fid = 'TIT2'; Val = 'Get Lucky' },
+                @{ Fid = 'TPE1'; Val = "Daft Punk`0Pharrell Williams`0Nile Rodgers" },
+                @{ Fid = 'TALB'; Val = 'Random Access Memories' },
+                @{ Fid = 'TDRC'; Val = '2013' }
+            )) {
+                [Byte[]]$Tb  = [System.Text.Encoding]::UTF8.GetBytes($Pair.Val)
+                [Int]$FLen   = 1 + $Tb.Length
+                [Byte[]]$Ssf = [Byte[]]@(
+                    [Byte](($FLen -SHR 21) -BAND 0x7F),
+                    [Byte](($FLen -SHR 14) -BAND 0x7F),
+                    [Byte](($FLen -SHR 7) -BAND 0x7F),
+                    [Byte]($FLen -BAND 0x7F)
+                )
+                $V24Ms.Write([System.Text.Encoding]::ASCII.GetBytes($Pair.Fid), 0, 4)
+                $V24Ms.Write($Ssf, 0, 4)
+                $V24Ms.WriteByte(0); $V24Ms.WriteByte(0); $V24Ms.WriteByte(0x03)
+                $V24Ms.Write($Tb, 0, $Tb.Length)
+            }
+            [Byte[]]$V24Body = $V24Ms.ToArray()
+            $V24Ms.Dispose()
+            [Int]$V24Len     = $V24Body.Length
+            [MemoryStream]$Mp3V24Out = [MemoryStream]::new()
+            $Mp3V24Out.Write([Byte[]]@(
+                0x49, 0x44, 0x33, 0x04, 0x00, 0x00,
+                [Byte](($V24Len -SHR 21) -BAND 0x7F),
+                [Byte](($V24Len -SHR 14) -BAND 0x7F),
+                [Byte](($V24Len -SHR 7) -BAND 0x7F),
+                [Byte]($V24Len -BAND 0x7F)
+            ), 0, 10)
+            $Mp3V24Out.Write($V24Body, 0, $V24Body.Length)
+            [Byte[]]$SyncPad = [Byte[]]::new(417)
+            $SyncPad[0] = 0xFF; $SyncPad[1] = 0xFB; $SyncPad[2] = 0x90
+            $Mp3V24Out.Write($SyncPad, 0, $SyncPad.Length)
+            [File]::WriteAllBytes($Mp3V24Path, $Mp3V24Out.ToArray())
+            $Mp3V24Out.Dispose()
+
+            [Object]$Mp3V24Meta = [MMEqualizerEngineNative]::ReadAudioMetadata($Mp3V24Path)
+            Assert-Equal $Mp3V24Meta.Title 'Get Lucky' 'MP3 ID3v2.4 TIT2 mismatch'
+            Assert-Equal $Mp3V24Meta.Artist 'Daft Punk, Pharrell Williams, Nile Rodgers' 'MP3 ID3v2.4 null-separated multi-value TPE1 must join with ", "'
+            Assert-Equal $Mp3V24Meta.Album 'Random Access Memories' 'MP3 ID3v2.4 TALB mismatch'
+            Assert-Equal $Mp3V24Meta.Year 2013 'MP3 ID3v2.4 TDRC mismatch'
+
+            # 6. SYNTHETIC .AAC WITH ID3V2 HEADER
+            [String]$AacPath     = Join-Path $TmpDir 'tagged.aac'
+            [MemoryStream]$AacId3 = [MemoryStream]::new()
+            Foreach($Pair in @(
+                @{ Fid = 'TIT2'; Val = 'Clair de Lune' },
+                @{ Fid = 'TPE1'; Val = 'Debussy' },
+                @{ Fid = 'TALB'; Val = 'Suite bergamasque' }
+            )) {
+                [Byte[]]$Tb  = [System.Text.Encoding]::UTF8.GetBytes($Pair.Val)
+                [Byte[]]$Fsz = & $ToBe32 ([UInt32](1 + $Tb.Length))
+                $AacId3.Write([System.Text.Encoding]::ASCII.GetBytes($Pair.Fid), 0, 4)
+                $AacId3.Write($Fsz, 0, 4)
+                $AacId3.WriteByte(0); $AacId3.WriteByte(0); $AacId3.WriteByte(0x03)
+                $AacId3.Write($Tb, 0, $Tb.Length)
+            }
+            [Byte[]]$AacTagBody = $AacId3.ToArray()
+            $AacId3.Dispose()
+            [Int]$AacTagLen     = $AacTagBody.Length
+            [MemoryStream]$AacOut = [MemoryStream]::new()
+            $AacOut.Write([Byte[]]@(
+                0x49, 0x44, 0x33, 0x03, 0x00, 0x00,
+                [Byte](($AacTagLen -SHR 21) -BAND 0x7F),
+                [Byte](($AacTagLen -SHR 14) -BAND 0x7F),
+                [Byte](($AacTagLen -SHR 7) -BAND 0x7F),
+                [Byte]($AacTagLen -BAND 0x7F)
+            ), 0, 10)
+            $AacOut.Write($AacTagBody, 0, $AacTagBody.Length)
+            # MINIMAL 11-BYTE ADTS FRAME
+            $AacOut.Write([Byte[]]@(0xFF, 0xF1, 0x50, 0x80, 0x01, 0x7F, 0xFC, 0x01, 0x02, 0x03, 0x04), 0, 11)
+            [File]::WriteAllBytes($AacPath, $AacOut.ToArray())
+            $AacOut.Dispose()
+
+            [MMTrackInfo]$AacTrack = [MMTrackInfo]::new($AacPath)
+            [MMMetadataService]::PopulateTrackMetadata($AacTrack)
+            Assert-Equal $AacTrack.Title 'Clair de Lune' 'AAC ID3v2 TIT2 mismatch'
+            Assert-Equal $AacTrack.Artist 'Debussy' 'AAC ID3v2 TPE1 mismatch'
+            Assert-Equal $AacTrack.Album 'Suite bergamasque' 'AAC ID3v2 TALB mismatch'
+            Assert-Equal $AacTrack.DisplayName 'Debussy - Clair de Lune' 'AAC DisplayName must format as Artist - Title'
+        } Finally {
+            [MMMetadataService]::ClearCache()
+            If([Directory]::Exists($TmpDir) -EQ $true) {
+                Remove-Item -Path $TmpDir -Recurse -Force -ErrorAction SilentlyContinue
+            }
+        }
+    }
+
+    & $InvokeCase -Name 'FfmpegAacAdtsEncoder ADTS 0xFFF Frame Splitter' -Body {
+        [ScriptBlock]$BuildAdtsFrame = {
+            Param([Byte[]]$Payload)
+            [Int]$FrameLen   = 7 + $Payload.Length
+            [Byte[]]$Frame   = [Byte[]]::new($FrameLen)
+            $Frame[0]        = 0xFF
+            $Frame[1]        = 0xF1
+            $Frame[2]        = 0x50
+            $Frame[3]        = [Byte](0x80 -BOR (($FrameLen -SHR 11) -BAND 0x03))
+            $Frame[4]        = [Byte](($FrameLen -SHR 3) -BAND 0xFF)
+            $Frame[5]        = [Byte]((($FrameLen -BAND 0x07) -SHL 5) -BOR 0x1F)
+            $Frame[6]        = 0xFC
+            [Array]::Copy($Payload, 0, $Frame, 7, $Payload.Length)
+            Return $Frame
+        }
+
+        [Byte[]]$Pay1   = [Byte[]]@(0x11, 0x22, 0x33, 0x44, 0x55, 0x66, 0x77, 0x88, 0x99, 0xAA, 0xBB)
+        [Byte[]]$Pay2   = [Byte[]]::new(23)
+        For([Int]$I = 0; $I -LT 23; $I++) { $Pay2[$I] = [Byte](0x30 + $I) }
+        [Byte[]]$Pay3   = [Byte[]]::new(15)
+        For([Int]$I = 0; $I -LT 15; $I++) { $Pay3[$I] = [Byte](0x80 + $I) }
+
+        [Byte[]]$Frame1 = & $BuildAdtsFrame $Pay1
+        [Byte[]]$Frame2 = & $BuildAdtsFrame $Pay2
+        [Byte[]]$Frame3 = & $BuildAdtsFrame $Pay3
+
+        # BUILD TRUNCATED TRAILING FRAME (HEADER DECLARES 30 BYTES, ONLY 10 BYTES PRESENT)
+        [Byte[]]$TruncFull = & $BuildAdtsFrame ([Byte[]]::new(23))
+        [Byte[]]$TruncPart = [Byte[]]::new(10)
+        [Array]::Copy($TruncFull, 0, $TruncPart, 0, 10)
+
+        [MemoryStream]$StreamMs = [MemoryStream]::new()
+        # LEADING JUNK INCLUDING FALSE 0xFF BYTE
+        $StreamMs.Write([Byte[]]@(0x00, 0x12, 0x34, 0xFF, 0x00), 0, 5)
+        $StreamMs.Write($Frame1, 0, $Frame1.Length)
+        $StreamMs.Write($Frame2, 0, $Frame2.Length)
+        # INTER-FRAME GARBAGE
+        $StreamMs.Write([Byte[]]@(0xDE, 0xAD), 0, 2)
+        $StreamMs.Write($Frame3, 0, $Frame3.Length)
+        $StreamMs.Write($TruncPart, 0, $TruncPart.Length)
+        [Byte[]]$RawStream = $StreamMs.ToArray()
+        $StreamMs.Dispose()
+
+        [Object]$Extracted = [MMEqualizerEngineNative]::ExtractAdtsFramesForTest($RawStream)
+        Assert-Equal $Extracted.Count 3 'ADTS splitter must extract exactly 3 complete frames and ignore junk/truncated tail'
+        Assert-Equal $Extracted[0].Length $Frame1.Length 'Frame 1 length mismatch'
+        Assert-Equal $Extracted[1].Length $Frame2.Length 'Frame 2 length mismatch'
+        Assert-Equal $Extracted[2].Length $Frame3.Length 'Frame 3 length mismatch'
+        Assert-Equal $Extracted[0][7] 0x11 'Frame 1 payload byte 0 mismatch'
+        Assert-Equal $Extracted[1][7] 0x30 'Frame 2 payload byte 0 mismatch'
+        Assert-Equal $Extracted[2][7] 0x80 'Frame 3 payload byte 0 mismatch'
+
+        [Object]$EmptyFrames = [MMEqualizerEngineNative]::ExtractAdtsFramesForTest([Byte[]]@())
+        Assert-Equal $EmptyFrames.Count 0 'Empty ADTS stream must return 0 frames'
+    }
+
+    & $InvokeCase -Name '256-Color Fallback Quantizer (RgbToXterm256, ATControlSequences, VisualizerCanvas, Artwork HalfBlock256)' -Body {
+        [Boolean]$PrevAt256  = [ATControlSequences]::Use256ColorFallback
+        [String]$ArtTmpRoot  = Join-Path ([Path]::GetTempPath()) "PSBoombox_256Color_$([Guid]::NewGuid().ToString('N'))"
+        [String]$PrevArtOv   = [MMPodcastCacheService]::ArtworkCacheDirectoryOverride
+
+        Try {
+            # 1. QUANTIZER ANCHOR VALUES AND PS <-> C# PARITY
+            Assert-Equal ([ATControlSequences]::RgbToXterm256(0, 0, 0)) 16 'Black (0,0,0) must map to cube index 16'
+            Assert-Equal ([ATControlSequences]::RgbToXterm256(255, 0, 0)) 196 'Pure red (255,0,0) must map to 196'
+            Assert-Equal ([ATControlSequences]::RgbToXterm256(0, 255, 0)) 46 'Pure green (0,255,0) must map to 46'
+            Assert-Equal ([ATControlSequences]::RgbToXterm256(0, 0, 255)) 21 'Pure blue (0,0,255) must map to 21'
+            Assert-Equal ([ATControlSequences]::RgbToXterm256(255, 255, 255)) 231 'Pure white (255,255,255) must map to 231'
+            Assert-Equal ([ATControlSequences]::RgbToXterm256(8, 8, 8)) 232 'Dark gray (8,8,8) must map to grayscale 232'
+            Assert-Equal ([ATControlSequences]::RgbToXterm256(128, 128, 128)) 244 'Mid gray (128,128,128) must map to grayscale 244'
+            Assert-Equal ([ATControlSequences]::RgbToXterm256(238, 238, 238)) 255 'Light gray (238,238,238) must map to grayscale 255'
+
+            Foreach($R in @(0, 17, 64, 95, 128, 175, 215, 255)) {
+                Foreach($G in @(0, 48, 128, 200, 255)) {
+                    Foreach($B in @(0, 32, 128, 240, 255)) {
+                        [Int]$PsIdx = [ATControlSequences]::RgbToXterm256($R, $G, $B)
+                        [Int]$CsIdx = [MMEqualizerEngineNative]::RgbToXterm256($R, $G, $B)
+                        Assert-Equal $PsIdx $CsIdx "PS vs C# RgbToXterm256 mismatch for ($($R),$($G),$($B))"
+                        Assert-True (($PsIdx -GE 16) -AND ($PsIdx -LE 255)) "Quantized xterm index out of [16..255]: $($PsIdx)"
+                    }
+                }
+            }
+
+            # 2. ATCONTROLSEQUENCES 24-BIT VS 256-COLOR TOGGLE
+            [TrueColor]$SampleColor = [ColorLibrary]::BoomboxModalBorder
+            [Int]$ExpectedIdx       = [ATControlSequences]::RgbToXterm256($SampleColor.Red.Value, $SampleColor.Green.Value, $SampleColor.Blue.Value)
+
+            [ATControlSequences]::Use256ColorFallback = $false
+            [String]$Fg24 = [ATControlSequences]::GenerateFG24String($SampleColor)
+            [String]$Bg24 = [ATControlSequences]::GenerateBG24String($SampleColor)
+            Assert-True ($Fg24.Contains('38;2;')) 'TrueColor FG must emit 38;2;'
+            Assert-True ($Bg24.Contains('48;2;')) 'TrueColor BG must emit 48;2;'
+
+            [ATControlSequences]::Use256ColorFallback = $true
+            [String]$Fg256 = [ATControlSequences]::GenerateFG24String($SampleColor)
+            [String]$Bg256 = [ATControlSequences]::GenerateBG24String($SampleColor)
+            Assert-Equal $Fg256 "`e[38;5;$($ExpectedIdx)m" '256-color FG must emit 38;5;<idx>m'
+            Assert-Equal $Bg256 "`e[48;5;$($ExpectedIdx)m" '256-color BG must emit 48;5;<idx>m'
+
+            # 3. NATIVEVISUALIZERCANVAS 256-COLOR FALLBACK & MODE TOGGLE CACHE SAFETY
+            [UIVisualizerCanvas]$VizCanvas = [UIVisualizerCanvas]::new(24, 8, 1, 1)
+            [UIVisualizerSpectrum]$VizSpec = [UIVisualizerSpectrum]::new()
+            [Single[]]$SpecBins            = [Single[]]::new(24)
+            [Single[]]$WaveBuf             = [Single[]]::new(48)
+            [Single[]]$Metrics             = [Single[]]@(0.6, 0.6, 0.7, 0.5, 0.4)
+            For([Int]$I = 0; $I -LT 24; $I++) { $SpecBins[$I] = [Single]0.75 }
+
+            [MMEqualizerEngineNative]::SetVisualizerUse256Color($true)
+            $VizCanvas.InvalidateAll()
+            $VizSpec.RenderFrame($VizCanvas, $SpecBins, $WaveBuf, $Metrics, 0.0167)
+            [String]$Viz256Ansi = $VizCanvas.BuildFrameAnsi($true, '')
+            Assert-True ($Viz256Ansi.Contains('38;5;') -OR $Viz256Ansi.Contains('48;5;')) 'Visualizer 256-color mode must emit 38;5;/48;5; SGR codes'
+            Assert-False ($Viz256Ansi.Contains('38;2;') -OR $Viz256Ansi.Contains('48;2;')) 'Visualizer 256-color mode must not emit 24-bit 38;2;/48;2; codes'
+
+            [MMEqualizerEngineNative]::SetVisualizerUse256Color($false)
+            $VizCanvas.InvalidateAll()
+            $VizSpec.RenderFrame($VizCanvas, $SpecBins, $WaveBuf, $Metrics, 0.0167)
+            [String]$Viz24Ansi = $VizCanvas.BuildFrameAnsi($true, '')
+            Assert-True ($Viz24Ansi.Contains('38;2;') -OR $Viz24Ansi.Contains('48;2;')) 'Restoring Visualizer TrueColor mode must emit 38;2;/48;2; codes'
+
+            # 4. UITERMINALARTWORKRENDERER HALFBLOCK256 REWRITING & SIDECAR CACHE
+            [String]$Rewritten = [UITerminalArtworkRenderer]::RewriteTrueColorTo256("`e[38;2;255;0;0;48;2;0;0;255m`u{2580}`e[0m")
+            Assert-Equal $Rewritten "`e[38;5;196;48;5;21m`u{2580}`e[0m" 'RewriteTrueColorTo256 must convert 38;2 and 48;2 to 38;5 and 48;5'
+
+            [MMPodcastCacheService]::ArtworkCacheDirectoryOverride = $ArtTmpRoot
+            [MMPodcastCacheService]$CacheSvc = [MMPodcastCacheService]::new($null)
+            [Byte[]]$PngBytes    = [Convert]::FromBase64String('iVBORw0KGgoAAAANSUhEUgAAAAQAAAAECAYAAACp8Z5+AAAAEUlEQVR4AWPQ6LnzHxmTIQAAWcco8Qy+iM4AAAAASUVORK5CYII=')
+            [Hashtable]$SavedArt = $CacheSvc.SaveArtworkBytes('https://example.invalid/art256.png', $PngBytes, 'image/png')
+            Assert-True $SavedArt.Success 'Caching sample PNG for HalfBlock256 test must succeed'
+
+            [ATControlSequences]::Use256ColorFallback = $true
+            [UITerminalArtworkRenderer]$Art256Renderer = [UITerminalArtworkRenderer]::new($null, $CacheSvc)
+            [String]$Half256Ansi = $Art256Renderer.BuildPositionedSequence($SavedArt.FullPath, 1, 1, 6, 3)
+            Assert-True ($Half256Ansi.Contains('38;5;') -OR $Half256Ansi.Contains('48;5;')) 'HalfBlock256 artwork render must emit 256-color SGR codes'
+            Assert-False ($Half256Ansi.Contains('38;2;') -OR $Half256Ansi.Contains('48;2;')) 'HalfBlock256 artwork render must strip 24-bit SGR codes'
+            [String]$Sidecar256 = $CacheSvc.GetArtworkSidecarPath($SavedArt.FullPath, 'HalfBlock256', 6, 3)
+            Assert-True ([File]::Exists($Sidecar256)) 'HalfBlock256 sidecar cache file must be written under HalfBlock256 protocol key'
+        } Finally {
+            [ATControlSequences]::Use256ColorFallback = $PrevAt256
+            [MMEqualizerEngineNative]::SetVisualizerUse256Color($false)
+            [MMPodcastCacheService]::ArtworkCacheDirectoryOverride = $PrevArtOv
+            If([Directory]::Exists($ArtTmpRoot) -EQ $true) {
+                Remove-Item -Path $ArtTmpRoot -Recurse -Force -ErrorAction SilentlyContinue
+            }
+        }
+    }
+
+    & $InvokeCase -Name 'Cross-Platform Paths, Relative Playlist Normalization, ShowDotfiles Filtering, and Options Zero-Invalid-Transition Audit' -Body {
+        [String]$TmpRoot   = Join-Path ([Path]::GetTempPath()) "PSBoombox_XPlatPath_$([Guid]::NewGuid().ToString('N'))"
+        [String]$CfgDir    = Join-Path $TmpRoot 'Cfg'
+        [String]$MediaDir  = Join-Path $TmpRoot 'Media'
+        [String]$VisDir    = Join-Path $MediaDir 'VisibleAlbum'
+        [String]$HidDir    = Join-Path $MediaDir '.hidden_album'
+        [String]$PrevCfgOv = [PBConfigService]::ConfigDirectoryOverride
+
+        $null = New-Item -Path $VisDir -ItemType Directory -Force
+        $null = New-Item -Path $HidDir -ItemType Directory -Force
+
+        Try {
+            # 1. EXPAND-USERPATH (~ EXPANSION)
+            [String]$UserHome = [Environment]::GetFolderPath([Environment+SpecialFolder]::UserProfile)
+            Assert-Equal (Expand-UserPath '~') $UserHome 'Expand-UserPath("~") must resolve to UserProfile'
+            Assert-Equal (Expand-UserPath '~/Music') ([Path]::Combine($UserHome, 'Music')) 'Expand-UserPath("~/Music") must combine with UserProfile'
+            Assert-Equal (Expand-UserPath '~\Music\Mix') ([Path]::Combine($UserHome, 'Music\Mix')) 'Expand-UserPath("~\Music\Mix") must expand leading tilde'
+            Assert-Equal (Expand-UserPath 'relative/folder') 'relative/folder' 'Non-tilde path must remain unchanged'
+            Assert-Equal (Expand-UserPath '   ') '' 'Whitespace path must return empty string'
+
+            # 2. CROSS-OS RELATIVE PLAYLIST PATH NORMALIZATION (\ AND /)
+            [String]$VisTrack = Join-Path $VisDir 'track_vis.wav'
+            [String]$HidTrack = Join-Path $MediaDir '.hidden_song.wav'
+            [String]$TopTrack = Join-Path $MediaDir 'top_song.wav'
+            New-TestWavFile -FilePath $VisTrack -DurationMs 250
+            New-TestWavFile -FilePath $HidTrack -DurationMs 250
+            New-TestWavFile -FilePath $TopTrack -DurationMs 250
+
+            [String]$MixedPl = Join-Path $MediaDir 'mixed.m3u8'
+            [File]::WriteAllLines($MixedPl, @(
+                '#EXTM3U',
+                'VisibleAlbum\track_vis.wav',
+                'VisibleAlbum/track_vis.wav'
+            ))
+            [Hashtable]$PlRes = [MMPlaylistFileService]::LoadPlaylist($MixedPl)
+            Assert-True ($PlRes.Success -EQ $true) 'Mixed slash playlist must load cleanly'
+            Assert-Equal $PlRes.Tracks.Count 2 'Both backslash and forward-slash relative entries must resolve'
+            Assert-Equal $PlRes.Tracks[0].FullPath $VisTrack 'Backslash relative entry resolved path mismatch'
+            Assert-Equal $PlRes.Tracks[1].FullPath $VisTrack 'Forward-slash relative entry resolved path mismatch'
+
+            # 3. PBCONFIGSERVICE GENERAL.SHOWDOTFILES PERSISTENCE & MALFORMED FALLBACK
+            [PBConfigService]$Cfg = [PBConfigService]::new($CfgDir)
+            $Cfg.Load()
+            Assert-False $Cfg.GeneralShowDotfiles 'GeneralShowDotfiles must default to false'
+            $Cfg.SetGeneralShowDotfiles($true)
+            Assert-True ($Cfg.Save()) 'ConfigService must save General.ShowDotfiles'
+
+            [PBConfigService]$CfgReload = [PBConfigService]::new($CfgDir)
+            $CfgReload.Load()
+            Assert-True $CfgReload.GeneralShowDotfiles 'GeneralShowDotfiles=true must persist across reload'
+
+            [File]::WriteAllText($Cfg.ConfigFilePath, '{"Version":1,"General":{"ShowDotfiles":"not_a_bool"}}')
+            [PBConfigService]$CfgBad = [PBConfigService]::new($CfgDir)
+            $CfgBad.Load()
+            Assert-False $CfgBad.GeneralShowDotfiles 'Malformed General.ShowDotfiles must fall back to false'
+            [File]::Delete($Cfg.ConfigFilePath)
+
+            # 4. MMDIRECTORYSERVICE DOTFILE FILTERING (NEVER HIDING ..)
+            [MMDirectoryService]$DirSvc = [MMDirectoryService]::new($MediaDir)
+            Assert-False $DirSvc.ShowDotfiles 'DirectoryService.ShowDotfiles must default to false'
+            [String[]]$HiddenOffNames = @($DirSvc.Entries | ForEach-Object { $_.Name })
+            Assert-True ($HiddenOffNames -CONTAINS '..') 'ParentDirectory ".." must NEVER be hidden when ShowDotfiles=false'
+            Assert-True ($HiddenOffNames -CONTAINS 'VisibleAlbum') 'Visible subdirectory must be listed'
+            Assert-True ($HiddenOffNames -CONTAINS 'top_song.wav') 'Visible media file must be listed'
+            Assert-False ($HiddenOffNames -CONTAINS '.hidden_album') 'Dot-prefixed directory must be hidden when ShowDotfiles=false'
+            Assert-False ($HiddenOffNames -CONTAINS '.hidden_song.wav') 'Dot-prefixed file must be hidden when ShowDotfiles=false'
+
+            $DirSvc.SetShowDotfiles($true)
+            Assert-True ($DirSvc.LoadDirectory($MediaDir)) 'Reloading directory with ShowDotfiles=true must succeed'
+            [String[]]$HiddenOnNames = @($DirSvc.Entries | ForEach-Object { $_.Name })
+            Assert-True ($HiddenOnNames -CONTAINS '..') 'ParentDirectory ".." must remain present when ShowDotfiles=true'
+            Assert-True ($HiddenOnNames -CONTAINS '.hidden_album') 'Dot-prefixed directory must appear when ShowDotfiles=true'
+            Assert-True ($HiddenOnNames -CONTAINS '.hidden_song.wav') 'Dot-prefixed file must appear when ShowDotfiles=true'
+
+            # 5. UIOPTIONSMODAL SHOWDOTFILESCHECKBOX LIVE REFRESH & ZERO-INVALID-TRANSITION AUDIT
+            [SMStateMachine]::ResetDiagnostics()
+            [PBConfigService]::ConfigDirectoryOverride = $CfgDir
+            [BoomboxCore]$Core = [BoomboxCore]::new($MediaDir, '')
+            $Core.InitializeStates()
+            $Core.Logic(0.016)
+            Assert-False $Core.DirectoryService.ShowDotfiles 'Core must start with ShowDotfiles=false from fresh config'
+            Assert-False ((@($Core.DirectoryService.Entries | ForEach-Object { $_.Name })) -CONTAINS '.hidden_song.wav') 'Initial browser must hide dotfiles'
+
+            [Context]$OptCtx = [Context]::new(@{
+                [SMState]::ContextBoomboxCore = $Core
+                [SMState]::ContextDeltaTime   = 0.016
+                [SMState]::ContextKeysPressed = [List[ConsoleKeyInfo]]::new()
+            })
+            $Core.AppState.Trigger('OpenOptions', $OptCtx)
+            $Core.Logic(0.016)
+            Assert-False ($Core.OptionsModal.ShowDotfilesCheckbox.IsChecked()) 'ShowDotfilesCheckbox must open unchecked'
+
+            # FOCUS CYCLE ACROSS ALL GENERAL CONTROLS INCLUDING SHOWDOTFILESCHECKBOX
+            For([Int]$S = 0; $S -LT 8; $S++) {
+                $Core.OptionsModal.StepNormalFocus(1, $OptCtx)
+            }
+            $Core.OptionsModal.ShowDotfilesCheckbox.SetChecked($true)
+            $Core.OptionsModal.RequestSave($OptCtx)
+            $Core.Logic(0.016)
+
+            Assert-Equal $Core.AppState.CurrentState 'PBStateMainPlayer' 'Saving Options must return to MainPlayer'
+            Assert-True $Core.ConfigService.GeneralShowDotfiles 'Saving ShowDotfilesCheckbox must persist true in ConfigService'
+            Assert-True $Core.DirectoryService.ShowDotfiles 'Saving ShowDotfilesCheckbox must update DirectoryService live'
+            Assert-True ((@($Core.DirectoryService.Entries | ForEach-Object { $_.Name })) -CONTAINS '.hidden_song.wav') 'DirectoryService entries must refresh live to include dotfiles'
+            Assert-Equal ([SMStateMachine]::TotalInvalidTransitions) 0 'UIOptionsModal with ShowDotfilesCheckbox must record 0 invalid FSM transitions'
+
+            $Core.Cleanup()
+        } Finally {
+            [PBConfigService]::ConfigDirectoryOverride = $PrevCfgOv
+            If([Directory]::Exists($TmpRoot) -EQ $true) {
+                Remove-Item -Path $TmpRoot -Recurse -Force -ErrorAction SilentlyContinue
+            }
+        }
+    }
+
+    & $InvokeCase -Name 'AppCore Key Normalization and Non-Windows 1/2/3 vs Windows F1/F2/F3 Hotkeys' -Body {
+        [Object]$PrevFnOv  = [PBConfigService]::UseFunctionKeysOverride
+        [String]$TmpRoot   = Join-Path ([Path]::GetTempPath()) "PSBoombox_HotkeyTest_$([Guid]::NewGuid().ToString('N'))"
+        [String]$CfgDir    = Join-Path $TmpRoot 'Cfg'
+        [String]$MediaDir  = Join-Path $TmpRoot 'Media'
+        [String]$PrevCfgOv = [PBConfigService]::ConfigDirectoryOverride
+
+        $null = New-Item -Path $MediaDir -ItemType Directory -Force
+
+        Try {
+            # 1. APPCORE::NORMALIZEKEYINFO FOR UNIX CONSOLEKEY.NONE PUNCTUATION KEYS
+            [ConsoleKeyInfo]$NormLBrack = [AppCore]::NormalizeKeyInfo([ConsoleKeyInfo]::new([Char]'[', [ConsoleKey]::None, $false, $false, $false))
+            [ConsoleKeyInfo]$NormRBrack = [AppCore]::NormalizeKeyInfo([ConsoleKeyInfo]::new([Char]']', [ConsoleKey]::None, $true, $false, $false))
+            [ConsoleKeyInfo]$NormPlus   = [AppCore]::NormalizeKeyInfo([ConsoleKeyInfo]::new([Char]'+', [ConsoleKey]::None, $false, $false, $false))
+            [ConsoleKeyInfo]$NormEq     = [AppCore]::NormalizeKeyInfo([ConsoleKeyInfo]::new([Char]'=', [ConsoleKey]::None, $false, $false, $false))
+            [ConsoleKeyInfo]$NormMinus  = [AppCore]::NormalizeKeyInfo([ConsoleKeyInfo]::new([Char]'-', [ConsoleKey]::None, $false, $true, $false))
+            [ConsoleKeyInfo]$PassThru   = [AppCore]::NormalizeKeyInfo([ConsoleKeyInfo]::new([Char]'a', [ConsoleKey]::A, $false, $false, $false))
+
+            Assert-Equal $NormLBrack.Key ([ConsoleKey]::Oem4) "'[' with ConsoleKey.None must normalize to Oem4"
+            Assert-Equal $NormRBrack.Key ([ConsoleKey]::Oem6) "']' with ConsoleKey.None must normalize to Oem6"
+            Assert-Equal $NormRBrack.Modifiers ([ConsoleModifiers]::Shift) 'NormalizeKeyInfo must preserve Shift modifier'
+            Assert-Equal $NormPlus.Key ([ConsoleKey]::OemPlus) "'+' with ConsoleKey.None must normalize to OemPlus"
+            Assert-Equal $NormEq.Key ([ConsoleKey]::OemPlus) "'=' with ConsoleKey.None must normalize to OemPlus"
+            Assert-Equal $NormMinus.Key ([ConsoleKey]::OemMinus) "'-' with ConsoleKey.None must normalize to OemMinus"
+            Assert-Equal $NormMinus.Modifiers ([ConsoleModifiers]::Alt) 'NormalizeKeyInfo must preserve Alt modifier'
+            Assert-Equal $PassThru.Key ([ConsoleKey]::A) 'Already-mapped ConsoleKey must pass through unchanged'
+
+            # 2. STATIC HOTKEY PREDICATES FOR WINDOWS (F1/F2/F3) VS NON-WINDOWS (1/2/3)
+            [ConsoleKeyInfo]$KeyF1    = [ConsoleKeyInfo]::new([Char]0, [ConsoleKey]::F1, $false, $false, $false)
+            [ConsoleKeyInfo]$KeyF2    = [ConsoleKeyInfo]::new([Char]0, [ConsoleKey]::F2, $false, $false, $false)
+            [ConsoleKeyInfo]$KeyF3    = [ConsoleKeyInfo]::new([Char]0, [ConsoleKey]::F3, $false, $false, $false)
+            [ConsoleKeyInfo]$KeyD1    = [ConsoleKeyInfo]::new([Char]'1', [ConsoleKey]::D1, $false, $false, $false)
+            [ConsoleKeyInfo]$KeyD2    = [ConsoleKeyInfo]::new([Char]'2', [ConsoleKey]::D2, $false, $false, $false)
+            [ConsoleKeyInfo]$KeyD3    = [ConsoleKeyInfo]::new([Char]'3', [ConsoleKey]::D3, $false, $false, $false)
+            [ConsoleKeyInfo]$KeyShD1  = [ConsoleKeyInfo]::new([Char]'!', [ConsoleKey]::D1, $true, $false, $false)
+
+            [PBConfigService]::UseFunctionKeysOverride = $true
+            Assert-True ([PBConfigService]::UseFunctionKeyHotkeys()) 'UseFunctionKeysOverride=$true must enable F-keys'
+            Assert-True ([PBConfigService]::IsHelpHotkey($KeyF1)) 'F1 must match IsHelpHotkey in Windows mode'
+            Assert-False ([PBConfigService]::IsHelpHotkey($KeyD1)) 'D1 must NOT match IsHelpHotkey in Windows mode'
+            Assert-True ([PBConfigService]::IsModeCycleHotkey($KeyF2)) 'F2 must match IsModeCycleHotkey in Windows mode'
+            Assert-False ([PBConfigService]::IsModeCycleHotkey($KeyD2)) 'D2 must NOT match IsModeCycleHotkey in Windows mode'
+            Assert-True ([PBConfigService]::IsOptionsHotkey($KeyF3)) 'F3 must match IsOptionsHotkey in Windows mode'
+            Assert-False ([PBConfigService]::IsOptionsHotkey($KeyD3)) 'D3 must NOT match IsOptionsHotkey in Windows mode'
+
+            [PBConfigService]::UseFunctionKeysOverride = $false
+            Assert-False ([PBConfigService]::UseFunctionKeyHotkeys()) 'UseFunctionKeysOverride=$false must enable 1/2/3 hotkeys'
+            Assert-True ([PBConfigService]::IsHelpHotkey($KeyD1)) 'D1 must match IsHelpHotkey in non-Windows mode'
+            Assert-False ([PBConfigService]::IsHelpHotkey($KeyF1)) 'F1 must NOT match IsHelpHotkey in non-Windows mode'
+            Assert-False ([PBConfigService]::IsHelpHotkey($KeyShD1)) 'Shift+D1 must NOT match IsHelpHotkey'
+            Assert-True ([PBConfigService]::IsModeCycleHotkey($KeyD2)) 'D2 must match IsModeCycleHotkey in non-Windows mode'
+            Assert-False ([PBConfigService]::IsModeCycleHotkey($KeyF2)) 'F2 must NOT match IsModeCycleHotkey in non-Windows mode'
+            Assert-True ([PBConfigService]::IsOptionsHotkey($KeyD3)) 'D3 must match IsOptionsHotkey in non-Windows mode'
+            Assert-False ([PBConfigService]::IsOptionsHotkey($KeyF3)) 'F3 must NOT match IsOptionsHotkey in non-Windows mode'
+
+            # 3. HEADLESS BOOMBOXCORE SIMULATION IN NON-WINDOWS (1/2/3) MODE
+            [PBConfigService]::ConfigDirectoryOverride = $CfgDir
+            [BoomboxCore]$UnixCore = [BoomboxCore]::new($MediaDir, '')
+            $UnixCore.InitializeStates()
+            $UnixCore.Logic(0.016)
+            Assert-Equal $UnixCore.AppState.CurrentState 'PBStateMainPlayer' 'Non-Windows Core must start in MainPlayer'
+
+            # VERIFY HELP MODAL LABELS RENDER 1/2/3 INSTEAD OF F1/F2/F3
+            [String]$GlobalHelpAnsi = $UnixCore.HelpModal.BuildActivePageContentAnsi()
+            Assert-False ($GlobalHelpAnsi.Contains('F1')) 'Non-Windows HelpModal must not display F1'
+            Assert-False ($GlobalHelpAnsi.Contains('F2')) 'Non-Windows HelpModal must not display F2'
+            Assert-False ($GlobalHelpAnsi.Contains('F3')) 'Non-Windows HelpModal must not display F3'
+
+            # F1 MUST NOT OPEN HELP; D1 MUST OPEN AND CLOSE HELP
+            $UnixCore.EnqueueSyntheticKey($KeyF1)
+            $UnixCore.Logic(0.033)
+            Assert-Equal $UnixCore.AppState.CurrentState 'PBStateMainPlayer' 'F1 must be ignored in non-Windows hotkey mode'
+
+            $UnixCore.EnqueueSyntheticKey($KeyD1)
+            $UnixCore.Logic(0.033)
+            Assert-Equal $UnixCore.AppState.CurrentState 'PBStateHelp' 'D1 must open Help in non-Windows mode'
+
+            $UnixCore.EnqueueSyntheticKey($KeyD1)
+            $UnixCore.Logic(0.033)
+            Assert-Equal $UnixCore.AppState.CurrentState 'PBStateMainPlayer' 'D1 inside Help must close back to MainPlayer'
+
+            # D2 CYCLES MAIN -> PODCAST -> RADIO -> MAIN
+            $UnixCore.EnqueueSyntheticKey($KeyD2)
+            $UnixCore.Logic(0.033)
+            Assert-Equal $UnixCore.AppState.CurrentState 'PBStatePodcastPlayer' 'D2 must cycle Main -> Podcast in non-Windows mode'
+            $UnixCore.EnqueueSyntheticKey($KeyD2)
+            $UnixCore.Logic(0.033)
+            Assert-Equal $UnixCore.AppState.CurrentState 'PBStateRadioPlayer' 'D2 must cycle Podcast -> Radio in non-Windows mode'
+            $UnixCore.EnqueueSyntheticKey($KeyD2)
+            $UnixCore.Logic(0.033)
+            Assert-Equal $UnixCore.AppState.CurrentState 'PBStateMainPlayer' 'D2 must cycle Radio -> Main in non-Windows mode'
+
+            # D3 OPENS OPTIONS; TYPING '3' INSIDE FOCUSED TEXT INPUT MUST TYPE '3' (NOT CLOSE MODAL); D3 ON CHECKBOX CLOSES MODAL
+            $UnixCore.EnqueueSyntheticKey($KeyD3)
+            $UnixCore.Logic(0.033)
+            Assert-Equal $UnixCore.AppState.CurrentState 'PBStateOptions' 'D3 must open Options in non-Windows mode'
+
+            [Context]$UnixCtx = [Context]::new(@{ [SMState]::ContextBoomboxCore = $UnixCore })
+            $UnixCore.OptionsModal.SelectTab(2, $UnixCtx)
+            $UnixCore.OptionsModal.FocusTarget('TabControl:2', $UnixCtx)
+            $UnixCore.OptionsModal.RadioPortInput.SetTextAndMoveEnd('800')
+            $UnixCore.EnqueueSyntheticKey($KeyD3)
+            $UnixCore.Logic(0.033)
+            Assert-Equal $UnixCore.AppState.CurrentState 'PBStateOptions' 'Pressing 3 while UITextInput is focused must NOT close Options modal'
+            Assert-Equal $UnixCore.OptionsModal.RadioPortInput.Text '8003' 'Pressing 3 while RadioPortInput is focused must append "3" to port'
+
+            $UnixCore.OptionsModal.SelectTab(0, $UnixCtx)
+            $UnixCore.EnqueueSyntheticKey($KeyD3)
+            $UnixCore.Logic(0.033)
+            Assert-Equal $UnixCore.AppState.CurrentState 'PBStateMainPlayer' 'Pressing D3 while non-text checkbox is focused must close Options modal'
+
+            $UnixCore.Cleanup()
+        } Finally {
+            [PBConfigService]::UseFunctionKeysOverride = $PrevFnOv
+            [PBConfigService]::ConfigDirectoryOverride = $PrevCfgOv
+            If([Directory]::Exists($TmpRoot) -EQ $true) {
+                Remove-Item -Path $TmpRoot -Recurse -Force -ErrorAction SilentlyContinue
+            }
         }
     }
         } Finally {

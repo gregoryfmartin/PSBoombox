@@ -11,8 +11,9 @@ Set-StrictMode -Version Latest
 #
 # PB STATE INIT
 #
-# STARTUP STATE THAT VERIFIES THE WINDOWS ENVIRONMENT, READS THE STARTING
-# DIRECTORY, AND INITIALIZES THE PLAYLIST FROM -PLAYLIST OR CWD MEDIA FILES.
+# STARTUP STATE THAT VERIFIES THE CROSS-PLATFORM ENVIRONMENT, LOADS CONFIG,
+# READS THE STARTING DIRECTORY, AND INITIALIZES THE PLAYLIST FROM -PLAYLIST
+# OR CWD MEDIA FILES.
 #
 ###############################################################################
 
@@ -31,13 +32,16 @@ Class PBStateInit : SMState {
             [AppCore]$Core = $Context.References[[SMState]::ContextBoomboxCore]
 
             If($Core.Janitor.PerformSystemSetupChecks($Core.ContextBroadcaster) -EQ $false) {
-                $Core.PendingStartupStatus = 'PSBoombox requires Windows and PowerShell 7+ (Core).'
+                $Core.PendingStartupStatus = 'PSBoombox requires PowerShell 7+ (Core) on Windows, macOS, or Linux.'
                 $Core.PendingStartupError  = $true
 
                 $Core.AppState.Trigger('FatalError', $Context)
 
                 Return
             }
+
+            $Core.ConfigService.Load()
+            $Core.DirectoryService.SetShowDotfiles($Core.ConfigService.GeneralShowDotfiles)
 
             [Boolean]$DirLoaded = $Core.DirectoryService.LoadDirectory($Core.InitialPath)
 
@@ -78,7 +82,6 @@ Class PBStateInit : SMState {
                 }
             }
 
-            $Core.ConfigService.Load()
             $Core.ThemeService.Load()
 
             If(($null -NE $Core.InitialTheme) -AND ($Core.InitialTheme.Trim().Length -GT 0)) {
@@ -110,8 +113,13 @@ Class PBStateInit : SMState {
                 $Core.FooterPanel.SetStatus($Core.PendingStartupStatus)
             }
 
+            [Boolean]$ShowFfmpegNotice = ($Global:IsWindows -EQ $false) -AND ($Core.IsHeadlessMode -EQ $false) -AND ([MMEqualizerEngineNative]::IsFfmpegAvailable() -EQ $false)
+
             If($Core.IsBufferTooSmall -EQ $true) {
-                If($Core.NotificationService.NeedsMissingModuleNotice -EQ $true) {
+                If($ShowFfmpegNotice -EQ $true) {
+                    $Core.ConfigureFfmpegMissingNotice()
+                    $Core.SuspendedStateName = 'PBStateNoticeModal'
+                } Elseif($Core.NotificationService.NeedsMissingModuleNotice -EQ $true) {
                     $Core.ConfigureBurntToastMissingNotice()
                     $Core.SuspendedStateName = 'PBStateNoticeModal'
                 } Else {
@@ -124,7 +132,9 @@ Class PBStateInit : SMState {
                 $Core.AppState.Trigger('Ready', $Context)
                 $Core.StartStartupPodcastRefreshIfEnabled()
 
-                If($Core.NotificationService.NeedsMissingModuleNotice -EQ $true) {
+                If($ShowFfmpegNotice -EQ $true) {
+                    $Core.OpenFfmpegMissingNotice($Context)
+                } Elseif($Core.NotificationService.NeedsMissingModuleNotice -EQ $true) {
                     $Core.OpenBurntToastMissingNotice($Context)
                 }
             }

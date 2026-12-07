@@ -53,10 +53,15 @@ Class UIHelpModal : UITabContainer {
         $this.SetupTitle('Help', [ColorLibrary]::BoomboxModalBorder)
         $this.SetBorderColor([ColorLibrary]::BoomboxModalBorder)
 
+        [Boolean]$UseFnKeys = [PBConfigService]::UseFunctionKeyHotkeys()
+        [String]$HelpKey    = ($UseFnKeys -EQ $true) ? 'F1' : '1'
+        [String]$ModeKey    = ($UseFnKeys -EQ $true) ? 'F2' : '2'
+        [String]$OptionsKey = ($UseFnKeys -EQ $true) ? 'F3' : '3'
+
         $this.BuildHelpTab('Global', @(
-            [UIHelpModal]::MakeShortcutRow('F1', 'Open this Help dialog'),
-            [UIHelpModal]::MakeShortcutRow('F2', 'Cycle Local Media / Podcast / Radio Mode'),
-            [UIHelpModal]::MakeShortcutRow('F3', 'Open Options dialog (General / Pods / Radio)'),
+            [UIHelpModal]::MakeShortcutRow($HelpKey, 'Open this Help dialog'),
+            [UIHelpModal]::MakeShortcutRow($ModeKey, 'Cycle Local Media / Podcast / Radio Mode'),
+            [UIHelpModal]::MakeShortcutRow($OptionsKey, 'Open Options dialog (General / Pods / Radio)'),
             [UIHelpModal]::MakeShortcutRow('Tab / Shift+Tab', 'Cycle focus pane / controls'),
             [UIHelpModal]::MakeShortcutRow('Space', 'Toggle Play / Pause (or press focused button)'),
             [UIHelpModal]::MakeShortcutRow('N / P', 'Play Next / Previous track or episode'),
@@ -101,7 +106,7 @@ Class UIHelpModal : UITabContainer {
         ), $Bounds)
 
         $this.BuildHelpTab('Pods', @(
-            [UIHelpModal]::MakeHeaderRow('Podcast Mode (F2)'),
+            [UIHelpModal]::MakeHeaderRow("Podcast Mode ($($ModeKey))"),
             [UIHelpModal]::MakeIndentedShortcutRow('A', 'Subscribe via RSS URL or keyword search'),
             [UIHelpModal]::MakeIndentedShortcutRow('L', 'Sort podcasts alphabetically (A-Z)'),
             [UIHelpModal]::MakeIndentedShortcutRow('F5 / U', 'Refresh selected feed (Shift+F5: all feeds)'),
@@ -160,7 +165,7 @@ Class UIHelpModal : UITabContainer {
         ), $Bounds)
 
         $this.BuildHelpTab('Radio', @(
-            [UIHelpModal]::MakeHeaderRow('Radio Mode (F2 from Podcast Mode)'),
+            [UIHelpModal]::MakeHeaderRow("Radio Mode ($($ModeKey) from Podcast Mode)"),
             [UIHelpModal]::MakeIndentedShortcutRow('B', 'Toggle On-Air / Off-Air broadcast'),
             [UIHelpModal]::MakeIndentedShortcutRow('O', 'Load playlist (.m3u / .m3u8 / .pls / .wpl)'),
             [UIHelpModal]::MakeIndentedShortcutRow('Tab / Shift+Tab', 'Cycle Controls, Broadcast Info, Playlist, EQ'),
@@ -409,7 +414,7 @@ Class UIHelpModal : UITabContainer {
         [ConsoleKeyInfo]$KeyInfo,
         [Context]$Context
     ) {
-        If(($KeyInfo.Key -EQ [ConsoleKey]::Escape) -OR ($KeyInfo.Key -EQ [ConsoleKey]::F1)) {
+        If(($KeyInfo.Key -EQ [ConsoleKey]::Escape) -OR ([PBConfigService]::IsHelpHotkey($KeyInfo) -EQ $true)) {
             If($null -NE $this.OnCloseRequested) {
                 $this.OnCloseRequested.Invoke($Context)
             }

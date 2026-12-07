@@ -4,6 +4,7 @@ using namespace System.Collections.Generic
 using namespace System.Diagnostics
 using namespace System.Management.Automation
 using namespace System.Management.Automation.Runspaces
+using namespace System.Runtime.InteropServices
 using namespace System.Threading
 
 Set-StrictMode -Version Latest
@@ -51,6 +52,7 @@ Class AppCore {
     [Boolean]$ConsoleStreamsSilenced
     [Hashtable]$SavedGlobalPreferences
     [Hashtable]$SavedScriptPreferences
+    [List[PosixSignalRegistration]]$PosixSignalRegistrations
 
     AppCore() {
         $this.IsRunning                    = $true
@@ -73,6 +75,7 @@ Class AppCore {
         $this.ConsoleStreamsSilenced       = $false
         $this.SavedGlobalPreferences       = @{}
         $this.SavedScriptPreferences       = @{}
+        $this.PosixSignalRegistrations     = [List[PosixSignalRegistration]]::new()
     }
 
     [Void]SilenceConsoleStreams() {
@@ -176,7 +179,7 @@ Class AppCore {
         $this.TargetFps       = $Clamped
         $this.TargetFrameTime = 1.0 / [Double]$Clamped
 
-        If($this.IsHeadlessMode -EQ $false) {
+        If(($this.IsHeadlessMode -EQ $false) -AND ($Global:IsWindows -EQ $true)) {
             If(($Clamped -GE 50) -AND ($this.HighResTimerActive -EQ $false)) {
                 $this.HighResTimerActive = [MMWinMMNative]::BeginHighResTimer([UInt32]1)
             } Elseif(($Clamped -LT 50) -AND ($this.HighResTimerActive -EQ $true)) {
@@ -186,6 +189,58 @@ Class AppCore {
         }
     }
 
+    Static [ConsoleKeyInfo]NormalizeKeyInfo(
+        [ConsoleKeyInfo]$KeyInfo
+    ) {
+        If($KeyInfo.Key -NE [ConsoleKey]::None) {
+            Return $KeyInfo
+        }
+
+        [ConsoleKey]$MappedKey = [ConsoleKey]::None
+
+        Switch($KeyInfo.KeyChar) {
+            '[' {
+                $MappedKey = [ConsoleKey]::Oem4
+
+                Break
+            }
+
+            ']' {
+                $MappedKey = [ConsoleKey]::Oem6
+
+                Break
+            }
+
+            '+' {
+                $MappedKey = [ConsoleKey]::OemPlus
+
+                Break
+            }
+
+            '=' {
+                $MappedKey = [ConsoleKey]::OemPlus
+
+                Break
+            }
+
+            '-' {
+                $MappedKey = [ConsoleKey]::OemMinus
+
+                Break
+            }
+        }
+
+        If($MappedKey -EQ [ConsoleKey]::None) {
+            Return $KeyInfo
+        }
+
+        [Boolean]$Shift   = (($KeyInfo.Modifiers -BAND [ConsoleModifiers]::Shift) -EQ [ConsoleModifiers]::Shift)
+        [Boolean]$Alt     = (($KeyInfo.Modifiers -BAND [ConsoleModifiers]::Alt) -EQ [ConsoleModifiers]::Alt)
+        [Boolean]$Control = (($KeyInfo.Modifiers -BAND [ConsoleModifiers]::Control) -EQ [ConsoleModifiers]::Control)
+
+        Return [ConsoleKeyInfo]::new($KeyInfo.KeyChar, $MappedKey, $Shift, $Alt, $Control)
+    }
+
     [Void]EnqueueSyntheticKey(
         [ConsoleKeyInfo]$KeyInfo
     ) {
@@ -193,8 +248,42 @@ Class AppCore {
     }
 
     [Void]Setup() {
+        If($Global:IsWindows -EQ $false) {
+            [AppCore]$SelfCore      = $this
+            [PosixSignal[]]$Signals = @(
+                [PosixSignal]::SIGINT,
+                [PosixSignal]::SIGTERM,
+                [PosixSignal]::SIGHUP
+            )
+
+            Foreach($Sig in $Signals) {
+                Try {
+                    [Action[PosixSignalContext]]$Handler = {
+                        Param(
+                            [PosixSignalContext]$SignalContext
+                        )
+
+                        $SelfCore.IsRunning = $false
+
+                        If($null -NE $SignalContext) {
+                            $SignalContext.Cancel = $true
+                        }
+                    }.GetNewClosure()
+
+                    [PosixSignalRegistration]$Reg = [PosixSignalRegistration]::Create($Sig, $Handler)
+                    $this.PosixSignalRegistrations.Add($Reg)
+                } Catch {
+                    # IGNORE SIGNAL REGISTRATION ERRORS ON UNSUPPORTED HOSTS
+                }
+            }
+        }
+
         If($this.IsHeadlessMode -EQ $false) {
             $this.SilenceConsoleStreams()
+
+            [Boolean]$Use256Fallback                  = [MMEqualizerEngineNative]::DetectUse256ColorFallback()
+            [ATControlSequences]::Use256ColorFallback = $Use256Fallback
+            [MMEqualizerEngineNative]::SetVisualizerUse256Color($Use256Fallback)
 
             # PROBE KGP / SIXEL / CELL DIMENSIONS BEFORE LAUNCHING INPUT RUNSPACE SO VT REPLIES ARE NEVER STOLEN BY READKEY
             $this.TerminalGraphicsCapabilities = [MMEqualizerEngineNative]::ProbeTerminalGraphics()
@@ -247,7 +336,7 @@ Class AppCore {
         [ConsoleKeyInfo]$KeyInfo                    = [ConsoleKeyInfo]::new([Char]' ', [ConsoleKey]::None, $false, $false, $false)
 
         While($this.InputQueue.TryDequeue([Ref]$KeyInfo) -EQ $true) {
-            $KeysPressedThisFrame.Add($KeyInfo)
+            $KeysPressedThisFrame.Add([AppCore]::NormalizeKeyInfo($KeyInfo))
         }
 
         [Context]$FrameContext = [Context]::new(@{
@@ -325,7 +414,21 @@ Class AppCore {
     }
 
     [Void]Cleanup() {
-        If($this.HighResTimerActive -EQ $true) {
+        If($null -NE $this.PosixSignalRegistrations) {
+            Foreach($Reg in $this.PosixSignalRegistrations) {
+                If($null -NE $Reg) {
+                    Try {
+                        $Reg.Dispose()
+                    } Catch {
+                        # IGNORE SIGNAL DISPOSE ERRORS
+                    }
+                }
+            }
+
+            $this.PosixSignalRegistrations.Clear()
+        }
+
+        If(($this.HighResTimerActive -EQ $true) -AND ($Global:IsWindows -EQ $true)) {
             Try {
                 $null = [MMWinMMNative]::EndHighResTimer([UInt32]1)
             } Catch {

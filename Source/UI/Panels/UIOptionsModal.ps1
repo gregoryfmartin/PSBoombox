@@ -22,6 +22,8 @@ Class UIOptionsModal : UITabContainer {
     [UILabel]$BurntToastHintLabel
     [UICheckbox]$PromptToQuitCheckbox
     [UILabel]$PromptToQuitHintLabel
+    [UICheckbox]$ShowDotfilesCheckbox
+    [UILabel]$ShowDotfilesHintLabel
 
     [UIPanel]$PodcastsPanel
     [UICheckbox]$RefreshStartupCheckbox
@@ -106,11 +108,11 @@ Class UIOptionsModal : UITabContainer {
         # TAB 0: GENERAL
         $this.GeneralPanel       = [UIPanel]::new()
         $this.BurntToastCheckbox = [UICheckbox]::new(
-            'Enable BurntToast desktop notifications',
+            'Enable desktop notifications',
             [ATCoordinates]::new(($TopRow + 2), $ContentCol)
         )
         $this.BurntToastHintLabel = [UILabel]::new(
-            'Show Windows toast notifications when playback starts or changes.',
+            'Show desktop notifications when playback starts or changes.',
             [ATCoordinates]::new(($TopRow + 3), ($ContentCol + 4)),
             [ColorLibrary]::BoomboxFooterHint,
             [Math]::Max(16, ($InnerWidth - 4))
@@ -125,11 +127,23 @@ Class UIOptionsModal : UITabContainer {
             [ColorLibrary]::BoomboxFooterHint,
             [Math]::Max(16, ($InnerWidth - 4))
         )
+        $this.ShowDotfilesCheckbox = [UICheckbox]::new(
+            'Show dotfiles in Directory Browser',
+            [ATCoordinates]::new(($TopRow + 8), $ContentCol)
+        )
+        $this.ShowDotfilesHintLabel = [UILabel]::new(
+            'Display hidden files and folders starting with a dot.',
+            [ATCoordinates]::new(($TopRow + 9), ($ContentCol + 4)),
+            [ColorLibrary]::BoomboxFooterHint,
+            [Math]::Max(16, ($InnerWidth - 4))
+        )
 
         $this.GeneralPanel.UiElementListing[0] = $this.BurntToastCheckbox
         $this.GeneralPanel.UiElementListing[1] = $this.BurntToastHintLabel
         $this.GeneralPanel.UiElementListing[2] = $this.PromptToQuitCheckbox
         $this.GeneralPanel.UiElementListing[3] = $this.PromptToQuitHintLabel
+        $this.GeneralPanel.UiElementListing[4] = $this.ShowDotfilesCheckbox
+        $this.GeneralPanel.UiElementListing[5] = $this.ShowDotfilesHintLabel
 
         # TAB 1: PODCASTS
         $this.PodcastsPanel          = [UIPanel]::new()
@@ -470,6 +484,8 @@ Class UIOptionsModal : UITabContainer {
         $this.BurntToastHintLabel.SetLayout([ATCoordinates]::new(($TopRow + 3), ($ContentCol + 4)), [Math]::Max(16, ($InnerWidth - 4)))
         $this.PromptToQuitCheckbox.SetCoordinates([ATCoordinates]::new(($TopRow + 5), $ContentCol))
         $this.PromptToQuitHintLabel.SetLayout([ATCoordinates]::new(($TopRow + 6), ($ContentCol + 4)), [Math]::Max(16, ($InnerWidth - 4)))
+        $this.ShowDotfilesCheckbox.SetCoordinates([ATCoordinates]::new(($TopRow + 8), $ContentCol))
+        $this.ShowDotfilesHintLabel.SetLayout([ATCoordinates]::new(($TopRow + 9), ($ContentCol + 4)), [Math]::Max(16, ($InnerWidth - 4)))
 
         $this.RefreshStartupCheckbox.SetCoordinates([ATCoordinates]::new(($TopRow + 2), $ContentCol))
         $this.RetentionLabel.SetLayout([ATCoordinates]::new(($TopRow + 4), $ContentCol), 25)
@@ -554,6 +570,7 @@ Class UIOptionsModal : UITabContainer {
         Return @{
             BurntToastEnabled        = $this.BurntToastCheckbox.IsChecked()
             PromptToQuit             = $this.PromptToQuitCheckbox.IsChecked()
+            ShowDotfiles             = $this.ShowDotfilesCheckbox.IsChecked()
             RefreshOnStartup         = $this.RefreshStartupCheckbox.IsChecked()
             CompletedRetentionDays   = $this.RetentionSpinner.CurrentValue
             DownloadDirectory        = $this.DownloadDirInput.Text
@@ -636,6 +653,7 @@ Class UIOptionsModal : UITabContainer {
         }
 
         [Boolean]$PromptQuit   = ($null -NE $ConfigService) ? $ConfigService.GeneralPromptToQuit : $true
+        [Boolean]$ShowDotfiles = ($null -NE $ConfigService) ? $ConfigService.GeneralShowDotfiles : $false
         [Boolean]$RefreshStart = ($null -NE $ConfigService) ? $ConfigService.PodcastRefreshOnStartup : $false
         [Int]$RetentionDays    = ($null -NE $ConfigService) ? $ConfigService.PodcastCompletedRetentionDays : [PBConfigService]::DefaultPodcastRetentionDays
         [String]$ResolvedDir   = ($null -NE $ConfigService) ? $ConfigService.GetResolvedPodcastDownloadDirectory() : ''
@@ -653,6 +671,7 @@ Class UIOptionsModal : UITabContainer {
 
         $this.BurntToastCheckbox.SetChecked($ToastChecked)
         $this.PromptToQuitCheckbox.SetChecked($PromptQuit)
+        $this.ShowDotfilesCheckbox.SetChecked($ShowDotfiles)
         $this.RefreshStartupCheckbox.SetChecked($RefreshStart)
         $this.RetentionSpinner.SetBaseValue($RetentionDays)
         $this.UpdateRetentionUnitLabel()
@@ -732,7 +751,7 @@ Class UIOptionsModal : UITabContainer {
             Return @('TabGroup', 'TabControl:0', 'TabControl:1', 'TabControl:2', 'TabControl:3', 'TabControl:4', 'TabControl:5', 'TabControl:6', 'Save', 'Cancel')
         }
 
-        Return @('TabGroup', 'TabControl:0', 'TabControl:2', 'Save', 'Cancel')
+        Return @('TabGroup', 'TabControl:0', 'TabControl:2', 'TabControl:4', 'Save', 'Cancel')
     }
 
     [UIBase]ResolveTargetElement(
@@ -881,6 +900,7 @@ Class UIOptionsModal : UITabContainer {
         $this.ErrorLabel.SetActiveColor([ColorLibrary]::BoomboxFooterError)
         $this.BurntToastHintLabel.SetActiveColor([ColorLibrary]::BoomboxFooterHint)
         $this.PromptToQuitHintLabel.SetActiveColor([ColorLibrary]::BoomboxFooterHint)
+        $this.ShowDotfilesHintLabel.SetActiveColor([ColorLibrary]::BoomboxFooterHint)
         $this.RetentionLabel.SetActiveColor([ColorLibrary]::TextActiveColor)
         $this.RetentionUnitLabel.SetActiveColor([ColorLibrary]::BoomboxFooterHint)
         $this.DownloadDirLabel.SetActiveColor([ColorLibrary]::TextActiveColor)
@@ -919,7 +939,7 @@ Class UIOptionsModal : UITabContainer {
                 Return $true
             }
 
-            If($KeyInfo.Key -EQ [ConsoleKey]::F3) {
+            If([PBConfigService]::IsOptionsHotkey($KeyInfo) -EQ $true) {
                 If($null -NE $this.OnCancelRequested) {
                     $this.OnCancelRequested.Invoke($Context)
                 }
@@ -943,7 +963,11 @@ Class UIOptionsModal : UITabContainer {
             Return ($this.IsActive() -EQ $true)
         }
 
-        If(($KeyInfo.Key -EQ [ConsoleKey]::Escape) -OR ($KeyInfo.Key -EQ [ConsoleKey]::F3)) {
+        [UIBase]$CurrentFocused  = $this.ResolveTargetElement($this.FocusedTarget)
+        [Boolean]$TextInputFocus = ($CurrentFocused -IS [UITextInput])
+        [Boolean]$IsOptionsClose = ($TextInputFocus -EQ $false) -AND ([PBConfigService]::IsOptionsHotkey($KeyInfo) -EQ $true)
+
+        If(($KeyInfo.Key -EQ [ConsoleKey]::Escape) -OR ($IsOptionsClose -EQ $true)) {
             If($null -NE $this.OnCancelRequested) {
                 $this.OnCancelRequested.Invoke($Context)
             }

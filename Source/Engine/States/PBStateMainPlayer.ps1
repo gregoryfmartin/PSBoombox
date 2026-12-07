@@ -98,7 +98,7 @@ Class PBStateMainPlayer : SMState {
                         Break
                     }
 
-                    If($KeyInfo.Key -EQ [ConsoleKey]::F2) {
+                    If([PBConfigService]::IsModeCycleHotkey($KeyInfo) -EQ $true) {
                         $Core.AppState.Trigger('OpenPodcastMode', $Context)
                         $DidTransition = $true
 
@@ -126,14 +126,14 @@ Class PBStateMainPlayer : SMState {
                         Break
                     }
 
-                    If($KeyInfo.Key -EQ [ConsoleKey]::F1) {
+                    If([PBConfigService]::IsHelpHotkey($KeyInfo) -EQ $true) {
                         $Core.AppState.Trigger('OpenHelp', $Context)
                         $DidTransition = $true
 
                         Break
                     }
 
-                    If($KeyInfo.Key -EQ [ConsoleKey]::F3) {
+                    If([PBConfigService]::IsOptionsHotkey($KeyInfo) -EQ $true) {
                         $Core.AppState.Trigger('OpenOptions', $Context)
                         $DidTransition = $true
 

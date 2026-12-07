@@ -28,15 +28,14 @@
     Copyright = '(c) Not Gary (Gregory F Martin). All rights reserved.'
 
     # Description of the functionality provided by this module
-    Description = 'PSBoombox is a native Windows PowerShell text-based media player.'
+    Description = 'PSBoombox is a cross-platform PowerShell 7+ text-based media player for Windows, macOS, and Linux.'
 
     # Minimum version of the PowerShell engine required by this module
     PowerShellVersion = '7.0'
 
     # Modules that must be imported into the global environment prior to importing this module
     RequiredModules = @(
-        @{ ModuleName = 'BurntToast'; RequiredVersion = '1.1.0' },
-        @{ ModuleName = 'Sixel';      RequiredVersion = '0.7.1' }
+        @{ ModuleName = 'Sixel'; RequiredVersion = '0.7.1' }
     )
 
     # Functions to export from this module
@@ -55,7 +54,7 @@
     PrivateData = @{
 
         PSData = @{
-            Tags = @('Media', 'Audio', 'Player', 'TUI', 'ANSI', 'Windows', 'Podcasts')
+            Tags = @('Media', 'Audio', 'Player', 'TUI', 'ANSI', 'Windows', 'macOS', 'Linux', 'CrossPlatform', 'Podcasts', 'Radio')
             ProjectUri = 'https://github.com/gregoryfmartin/PSBoombox'
         }
 

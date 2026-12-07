@@ -2,6 +2,7 @@ using namespace System
 using namespace System.Collections.Generic
 using namespace System.IO
 using namespace System.Text
+using namespace System.Text.RegularExpressions
 
 Set-StrictMode -Version Latest
 
@@ -20,7 +21,8 @@ Set-StrictMode -Version Latest
 ###############################################################################
 
 Class UITerminalArtworkRenderer {
-    Static [Int]$DefaultImageId = 7711
+    Static [Int]$DefaultImageId      = 7711
+    Static [Regex]$TrueColorSgrRegex = [Regex]::new('(38|48);2;(\d{1,3});(\d{1,3});(\d{1,3})', [RegexOptions]::Compiled)
 
     [TerminalImageProtocol]$ActiveProtocol
     [Int]$CellWidthPx
@@ -30,6 +32,7 @@ Class UITerminalArtworkRenderer {
     [Int]$LastLeftCol
     [Int]$LastCellCols
     [Int]$LastCellRows
+    [Boolean]$LastUse256Color
     [Boolean]$HasRenderedGraphics
     [Int]$ImageId
     [MMPodcastCacheService]$CacheService
@@ -60,6 +63,7 @@ Class UITerminalArtworkRenderer {
         $this.LastLeftCol         = 0
         $this.LastCellCols        = 0
         $this.LastCellRows        = 0
+        $this.LastUse256Color     = $false
         $this.HasRenderedGraphics = $false
         $this.ImageId             = [UITerminalArtworkRenderer]::DefaultImageId
         $this.CacheService        = $CacheService
@@ -125,7 +129,32 @@ Class UITerminalArtworkRenderer {
         $this.LastRenderedPath    = ''
         $this.LastCellCols        = 0
         $this.LastCellRows        = 0
+        $this.LastUse256Color     = $false
         $this.HasRenderedGraphics = $false
+    }
+
+    Static [String]RewriteTrueColorTo256(
+        [String]$AnsiText
+    ) {
+        If([String]::IsNullOrEmpty($AnsiText) -EQ $true) {
+            Return ''
+        }
+
+        [MatchEvaluator]$Evaluator = {
+            Param(
+                [Match]$Item
+            )
+
+            [String]$Channel = $Item.Groups[1].Value
+            [Int]$R          = [Int]::Parse($Item.Groups[2].Value)
+            [Int]$G          = [Int]::Parse($Item.Groups[3].Value)
+            [Int]$B          = [Int]::Parse($Item.Groups[4].Value)
+            [Int]$Idx        = [ATControlSequences]::RgbToXterm256($R, $G, $B)
+
+            Return "$($Channel);5;$($Idx)"
+        }
+
+        Return [UITerminalArtworkRenderer]::TrueColorSgrRegex.Replace($AnsiText, $Evaluator)
     }
 
     [String]GetModuleProtocolName(
@@ -157,9 +186,10 @@ Class UITerminalArtworkRenderer {
             Return ''
         }
 
-        [String]$ProtoName = $this.ActiveProtocol.ToString()
-        [String]$MemKey    = "$($ImagePath)|$($ProtoName)|$($CellCols)x$($CellRows)"
-        [String]$CachedSeq = ''
+        [Boolean]$Use256HalfBlock = ([ATControlSequences]::Use256ColorFallback -EQ $true) -AND ($this.ActiveProtocol -EQ [TerminalImageProtocol]::HalfBlock)
+        [String]$ProtoName        = $Use256HalfBlock ? 'HalfBlock256' : $this.ActiveProtocol.ToString()
+        [String]$MemKey           = "$($ImagePath)|$($ProtoName)|$($CellCols)x$($CellRows)"
+        [String]$CachedSeq        = ''
 
         If($this.MemorySequenceCache.TryGetValue($MemKey, [Ref]$CachedSeq) -EQ $true) {
             Return $CachedSeq
@@ -188,6 +218,10 @@ Class UITerminalArtworkRenderer {
             }
         } Catch {
             $RawSeq = ''
+        }
+
+        If(($RawSeq.Length -GT 0) -AND ($Use256HalfBlock -EQ $true)) {
+            $RawSeq = [UITerminalArtworkRenderer]::RewriteTrueColorTo256($RawSeq)
         }
 
         If($RawSeq.Length -GT 0) {
@@ -220,7 +254,9 @@ Class UITerminalArtworkRenderer {
             Return ''
         }
 
-        If(($this.HasRenderedGraphics -EQ $true) -AND ($this.LastRenderedPath -EQ $ImagePath) -AND ($this.LastTopRow -EQ $TopRow) -AND ($this.LastLeftCol -EQ $LeftCol) -AND ($this.LastCellCols -EQ $CellCols) -AND ($this.LastCellRows -EQ $CellRows)) {
+        [Boolean]$Use256HalfBlock = ([ATControlSequences]::Use256ColorFallback -EQ $true) -AND ($this.ActiveProtocol -EQ [TerminalImageProtocol]::HalfBlock)
+
+        If(($this.HasRenderedGraphics -EQ $true) -AND ($this.LastRenderedPath -EQ $ImagePath) -AND ($this.LastTopRow -EQ $TopRow) -AND ($this.LastLeftCol -EQ $LeftCol) -AND ($this.LastCellCols -EQ $CellCols) -AND ($this.LastCellRows -EQ $CellRows) -AND ($this.LastUse256Color -EQ $Use256HalfBlock)) {
             Return ''
         }
 
@@ -256,6 +292,7 @@ Class UITerminalArtworkRenderer {
             $this.LastLeftCol         = $LeftCol
             $this.LastCellCols        = $CellCols
             $this.LastCellRows        = $CellRows
+            $this.LastUse256Color     = $Use256HalfBlock
             $this.HasRenderedGraphics = $true
         }
 

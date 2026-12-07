@@ -59,10 +59,15 @@ Class MMPodcastCacheService {
         [String]$Candidate = ($null -NE $RawName) ? $RawName.Trim() : ''
 
         If($Candidate.Length -GT 0) {
-            [Char[]]$InvalidChars = [Path]::GetInvalidFileNameChars()
+            [Char[]]$InvalidChars  = [Path]::GetInvalidFileNameChars()
+            [Char[]]$PortableChars = [Char[]]@('\', '/', ':', '*', '?', '"', '<', '>', '|')
 
             Foreach($BadChar in $InvalidChars) {
                 $Candidate = $Candidate.Replace($BadChar, '_')
+            }
+
+            Foreach($PortableBadChar in $PortableChars) {
+                $Candidate = $Candidate.Replace($PortableBadChar, '_')
             }
 
             $Candidate = [Regex]::Replace($Candidate, '\s+', ' ').Trim().Trim('.')
