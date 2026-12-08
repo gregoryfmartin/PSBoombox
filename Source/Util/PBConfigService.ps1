@@ -39,7 +39,6 @@ Class PBConfigService {
     Static [Int]$MaxRadioMaxListeners                    = 50
     Static [String]$DefaultRadioMountPath                = '/stream'
     Static [String]$DefaultRadioStationName              = 'PSBoombox Radio'
-    Static [Object]$UseFunctionKeysOverride              = $null
 
     [String]$ConfigDirectory
     [String]$ConfigFilePath
@@ -163,41 +162,21 @@ Class PBConfigService {
         Return (($Value -IS [Int]) -OR ($Value -IS [Int64]) -OR ($Value -IS [Double]) -OR ($Value -IS [Decimal]))
     }
 
-    Static [Boolean]UseFunctionKeyHotkeys() {
-        If($null -NE [PBConfigService]::UseFunctionKeysOverride) {
-            Return [Boolean][PBConfigService]::UseFunctionKeysOverride
-        }
-
-        Return ($Global:IsWindows -EQ $true)
-    }
-
     Static [Boolean]IsHelpHotkey(
         [ConsoleKeyInfo]$KeyInfo
     ) {
-        If([PBConfigService]::UseFunctionKeyHotkeys() -EQ $true) {
-            Return ($KeyInfo.Key -EQ [ConsoleKey]::F1)
-        }
-
         Return (($KeyInfo.Key -EQ [ConsoleKey]::D1) -AND ($KeyInfo.Modifiers -EQ [ConsoleModifiers]::None))
     }
 
     Static [Boolean]IsModeCycleHotkey(
         [ConsoleKeyInfo]$KeyInfo
     ) {
-        If([PBConfigService]::UseFunctionKeyHotkeys() -EQ $true) {
-            Return ($KeyInfo.Key -EQ [ConsoleKey]::F2)
-        }
-
         Return (($KeyInfo.Key -EQ [ConsoleKey]::D2) -AND ($KeyInfo.Modifiers -EQ [ConsoleModifiers]::None))
     }
 
     Static [Boolean]IsOptionsHotkey(
         [ConsoleKeyInfo]$KeyInfo
     ) {
-        If([PBConfigService]::UseFunctionKeyHotkeys() -EQ $true) {
-            Return ($KeyInfo.Key -EQ [ConsoleKey]::F3)
-        }
-
         Return (($KeyInfo.Key -EQ [ConsoleKey]::D3) -AND ($KeyInfo.Modifiers -EQ [ConsoleModifiers]::None))
     }
 

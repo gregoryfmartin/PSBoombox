@@ -1604,10 +1604,10 @@ If($null -NE $ModuleScope) {
             $Core.Logic(0.033)
             Assert-False $Core.NotificationService.IsEnabled 'Retired B hotkey must not enable notifications in MainPlayer'
 
-            # ENABLE BURNTTOAST VIA F3 OPTIONS MODAL -> GENERAL TAB -> SAVE
-            $Core.EnqueueSyntheticKey([ConsoleKeyInfo]::new([Char]0, [ConsoleKey]::F3, $false, $false, $false))
+            # ENABLE BURNTTOAST VIA 3 OPTIONS MODAL -> GENERAL TAB -> SAVE
+            $Core.EnqueueSyntheticKey([ConsoleKeyInfo]::new([Char]'3', [ConsoleKey]::D3, $false, $false, $false))
             $Core.Logic(0.033)
-            Assert-Equal $Core.AppState.CurrentState 'PBStateOptions' 'F3 must open PBStateOptions from MainPlayer'
+            Assert-Equal $Core.AppState.CurrentState 'PBStateOptions' '3 must open PBStateOptions from MainPlayer'
             $Core.EnqueueSyntheticKey([ConsoleKeyInfo]::new([Char]' ', [ConsoleKey]::Spacebar, $false, $false, $false))
             $Core.EnqueueSyntheticKey([ConsoleKeyInfo]::new([Char]9, [ConsoleKey]::Tab, $false, $false, $false))
             $Core.EnqueueSyntheticKey([ConsoleKeyInfo]::new([Char]9, [ConsoleKey]::Tab, $false, $false, $false))
@@ -1615,7 +1615,7 @@ If($null -NE $ModuleScope) {
             $Core.EnqueueSyntheticKey([ConsoleKeyInfo]::new([Char]13, [ConsoleKey]::Enter, $false, $false, $false))
             $Core.Logic(0.033)
             Assert-Equal $Core.AppState.CurrentState 'PBStateMainPlayer' 'Saving Options must return to PBStateMainPlayer'
-            Assert-True $Core.NotificationService.IsEnabled 'Saving enabled checkbox in F3 Options must enable notifications'
+            Assert-True $Core.NotificationService.IsEnabled 'Saving enabled checkbox in 3 Options must enable notifications'
             Assert-True ($Core.FooterPanel.StatusLabel.UserData.Contains('notifications: On')) 'Footer must show notifications enabled'
             Assert-Equal $CoreEvents.Count 0 'Enabling notifications in Options must not emit a toast immediately'
 
@@ -1657,7 +1657,7 @@ If($null -NE $ModuleScope) {
             Assert-Equal $CoreEvents[1].Action 'Notify' 'Next track must emit Notify'
             Assert-Equal $CoreEvents[1].TrackName 'song_two.wav' 'Second track name mismatch'
 
-            # ENTER VISUALIZER AND VERIFY RETIRED B IS NO-OP, THEN TOGGLE OFF/ON VIA F3 OPTIONS
+            # ENTER VISUALIZER AND VERIFY RETIRED B IS NO-OP, THEN TOGGLE OFF/ON VIA 3 OPTIONS
             $Core.EnqueueSyntheticKey([ConsoleKeyInfo]::new([Char]'v', [ConsoleKey]::V, $false, $false, $false))
             $Core.Logic(0.033)
             Assert-Equal $Core.AppState.CurrentState 'PBStateVisualizer' 'V enters Visualizer'
@@ -1668,7 +1668,7 @@ If($null -NE $ModuleScope) {
             $Core.Logic(0.033)
             Assert-Equal $Core.AppState.CurrentState 'PBStateMainPlayer' 'V returns to MainPlayer'
 
-            $Core.EnqueueSyntheticKey([ConsoleKeyInfo]::new([Char]0, [ConsoleKey]::F3, $false, $false, $false))
+            $Core.EnqueueSyntheticKey([ConsoleKeyInfo]::new([Char]'3', [ConsoleKey]::D3, $false, $false, $false))
             $Core.Logic(0.033)
             $Core.EnqueueSyntheticKey([ConsoleKeyInfo]::new([Char]' ', [ConsoleKey]::Spacebar, $false, $false, $false))
             $Core.EnqueueSyntheticKey([ConsoleKeyInfo]::new([Char]9, [ConsoleKey]::Tab, $false, $false, $false))
@@ -1680,7 +1680,7 @@ If($null -NE $ModuleScope) {
             Assert-Equal $CoreEvents.Count 3 'Disabling notifications in Options must dismiss'
             Assert-Equal $CoreEvents[2].Action 'Dismiss' 'Expected Dismiss on disable'
 
-            $Core.EnqueueSyntheticKey([ConsoleKeyInfo]::new([Char]0, [ConsoleKey]::F3, $false, $false, $false))
+            $Core.EnqueueSyntheticKey([ConsoleKeyInfo]::new([Char]'3', [ConsoleKey]::D3, $false, $false, $false))
             $Core.Logic(0.033)
             $Core.EnqueueSyntheticKey([ConsoleKeyInfo]::new([Char]' ', [ConsoleKey]::Spacebar, $false, $false, $false))
             $Core.EnqueueSyntheticKey([ConsoleKeyInfo]::new([Char]9, [ConsoleKey]::Tab, $false, $false, $false))
@@ -1997,7 +1997,7 @@ Export-ModuleMember -Function 'New-BurntToastNotification', 'Remove-BTNotificati
             $AfterContJson = [File]::ReadAllText((Join-Path $ModalCfgDir 'config.json')) | ConvertFrom-Json
             Assert-False ([Boolean]$AfterContJson.Notifications.BurntToastEnabled) 'Continuing past startup modal must silently set BurntToastEnabled=false in config.json'
 
-            $ContCore.EnqueueSyntheticKey([ConsoleKeyInfo]::new([Char]0, [ConsoleKey]::F3, $false, $false, $false))
+            $ContCore.EnqueueSyntheticKey([ConsoleKeyInfo]::new([Char]'3', [ConsoleKey]::D3, $false, $false, $false))
             $ContCore.Logic(0.033)
             $ContCore.EnqueueSyntheticKey([ConsoleKeyInfo]::new([Char]' ', [ConsoleKey]::Spacebar, $false, $false, $false))
             $ContCore.EnqueueSyntheticKey([ConsoleKeyInfo]::new([Char]9, [ConsoleKey]::Tab, $false, $false, $false))
@@ -2016,7 +2016,7 @@ Export-ModuleMember -Function 'New-BurntToastNotification', 'Remove-BTNotificati
         }
     }
 
-    & $InvokeCase -Name 'Tabbed F1 Help Modal and Reclaimed Hint Rows' -Body {
+    & $InvokeCase -Name 'Tabbed 1 Help Modal and Reclaimed Hint Rows' -Body {
         [String]$HelpCfgDir   = Join-Path ([Path]::GetTempPath()) "PSBoombox_HelpCfg_$([Guid]::NewGuid().ToString('N'))"
         [String]$HelpMediaDir = Join-Path ([Path]::GetTempPath()) "PSBoombox_HelpTest_$([Guid]::NewGuid().ToString('N'))"
         $null = New-Item -Path $HelpCfgDir -ItemType Directory -Force
@@ -2045,14 +2045,14 @@ Export-ModuleMember -Function 'New-BurntToastNotification', 'Remove-BTNotificati
             Assert-Equal $Core.EqualizerModal.Height 15 'EqualizerModal height must shrink to 15'
             Assert-Equal $Core.ThemeModal.Height 14 'ThemeModal height must shrink to 14'
 
-            # 2. CLEAN NON-INSTRUCTIONAL FOOTER STATUS ON EQUALIZER / THEMES & F1 IGNORED OUTSIDE MAIN
+            # 2. CLEAN NON-INSTRUCTIONAL FOOTER STATUS ON EQUALIZER / THEMES & 1 IGNORED OUTSIDE MAIN
             $Core.EnqueueSyntheticKey([ConsoleKeyInfo]::new([Char]'e', [ConsoleKey]::E, $false, $false, $false))
             $Core.Logic(0.033)
             Assert-Equal $Core.AppState.CurrentState 'PBStateEqualizer' 'E opens Equalizer'
             Assert-Equal $Core.FooterPanel.StatusLabel.UserData.TrimEnd() 'Status: Equalizer' 'Equalizer status must have no instructional text'
-            $Core.EnqueueSyntheticKey([ConsoleKeyInfo]::new([Char]0, [ConsoleKey]::F1, $false, $false, $false))
+            $Core.EnqueueSyntheticKey([ConsoleKeyInfo]::new([Char]'1', [ConsoleKey]::D1, $false, $false, $false))
             $Core.Logic(0.033)
-            Assert-Equal $Core.AppState.CurrentState 'PBStateEqualizer' 'F1 must not open Help from Equalizer mode'
+            Assert-Equal $Core.AppState.CurrentState 'PBStateEqualizer' '1 must not open Help from Equalizer mode'
             $Core.EnqueueSyntheticKey([ConsoleKeyInfo]::new([Char]27, [ConsoleKey]::Escape, $false, $false, $false))
             $Core.Logic(0.033)
             Assert-Equal $Core.AppState.CurrentState 'PBStateMainPlayer' 'Escape closes Equalizer'
@@ -2061,21 +2061,21 @@ Export-ModuleMember -Function 'New-BurntToastNotification', 'Remove-BTNotificati
             $Core.Logic(0.033)
             Assert-Equal $Core.AppState.CurrentState 'PBStateThemeSelector' 'T opens Theme Selector'
             Assert-False ($Core.FooterPanel.StatusLabel.UserData.Contains('Enter to apply')) 'Theme preview status must have no instructional text'
-            $Core.EnqueueSyntheticKey([ConsoleKeyInfo]::new([Char]0, [ConsoleKey]::F1, $false, $false, $false))
+            $Core.EnqueueSyntheticKey([ConsoleKeyInfo]::new([Char]'1', [ConsoleKey]::D1, $false, $false, $false))
             $Core.Logic(0.033)
-            Assert-Equal $Core.AppState.CurrentState 'PBStateThemeSelector' 'F1 must not open Help from Theme Selector mode'
+            Assert-Equal $Core.AppState.CurrentState 'PBStateThemeSelector' '1 must not open Help from Theme Selector mode'
             $Core.EnqueueSyntheticKey([ConsoleKeyInfo]::new([Char]27, [ConsoleKey]::Escape, $false, $false, $false))
             $Core.Logic(0.033)
             Assert-Equal $Core.AppState.CurrentState 'PBStateMainPlayer' 'Escape closes Theme Selector'
 
-            # START TRACK -> ENTER VISUALIZER -> VERIFY F1 IGNORED IN VISUALIZER
+            # START TRACK -> ENTER VISUALIZER -> VERIFY 1 IGNORED IN VISUALIZER
             $Core.PlayTrack($Core.Playlist.SelectIndex(0))
             $Core.EnqueueSyntheticKey([ConsoleKeyInfo]::new([Char]'v', [ConsoleKey]::V, $false, $false, $false))
             $Core.Logic(0.033)
             Assert-Equal $Core.AppState.CurrentState 'PBStateVisualizer' 'V opens Visualizer'
-            $Core.EnqueueSyntheticKey([ConsoleKeyInfo]::new([Char]0, [ConsoleKey]::F1, $false, $false, $false))
+            $Core.EnqueueSyntheticKey([ConsoleKeyInfo]::new([Char]'1', [ConsoleKey]::D1, $false, $false, $false))
             $Core.Logic(0.033)
-            Assert-Equal $Core.AppState.CurrentState 'PBStateVisualizer' 'F1 must not open Help from Visualizer mode'
+            Assert-Equal $Core.AppState.CurrentState 'PBStateVisualizer' '1 must not open Help from Visualizer mode'
             $Core.EnqueueSyntheticKey([ConsoleKeyInfo]::new([Char]'v', [ConsoleKey]::V, $false, $false, $false))
             $Core.Logic(0.033)
             Assert-Equal $Core.AppState.CurrentState 'PBStateMainPlayer' 'V returns to MainPlayer'
@@ -2086,10 +2086,10 @@ Export-ModuleMember -Function 'New-BurntToastNotification', 'Remove-BTNotificati
             $Core.Logic(0.033)
             Assert-True $Core.Playlist.ShuffleEnabled 'H must still toggle Shuffle On'
 
-            # 4. F1 OPENS TABBED HELP MODAL IN MAINPLAYER, TABS & SCROLL & RESIZE & CLOSE
-            $Core.EnqueueSyntheticKey([ConsoleKeyInfo]::new([Char]0, [ConsoleKey]::F1, $false, $false, $false))
+            # 4. 1 OPENS TABBED HELP MODAL IN MAINPLAYER, TABS & SCROLL & RESIZE & CLOSE
+            $Core.EnqueueSyntheticKey([ConsoleKeyInfo]::new([Char]'1', [ConsoleKey]::D1, $false, $false, $false))
             $Core.Logic(0.033)
-            Assert-Equal $Core.AppState.CurrentState 'PBStateHelp' 'F1 must open PBStateHelp from MainPlayer'
+            Assert-Equal $Core.AppState.CurrentState 'PBStateHelp' '1 must open PBStateHelp from MainPlayer'
             Assert-True ($Core.HelpModal -IS [UITabContainer]) 'HelpModal must inherit UITabContainer'
             Assert-Equal $Core.HelpModal.TabGroup.Tabs.Count 7 'HelpModal must expose 7 tabs'
             Assert-Equal $Core.HelpModal.TabGroup.Tabs[0].LabelText 'Global' 'Tab 0 must be Global'
@@ -2180,17 +2180,17 @@ Export-ModuleMember -Function 'New-BurntToastNotification', 'Remove-BTNotificati
             $Core.Logic(0.033)
             Assert-Equal $Core.AppState.CurrentState 'PBStateHelp' 'Restoring >= 80x24 resumes PBStateHelp'
 
-            # ESC CLOSES HELP; F1 REOPENS AND F1 AGAIN CLOSES HELP
+            # ESC CLOSES HELP; 1 REOPENS AND 1 AGAIN CLOSES HELP
             $Core.EnqueueSyntheticKey([ConsoleKeyInfo]::new([Char]27, [ConsoleKey]::Escape, $false, $false, $false))
             $Core.Logic(0.033)
             Assert-Equal $Core.AppState.CurrentState 'PBStateMainPlayer' 'Esc closes Help back to MainPlayer'
 
-            $Core.EnqueueSyntheticKey([ConsoleKeyInfo]::new([Char]0, [ConsoleKey]::F1, $false, $false, $false))
+            $Core.EnqueueSyntheticKey([ConsoleKeyInfo]::new([Char]'1', [ConsoleKey]::D1, $false, $false, $false))
             $Core.Logic(0.033)
-            Assert-Equal $Core.AppState.CurrentState 'PBStateHelp' 'F1 reopens Help'
-            $Core.EnqueueSyntheticKey([ConsoleKeyInfo]::new([Char]0, [ConsoleKey]::F1, $false, $false, $false))
+            Assert-Equal $Core.AppState.CurrentState 'PBStateHelp' '1 reopens Help'
+            $Core.EnqueueSyntheticKey([ConsoleKeyInfo]::new([Char]'1', [ConsoleKey]::D1, $false, $false, $false))
             $Core.Logic(0.033)
-            Assert-Equal $Core.AppState.CurrentState 'PBStateMainPlayer' 'F1 inside Help closes back to MainPlayer'
+            Assert-Equal $Core.AppState.CurrentState 'PBStateMainPlayer' '1 inside Help closes back to MainPlayer'
 
             $Core.Cleanup()
         } Finally {
@@ -2561,7 +2561,7 @@ Export-ModuleMember -Function 'New-BurntToastNotification', 'Remove-BTNotificati
         }
     }
 
-    & $InvokeCase -Name 'End-to-End Loopback Podcast Mode (F2 Toggle, Stream vs Download, Fullscreen, Modals)' -Body {
+    & $InvokeCase -Name 'End-to-End Loopback Podcast Mode (2 Toggle, Stream vs Download, Fullscreen, Modals)' -Body {
         [String]$MediaTemp = Join-Path ([Path]::GetTempPath()) "PSBoombox_PodE2E_Media_$([Guid]::NewGuid().ToString('N'))"
         [String]$WavFile   = Join-Path $MediaTemp 'ep_source.wav'
         [String]$LocalWav  = Join-Path $MediaTemp 'local_song.wav'
@@ -2671,27 +2671,27 @@ Export-ModuleMember -Function 'New-BurntToastNotification', 'Remove-BTNotificati
             $Core.Logic(0.016)
             Assert-Equal $Core.AppState.CurrentState 'PBStateMainPlayer' 'Starts in PBStateMainPlayer'
 
-            # G STILL OPENS DIRECTORY PROMPT; F2 SWITCHES TO PODCAST MODE
+            # G STILL OPENS DIRECTORY PROMPT; 2 SWITCHES TO PODCAST MODE
             $Core.EnqueueSyntheticKey([ConsoleKeyInfo]::new([Char]'g', [ConsoleKey]::G, $false, $false, $false))
             $Core.Logic(0.033)
             Assert-Equal $Core.AppState.CurrentState 'PBStateDirectoryPrompt' 'G must open DirectoryPrompt'
             $Core.EnqueueSyntheticKey([ConsoleKeyInfo]::new([Char]27, [ConsoleKey]::Escape, $false, $false, $false))
             $Core.Logic(0.033)
 
-            $Core.EnqueueSyntheticKey([ConsoleKeyInfo]::new([Char]0, [ConsoleKey]::F2, $false, $false, $false))
+            $Core.EnqueueSyntheticKey([ConsoleKeyInfo]::new([Char]'2', [ConsoleKey]::D2, $false, $false, $false))
             $Core.Logic(0.033)
-            Assert-Equal $Core.AppState.CurrentState 'PBStatePodcastPlayer' 'F2 must switch to PBStatePodcastPlayer'
+            Assert-Equal $Core.AppState.CurrentState 'PBStatePodcastPlayer' '2 must switch to PBStatePodcastPlayer'
 
-            # L WITH ZERO SUBSCRIPTIONS REPORTS EMPTY SORT STATUS; F3 OPTIONS SETS CUSTOM PODCAST DOWNLOAD DIRECTORY AND PERSISTS TO CONFIG.JSON
+            # L WITH ZERO SUBSCRIPTIONS REPORTS EMPTY SORT STATUS; 3 OPTIONS SETS CUSTOM PODCAST DOWNLOAD DIRECTORY AND PERSISTS TO CONFIG.JSON
             [String]$CustomPodDl = Join-Path $MediaTemp 'MyPodcasts'
             $Core.EnqueueSyntheticKey([ConsoleKeyInfo]::new([Char]'l', [ConsoleKey]::L, $false, $false, $false))
             $Core.Logic(0.033)
             Assert-Equal $Core.AppState.CurrentState 'PBStatePodcastPlayer' 'Pressing L must stay in PBStatePodcastPlayer'
             Assert-True ($Core.FooterPanel.StatusLabel.UserData.Contains('No subscribed podcasts to sort.')) 'Pressing L with zero subscriptions must report empty sort status'
 
-            $Core.EnqueueSyntheticKey([ConsoleKeyInfo]::new([Char]0, [ConsoleKey]::F3, $false, $false, $false))
+            $Core.EnqueueSyntheticKey([ConsoleKeyInfo]::new([Char]'3', [ConsoleKey]::D3, $false, $false, $false))
             $Core.Logic(0.033)
-            Assert-Equal $Core.AppState.CurrentState 'PBStateOptions' 'F3 must open Options modal from PBStatePodcastPlayer'
+            Assert-Equal $Core.AppState.CurrentState 'PBStateOptions' '3 must open Options modal from PBStatePodcastPlayer'
             $Core.EnqueueSyntheticKey([ConsoleKeyInfo]::new([Char]0, [ConsoleKey]::UpArrow, $false, $false, $false))
             $Core.EnqueueSyntheticKey([ConsoleKeyInfo]::new([Char]0, [ConsoleKey]::RightArrow, $false, $false, $false))
             $Core.EnqueueSyntheticKey([ConsoleKeyInfo]::new([Char]9, [ConsoleKey]::Tab, $false, $false, $false))
@@ -2701,7 +2701,7 @@ Export-ModuleMember -Function 'New-BurntToastNotification', 'Remove-BTNotificati
             $Core.OptionsModal.DownloadDirInput.SetTextAndMoveEnd($CustomPodDl)
             $Core.EnqueueSyntheticKey([ConsoleKeyInfo]::new([Char]13, [ConsoleKey]::Enter, $false, $false, $false))
             $Core.Logic(0.033)
-            Assert-Equal $Core.AppState.CurrentState 'PBStatePodcastPlayer' 'Saving Podcast Download Folder via F3 Options returns to PBStatePodcastPlayer'
+            Assert-Equal $Core.AppState.CurrentState 'PBStatePodcastPlayer' 'Saving Podcast Download Folder via 3 Options returns to PBStatePodcastPlayer'
             Assert-Equal ($Core.ConfigService.GetResolvedPodcastDownloadDirectory()) ([Path]::GetFullPath($CustomPodDl)) 'Custom folder must take effect immediately'
 
             # A SUBSCRIBES VIA LOOPBACK RSS FEED URL
@@ -2767,27 +2767,27 @@ Export-ModuleMember -Function 'New-BurntToastNotification', 'Remove-BTNotificati
             $Core.Logic(0.033)
             Assert-True ($Core.ArtworkRenderer.HasRenderedGraphics) 'Resumed Fullscreen view must re-render podcast artwork'
 
-            # F2 CYCLES PODCAST -> RADIO -> MAIN PLAYER WITH SEAMLESS PLAYBACK CONTINUITY
+            # 2 CYCLES PODCAST -> RADIO -> MAIN PLAYER WITH SEAMLESS PLAYBACK CONTINUITY
             $Core.EnqueueSyntheticKey([ConsoleKeyInfo]::new([Char]27, [ConsoleKey]::Escape, $false, $false, $false))
             $Core.Logic(0.033)
             Assert-Equal $Core.AppState.CurrentState 'PBStatePodcastPlayer' 'Esc from Fullscreen returns to PBStatePodcastPlayer'
             Assert-False $Core.PodcastPanelsSyncDirty 'Returning to Podcast Mode must keep PodcastPanelsSyncDirty false'
 
-            $Core.EnqueueSyntheticKey([ConsoleKeyInfo]::new([Char]0, [ConsoleKey]::F2, $false, $false, $false))
+            $Core.EnqueueSyntheticKey([ConsoleKeyInfo]::new([Char]'2', [ConsoleKey]::D2, $false, $false, $false))
             $Core.Logic(0.033)
-            Assert-Equal $Core.AppState.CurrentState 'PBStateRadioPlayer' 'F2 from PodcastPlayer switches to PBStateRadioPlayer without blocking'
+            Assert-Equal $Core.AppState.CurrentState 'PBStateRadioPlayer' '2 from PodcastPlayer switches to PBStateRadioPlayer without blocking'
             Assert-True ($Core.MediaPlayer.IsPlaying()) 'Local podcast audio must continue playing across Radio Mode toggle'
 
-            $Core.EnqueueSyntheticKey([ConsoleKeyInfo]::new([Char]0, [ConsoleKey]::F2, $false, $false, $false))
+            $Core.EnqueueSyntheticKey([ConsoleKeyInfo]::new([Char]'2', [ConsoleKey]::D2, $false, $false, $false))
             $Core.Logic(0.033)
-            Assert-Equal $Core.AppState.CurrentState 'PBStateMainPlayer' 'F2 from RadioPlayer returns to MainPlayer'
-            Assert-True ($Core.MediaPlayer.IsPlaying()) 'Audio must continue playing seamlessly across F2 mode toggle'
+            Assert-Equal $Core.AppState.CurrentState 'PBStateMainPlayer' '2 from RadioPlayer returns to MainPlayer'
+            Assert-True ($Core.MediaPlayer.IsPlaying()) 'Audio must continue playing seamlessly across 2 mode toggle'
 
             # DELETE DOWNLOADED LOCAL FILE WITHOUT UNSUBSCRIBING, THEN TEST DIRECT HTTP STREAMING
-            $Core.EnqueueSyntheticKey([ConsoleKeyInfo]::new([Char]0, [ConsoleKey]::F2, $false, $false, $false))
+            $Core.EnqueueSyntheticKey([ConsoleKeyInfo]::new([Char]'2', [ConsoleKey]::D2, $false, $false, $false))
             $Core.Logic(0.033)
-            Assert-Equal $Core.AppState.CurrentState 'PBStatePodcastPlayer' 'F2 returns cleanly to PBStatePodcastPlayer without dirty sync'
-            Assert-False $Core.PodcastPanelsSyncDirty 'F2 re-entry without podcast data mutations must keep PodcastPanelsSyncDirty false'
+            Assert-Equal $Core.AppState.CurrentState 'PBStatePodcastPlayer' '2 returns cleanly to PBStatePodcastPlayer without dirty sync'
+            Assert-False $Core.PodcastPanelsSyncDirty '2 re-entry without podcast data mutations must keep PodcastPanelsSyncDirty false'
             $Core.EnqueueSyntheticKey([ConsoleKeyInfo]::new([Char]0, [ConsoleKey]::Delete, $false, $false, $false))
             $Core.Logic(0.033)
             Assert-False ($Core.PodcastService.Subscriptions[0].Episodes[0].IsDownloaded()) 'Delete in Episodes pane must remove local file'
@@ -3138,7 +3138,7 @@ Export-ModuleMember -Function 'New-BurntToastNotification', 'Remove-BTNotificati
             $null = $RetSvc.ToggleEpisodePlayed($EpUnplayedOld)
             Assert-Equal $EpUnplayedOld.CompletedUtc '' 'Toggling episode back to unplayed must clear CompletedUtc'
 
-            # 4. END-TO-END OPTIONS MODAL: F3 MAIN/PODCAST, CANCEL REVERT, INVALID PATH, RELOCATION PROMPT (MOVE / LEAVE), & STARTUP REFRESH
+            # 4. END-TO-END OPTIONS MODAL: 3 MAIN/PODCAST, CANCEL REVERT, INVALID PATH, RELOCATION PROMPT (MOVE / LEAVE), & STARTUP REFRESH
             [String]$E2ECfgDir  = Join-Path $OptRoot 'E2ECfg'
             [String]$E2EMedia   = Join-Path $OptRoot 'E2EMedia'
             [String]$DlDirA     = Join-Path $OptRoot 'PodsA'
@@ -3159,9 +3159,9 @@ Export-ModuleMember -Function 'New-BurntToastNotification', 'Remove-BTNotificati
             Assert-Equal $OptCore.AppState.CurrentState 'PBStateMainPlayer' 'OptCore must start in PBStateMainPlayer'
 
             # CANCEL / ESC REVERTS UNSAVED CHANGES
-            $OptCore.EnqueueSyntheticKey([ConsoleKeyInfo]::new([Char]0, [ConsoleKey]::F3, $false, $false, $false))
+            $OptCore.EnqueueSyntheticKey([ConsoleKeyInfo]::new([Char]'3', [ConsoleKey]::D3, $false, $false, $false))
             $OptCore.Logic(0.033)
-            Assert-Equal $OptCore.AppState.CurrentState 'PBStateOptions' 'F3 opens Options'
+            Assert-Equal $OptCore.AppState.CurrentState 'PBStateOptions' '3 opens Options'
             $OptCore.EnqueueSyntheticKey([ConsoleKeyInfo]::new([Char]' ', [ConsoleKey]::Spacebar, $false, $false, $false))
             $OptCore.EnqueueSyntheticKey([ConsoleKeyInfo]::new([Char]27, [ConsoleKey]::Escape, $false, $false, $false))
             $OptCore.Logic(0.033)
@@ -3169,7 +3169,7 @@ Export-ModuleMember -Function 'New-BurntToastNotification', 'Remove-BTNotificati
             Assert-False $OptCore.ConfigService.BurntToastEnabled 'Esc must not persist checkbox edits'
 
             # SAVE INVALID PATH SHOWS INLINE ERROR WITHOUT CLOSING; BUFFER TOO SMALL SUSPEND/RESUME
-            $OptCore.EnqueueSyntheticKey([ConsoleKeyInfo]::new([Char]0, [ConsoleKey]::F3, $false, $false, $false))
+            $OptCore.EnqueueSyntheticKey([ConsoleKeyInfo]::new([Char]'3', [ConsoleKey]::D3, $false, $false, $false))
             $OptCore.Logic(0.033)
             $OptCore.EnqueueSyntheticKey([ConsoleKeyInfo]::new([Char]0, [ConsoleKey]::UpArrow, $false, $false, $false))
             $OptCore.EnqueueSyntheticKey([ConsoleKeyInfo]::new([Char]0, [ConsoleKey]::RightArrow, $false, $false, $false))
@@ -3226,11 +3226,11 @@ Export-ModuleMember -Function 'New-BurntToastNotification', 'Remove-BTNotificati
             $OptCore.StartPodcastEpisodePlayback($RelEp, $EpPathA, $true)
             Assert-True ($OptCore.MediaPlayer.IsPlaying()) 'Managed episode must play from DlDirA before relocation'
 
-            $OptCore.EnqueueSyntheticKey([ConsoleKeyInfo]::new([Char]0, [ConsoleKey]::F2, $false, $false, $false))
+            $OptCore.EnqueueSyntheticKey([ConsoleKeyInfo]::new([Char]'2', [ConsoleKey]::D2, $false, $false, $false))
             $OptCore.Logic(0.033)
-            Assert-Equal $OptCore.AppState.CurrentState 'PBStatePodcastPlayer' 'F2 switches to PodcastPlayer'
+            Assert-Equal $OptCore.AppState.CurrentState 'PBStatePodcastPlayer' '2 switches to PodcastPlayer'
 
-            $OptCore.EnqueueSyntheticKey([ConsoleKeyInfo]::new([Char]0, [ConsoleKey]::F3, $false, $false, $false))
+            $OptCore.EnqueueSyntheticKey([ConsoleKeyInfo]::new([Char]'3', [ConsoleKey]::D3, $false, $false, $false))
             $OptCore.Logic(0.033)
             $OptCore.EnqueueSyntheticKey([ConsoleKeyInfo]::new([Char]0, [ConsoleKey]::UpArrow, $false, $false, $false))
             $OptCore.EnqueueSyntheticKey([ConsoleKeyInfo]::new([Char]0, [ConsoleKey]::RightArrow, $false, $false, $false))
@@ -3264,7 +3264,7 @@ Export-ModuleMember -Function 'New-BurntToastNotification', 'Remove-BTNotificati
             Assert-True ([File]::Exists($UnrelatedPathA)) 'Unrelated file in DlDirA must remain untouched'
 
             # CHANGE TO DLDIRC -> LEAVE ORPHANED
-            $OptCore.EnqueueSyntheticKey([ConsoleKeyInfo]::new([Char]0, [ConsoleKey]::F3, $false, $false, $false))
+            $OptCore.EnqueueSyntheticKey([ConsoleKeyInfo]::new([Char]'3', [ConsoleKey]::D3, $false, $false, $false))
             $OptCore.Logic(0.033)
             $OptCore.EnqueueSyntheticKey([ConsoleKeyInfo]::new([Char]0, [ConsoleKey]::UpArrow, $false, $false, $false))
             $OptCore.EnqueueSyntheticKey([ConsoleKeyInfo]::new([Char]0, [ConsoleKey]::RightArrow, $false, $false, $false))
@@ -3297,13 +3297,13 @@ Export-ModuleMember -Function 'New-BurntToastNotification', 'Remove-BTNotificati
             $null = $OptCore.PodcastService.Save()
             $OptCore.SyncPodcastPanelsFromState($RelFeed.Id)
 
-            # IN MUSIC MODE (F2 THROUGH RADIO -> PBSTATEMAINPLAYER), L MUST DO NOTHING
-            $OptCore.EnqueueSyntheticKey([ConsoleKeyInfo]::new([Char]0, [ConsoleKey]::F2, $false, $false, $false))
+            # IN MUSIC MODE (2 THROUGH RADIO -> PBSTATEMAINPLAYER), L MUST DO NOTHING
+            $OptCore.EnqueueSyntheticKey([ConsoleKeyInfo]::new([Char]'2', [ConsoleKey]::D2, $false, $false, $false))
             $OptCore.Logic(0.033)
-            Assert-Equal $OptCore.AppState.CurrentState 'PBStateRadioPlayer' 'F2 switches from Podcast Mode to Radio Mode without blocking'
-            $OptCore.EnqueueSyntheticKey([ConsoleKeyInfo]::new([Char]0, [ConsoleKey]::F2, $false, $false, $false))
+            Assert-Equal $OptCore.AppState.CurrentState 'PBStateRadioPlayer' '2 switches from Podcast Mode to Radio Mode without blocking'
+            $OptCore.EnqueueSyntheticKey([ConsoleKeyInfo]::new([Char]'2', [ConsoleKey]::D2, $false, $false, $false))
             $OptCore.Logic(0.033)
-            Assert-Equal $OptCore.AppState.CurrentState 'PBStateMainPlayer' 'F2 switches back to Music Mode'
+            Assert-Equal $OptCore.AppState.CurrentState 'PBStateMainPlayer' '2 switches back to Music Mode'
             $OptCore.FooterPanel.SetStatus('Music Mode Idle')
             $OptCore.EnqueueSyntheticKey([ConsoleKeyInfo]::new([Char]'l', [ConsoleKey]::L, $false, $false, $false))
             $OptCore.Logic(0.033)
@@ -3311,10 +3311,10 @@ Export-ModuleMember -Function 'New-BurntToastNotification', 'Remove-BTNotificati
             Assert-Equal $OptCore.PodcastService.Subscriptions[0].Title 'Reloc Show' 'L in Music Mode must not sort podcast subscriptions'
             Assert-True ($OptCore.FooterPanel.StatusLabel.UserData.Contains('Music Mode Idle')) 'L in Music Mode must not alter footer status'
 
-            # IN PODCAST MODE (F2 -> PBSTATEPODCASTPLAYER), L SORTS A->Z CASE-INSENSITIVELY, KEEPS SELECTION, AND PERSISTS
-            $OptCore.EnqueueSyntheticKey([ConsoleKeyInfo]::new([Char]0, [ConsoleKey]::F2, $false, $false, $false))
+            # IN PODCAST MODE (2 -> PBSTATEPODCASTPLAYER), L SORTS A->Z CASE-INSENSITIVELY, KEEPS SELECTION, AND PERSISTS
+            $OptCore.EnqueueSyntheticKey([ConsoleKeyInfo]::new([Char]'2', [ConsoleKey]::D2, $false, $false, $false))
             $OptCore.Logic(0.033)
-            Assert-Equal $OptCore.AppState.CurrentState 'PBStatePodcastPlayer' 'F2 switches to Podcast Mode'
+            Assert-Equal $OptCore.AppState.CurrentState 'PBStatePodcastPlayer' '2 switches to Podcast Mode'
             $OptCore.EnqueueSyntheticKey([ConsoleKeyInfo]::new([Char]'l', [ConsoleKey]::L, $false, $false, $false))
             $OptCore.Logic(0.033)
             Assert-Equal $OptCore.PodcastService.Subscriptions[0].Title 'alpha cast' 'First sorted podcast must be alpha cast (case-insensitive A->Z)'
@@ -3422,7 +3422,7 @@ Export-ModuleMember -Function 'New-BurntToastNotification', 'Remove-BTNotificati
         }
     }
 
-    & $InvokeCase -Name 'Prompt Before Quitting (Default Enabled, F3 General Toggle, Multi-State Intercept)' -Body {
+    & $InvokeCase -Name 'Prompt Before Quitting (Default Enabled, 3 General Toggle, Multi-State Intercept)' -Body {
         [String]$QuitRoot  = Join-Path ([Path]::GetTempPath()) "PSBoombox_QuitPrompt_$([Guid]::NewGuid().ToString('N'))"
         [String]$QuitCfg   = Join-Path $QuitRoot 'Cfg'
         [String]$QuitMedia = Join-Path $QuitRoot 'Media'
@@ -3470,9 +3470,9 @@ Export-ModuleMember -Function 'New-BurntToastNotification', 'Remove-BTNotificati
             Assert-True $Core.IsRunning 'IsRunning must stay true after cancelling quit'
 
             # PODCAST MODE INTERCEPT + N CANCEL
-            $Core.EnqueueSyntheticKey([ConsoleKeyInfo]::new([Char]0, [ConsoleKey]::F2, $false, $false, $false))
+            $Core.EnqueueSyntheticKey([ConsoleKeyInfo]::new([Char]'2', [ConsoleKey]::D2, $false, $false, $false))
             $Core.Logic(0.033)
-            Assert-Equal $Core.AppState.CurrentState 'PBStatePodcastPlayer' 'F2 opens Podcast Mode'
+            Assert-Equal $Core.AppState.CurrentState 'PBStatePodcastPlayer' '2 opens Podcast Mode'
             $Core.EnqueueSyntheticKey([ConsoleKeyInfo]::new([Char]'q', [ConsoleKey]::Q, $false, $false, $false))
             $Core.Logic(0.033)
             Assert-Equal $Core.AppState.CurrentState 'PBStateQuitConfirm' 'Q in Podcast Mode opens PBStateQuitConfirm'
@@ -3480,10 +3480,10 @@ Export-ModuleMember -Function 'New-BurntToastNotification', 'Remove-BTNotificati
             $Core.Logic(0.033)
             Assert-Equal $Core.AppState.CurrentState 'PBStatePodcastPlayer' 'Pressing N cancels back to PBStatePodcastPlayer'
 
-            # CYCLE THROUGH RADIO MODE VIA F2 EVEN WITHOUT PLAYLIST, VERIFY Q/N CANCEL IN RADIO MODE, THEN F2 TO MAIN
-            $Core.EnqueueSyntheticKey([ConsoleKeyInfo]::new([Char]0, [ConsoleKey]::F2, $false, $false, $false))
+            # CYCLE THROUGH RADIO MODE VIA 2 EVEN WITHOUT PLAYLIST, VERIFY Q/N CANCEL IN RADIO MODE, THEN 2 TO MAIN
+            $Core.EnqueueSyntheticKey([ConsoleKeyInfo]::new([Char]'2', [ConsoleKey]::D2, $false, $false, $false))
             $Core.Logic(0.033)
-            Assert-Equal $Core.AppState.CurrentState 'PBStateRadioPlayer' 'F2 opens Radio Mode from Podcast Mode'
+            Assert-Equal $Core.AppState.CurrentState 'PBStateRadioPlayer' '2 opens Radio Mode from Podcast Mode'
             $Core.EnqueueSyntheticKey([ConsoleKeyInfo]::new([Char]'q', [ConsoleKey]::Q, $false, $false, $false))
             $Core.Logic(0.033)
             Assert-Equal $Core.AppState.CurrentState 'PBStateQuitConfirm' 'Q in Radio Mode opens PBStateQuitConfirm'
@@ -3492,7 +3492,7 @@ Export-ModuleMember -Function 'New-BurntToastNotification', 'Remove-BTNotificati
             Assert-Equal $Core.AppState.CurrentState 'PBStateRadioPlayer' 'Pressing N cancels back to PBStateRadioPlayer'
 
             # BACK TO MAIN MODE, START PLAYBACK, VISUALIZER INTERCEPT + ESC CANCEL + BUFFER TOO SMALL RESUME
-            $Core.EnqueueSyntheticKey([ConsoleKeyInfo]::new([Char]0, [ConsoleKey]::F2, $false, $false, $false))
+            $Core.EnqueueSyntheticKey([ConsoleKeyInfo]::new([Char]'2', [ConsoleKey]::D2, $false, $false, $false))
             $Core.Logic(0.033)
             $Core.PlayTrack($Core.Playlist.SelectIndex(0))
             $Core.EnqueueSyntheticKey([ConsoleKeyInfo]::new([Char]'v', [ConsoleKey]::V, $false, $false, $false))
@@ -3529,11 +3529,11 @@ Export-ModuleMember -Function 'New-BurntToastNotification', 'Remove-BTNotificati
             Assert-False $Core.IsRunning 'IsRunning must be false after confirming quit'
             $Core.Cleanup()
 
-            # 3. DISABLE PROMPT BEFORE QUITTING VIA F3 OPTIONS -> GENERAL TAB -> IMMEDIATE QUIT ON Q
+            # 3. DISABLE PROMPT BEFORE QUITTING VIA 3 OPTIONS -> GENERAL TAB -> IMMEDIATE QUIT ON Q
             [BoomboxCore]$BypassCore = [BoomboxCore]::new($QuitMedia, '')
             $BypassCore.InitializeStates()
             $BypassCore.Logic(0.016)
-            $BypassCore.EnqueueSyntheticKey([ConsoleKeyInfo]::new([Char]0, [ConsoleKey]::F3, $false, $false, $false))
+            $BypassCore.EnqueueSyntheticKey([ConsoleKeyInfo]::new([Char]'3', [ConsoleKey]::D3, $false, $false, $false))
             $BypassCore.Logic(0.033)
             Assert-True ($BypassCore.OptionsModal.PromptToQuitCheckbox.IsChecked()) 'PromptToQuitCheckbox must open checked by default'
             $BypassCore.EnqueueSyntheticKey([ConsoleKeyInfo]::new([Char]9, [ConsoleKey]::Tab, $false, $false, $false))
@@ -3989,7 +3989,7 @@ Export-ModuleMember -Function 'New-BurntToastNotification', 'Remove-BTNotificati
         }
     }
 
-    & $InvokeCase -Name 'Radio Mode FSM (3-Way F2, Playlist Prompt, Decoupling, On-Air Badge, and Options Warning)' -Body {
+    & $InvokeCase -Name 'Radio Mode FSM (3-Way 2, Playlist Prompt, Decoupling, On-Air Badge, and Options Warning)' -Body {
         [String]$FsmRoot    = Join-Path ([Path]::GetTempPath()) "PSBoombox_RadioFsmTest_$([Guid]::NewGuid().ToString('N'))"
         [String]$FsmCfgDir  = Join-Path $FsmRoot 'Config'
         [String]$FsmMedia   = Join-Path $FsmRoot 'Media'
@@ -4018,14 +4018,14 @@ Export-ModuleMember -Function 'New-BurntToastNotification', 'Remove-BTNotificati
             Assert-Equal $Core.AppState.CurrentState 'PBStateMainPlayer' 'Must start in PBStateMainPlayer'
             Assert-Equal $Core.RadioService.Playlist.RepeatMode ([RepeatMode]::Playlist) 'Radio playlist must default to Repeat All (Playlist)'
 
-            # 1. F2 CYCLES MAIN -> PODCAST -> RADIO -> MAIN SMOOTHLY EVEN WITH NO PLAYLIST (NO SOFTLOCK)
-            $Core.EnqueueSyntheticKey([ConsoleKeyInfo]::new([Char]0, [ConsoleKey]::F2, $false, $false, $false))
+            # 1. 2 CYCLES MAIN -> PODCAST -> RADIO -> MAIN SMOOTHLY EVEN WITH NO PLAYLIST (NO SOFTLOCK)
+            $Core.EnqueueSyntheticKey([ConsoleKeyInfo]::new([Char]'2', [ConsoleKey]::D2, $false, $false, $false))
             $Core.Logic(0.033)
-            Assert-Equal $Core.AppState.CurrentState 'PBStatePodcastPlayer' 'F2 from Main opens Podcast Mode'
+            Assert-Equal $Core.AppState.CurrentState 'PBStatePodcastPlayer' '2 from Main opens Podcast Mode'
 
-            $Core.EnqueueSyntheticKey([ConsoleKeyInfo]::new([Char]0, [ConsoleKey]::F2, $false, $false, $false))
+            $Core.EnqueueSyntheticKey([ConsoleKeyInfo]::new([Char]'2', [ConsoleKey]::D2, $false, $false, $false))
             $Core.Logic(0.033)
-            Assert-Equal $Core.AppState.CurrentState 'PBStateRadioPlayer' 'F2 into Radio without playlist must enter PBStateRadioPlayer directly'
+            Assert-Equal $Core.AppState.CurrentState 'PBStateRadioPlayer' '2 into Radio without playlist must enter PBStateRadioPlayer directly'
             Assert-True ($Core.FooterPanel.StatusLabel.UserData.Contains('Load Playlist')) 'Empty Radio Mode must show hint to use O or Load Playlist button'
 
             # ATTEMPTING TO GO ON-AIR WITHOUT PLAYLIST SETS LASTERROR AND SURFACES IT IN BROADCAST INFO
@@ -4035,14 +4035,14 @@ Export-ModuleMember -Function 'New-BurntToastNotification', 'Remove-BTNotificati
             Assert-True ($EmptyErrStats.LastError.Length -GT 0) 'GetBroadcastStats().LastError must capture failure reason'
             Assert-True ($Core.RadioBroadcastPanel.GetStatLineByPrefix('Error  :').StartsWith('Error  :')) 'Broadcast Info list must surface Error row on Go On-Air failure'
 
-            $Core.EnqueueSyntheticKey([ConsoleKeyInfo]::new([Char]0, [ConsoleKey]::F2, $false, $false, $false))
+            $Core.EnqueueSyntheticKey([ConsoleKeyInfo]::new([Char]'2', [ConsoleKey]::D2, $false, $false, $false))
             $Core.Logic(0.033)
-            Assert-Equal $Core.AppState.CurrentState 'PBStateMainPlayer' 'F2 from empty Radio Mode must cycle cleanly back to MainPlayer (no softlock)'
+            Assert-Equal $Core.AppState.CurrentState 'PBStateMainPlayer' '2 from empty Radio Mode must cycle cleanly back to MainPlayer (no softlock)'
 
             # 2. ENTER RADIO MODE, PRESS O TO OPEN PLAYLIST PROMPT, ESC RETURNS TO RADIO MODE, THEN LOAD PLAYLIST VIA O
-            $Core.EnqueueSyntheticKey([ConsoleKeyInfo]::new([Char]0, [ConsoleKey]::F2, $false, $false, $false))
+            $Core.EnqueueSyntheticKey([ConsoleKeyInfo]::new([Char]'2', [ConsoleKey]::D2, $false, $false, $false))
             $Core.Logic(0.033)
-            $Core.EnqueueSyntheticKey([ConsoleKeyInfo]::new([Char]0, [ConsoleKey]::F2, $false, $false, $false))
+            $Core.EnqueueSyntheticKey([ConsoleKeyInfo]::new([Char]'2', [ConsoleKey]::D2, $false, $false, $false))
             $Core.Logic(0.033)
             Assert-Equal $Core.AppState.CurrentState 'PBStateRadioPlayer' 'Re-entering Radio Mode stays in PBStateRadioPlayer'
 
@@ -4089,7 +4089,7 @@ Export-ModuleMember -Function 'New-BurntToastNotification', 'Remove-BTNotificati
             Assert-Equal $Core.RadioEqualizerPanel.Title 'Equalizer' 'RadioEqualizerPanel title must be Equalizer'
             Assert-Equal $Core.RadioEqualizerPanel.StatusLineLabel.RawText '' 'RadioEqualizerPanel top row must not show superfluous EQ summary text after buttons'
 
-            # USE DYNAMIC PORT VIA F3 OPTIONS SAVE WHILE OFF-AIR, THEN PRESS B TO GO ON-AIR
+            # USE DYNAMIC PORT VIA 3 OPTIONS SAVE WHILE OFF-AIR, THEN PRESS B TO GO ON-AIR
             $Core.ConfigService.RadioPort = 8765
             $Core.EnqueueSyntheticKey([ConsoleKeyInfo]::new([Char]'b', [ConsoleKey]::B, $false, $false, $false))
             $Core.Logic(0.033)
@@ -4137,10 +4137,10 @@ Export-ModuleMember -Function 'New-BurntToastNotification', 'Remove-BTNotificati
             $Core.Logic(0.033)
             Assert-Equal $Core.RadioBroadcastPanel.ActiveIndex 10 'LeftArrow from StatsList must return focus to ToggleBroadcastButton'
 
-            # 4. MODIFYING RADIO SETTINGS VIA F3 OPTIONS MID-STREAM MUST NOT RESTART BROADCAST
-            $Core.EnqueueSyntheticKey([ConsoleKeyInfo]::new([Char]0, [ConsoleKey]::F3, $false, $false, $false))
+            # 4. MODIFYING RADIO SETTINGS VIA 3 OPTIONS MID-STREAM MUST NOT RESTART BROADCAST
+            $Core.EnqueueSyntheticKey([ConsoleKeyInfo]::new([Char]'3', [ConsoleKey]::D3, $false, $false, $false))
             $Core.Logic(0.033)
-            Assert-Equal $Core.AppState.CurrentState 'PBStateOptions' 'F3 from Radio Mode must open Options modal'
+            Assert-Equal $Core.AppState.CurrentState 'PBStateOptions' '3 from Radio Mode must open Options modal'
             $Core.OptionsModal.SelectTab(2, [Context]::new(@{ [SMState]::ContextBoomboxCore = $Core }))
 
             # VERIFY EVERY RADIO OPTION OCCUPIES ITS OWN DEDICATED ROW ABOVE ERROR/SAVE
@@ -4168,10 +4168,10 @@ Export-ModuleMember -Function 'New-BurntToastNotification', 'Remove-BTNotificati
             Assert-True $Core.RadioService.HasPendingConfigRestart 'CheckConfigDrift must flag manual broadcast restart needed'
             Assert-True ($Core.FooterPanel.StatusLabel.UserData.Contains('restart broadcast')) 'Footer must warn user to restart broadcast manually'
 
-            # 5. SWITCH TO MUSIC MODE (F2): PLAY LOCAL MEDIA WHILE RADIO BROADCAST CONTINUES AND SHOWS [ON AIR: N]
-            $Core.EnqueueSyntheticKey([ConsoleKeyInfo]::new([Char]0, [ConsoleKey]::F2, $false, $false, $false))
+            # 5. SWITCH TO MUSIC MODE (2): PLAY LOCAL MEDIA WHILE RADIO BROADCAST CONTINUES AND SHOWS [ON AIR: N]
+            $Core.EnqueueSyntheticKey([ConsoleKeyInfo]::new([Char]'2', [ConsoleKey]::D2, $false, $false, $false))
             $Core.Logic(0.033)
-            Assert-Equal $Core.AppState.CurrentState 'PBStateMainPlayer' 'F2 from Radio Mode completes cycle to MainPlayer'
+            Assert-Equal $Core.AppState.CurrentState 'PBStateMainPlayer' '2 from Radio Mode completes cycle to MainPlayer'
             Assert-True ($Core.RadioService.IsOnAir()) 'Radio broadcast must keep running in background in Music Mode'
             Assert-True ($Core.PlaybackPanel.CurrentRenderedTitle.Contains('[ON AIR:')) "Music Mode header must display [ON AIR: N] indicator, got '$($Core.PlaybackPanel.CurrentRenderedTitle)'"
 
@@ -5706,8 +5706,7 @@ Export-ModuleMember -Function 'New-BurntToastNotification', 'Remove-BTNotificati
         }
     }
 
-    & $InvokeCase -Name 'AppCore Key Normalization and Non-Windows 1/2/3 vs Windows F1/F2/F3 Hotkeys' -Body {
-        [Object]$PrevFnOv  = [PBConfigService]::UseFunctionKeysOverride
+    & $InvokeCase -Name 'AppCore Key Normalization and Universal 1/2/3 Hotkeys' -Body {
         [String]$TmpRoot   = Join-Path ([Path]::GetTempPath()) "PSBoombox_HotkeyTest_$([Guid]::NewGuid().ToString('N'))"
         [String]$CfgDir    = Join-Path $TmpRoot 'Cfg'
         [String]$MediaDir  = Join-Path $TmpRoot 'Media'
@@ -5733,93 +5732,87 @@ Export-ModuleMember -Function 'New-BurntToastNotification', 'Remove-BTNotificati
             Assert-Equal $NormMinus.Modifiers ([ConsoleModifiers]::Alt) 'NormalizeKeyInfo must preserve Alt modifier'
             Assert-Equal $PassThru.Key ([ConsoleKey]::A) 'Already-mapped ConsoleKey must pass through unchanged'
 
-            # 2. STATIC HOTKEY PREDICATES FOR WINDOWS (F1/F2/F3) VS NON-WINDOWS (1/2/3)
-            [ConsoleKeyInfo]$KeyF1    = [ConsoleKeyInfo]::new([Char]0, [ConsoleKey]::F1, $false, $false, $false)
-            [ConsoleKeyInfo]$KeyF2    = [ConsoleKeyInfo]::new([Char]0, [ConsoleKey]::F2, $false, $false, $false)
-            [ConsoleKeyInfo]$KeyF3    = [ConsoleKeyInfo]::new([Char]0, [ConsoleKey]::F3, $false, $false, $false)
-            [ConsoleKeyInfo]$KeyD1    = [ConsoleKeyInfo]::new([Char]'1', [ConsoleKey]::D1, $false, $false, $false)
-            [ConsoleKeyInfo]$KeyD2    = [ConsoleKeyInfo]::new([Char]'2', [ConsoleKey]::D2, $false, $false, $false)
-            [ConsoleKeyInfo]$KeyD3    = [ConsoleKeyInfo]::new([Char]'3', [ConsoleKey]::D3, $false, $false, $false)
-            [ConsoleKeyInfo]$KeyShD1  = [ConsoleKeyInfo]::new([Char]'!', [ConsoleKey]::D1, $true, $false, $false)
+            # 2. STATIC HOTKEY PREDICATES FOR UNIVERSAL TOP-ROW 1/2/3 (REJECTING F1/F2/F3, MODIFIERS, AND NUMPAD)
+            [ConsoleKeyInfo]$KeyF1     = [ConsoleKeyInfo]::new([Char]0, [ConsoleKey]::F1, $false, $false, $false)
+            [ConsoleKeyInfo]$KeyF2     = [ConsoleKeyInfo]::new([Char]0, [ConsoleKey]::F2, $false, $false, $false)
+            [ConsoleKeyInfo]$KeyF3     = [ConsoleKeyInfo]::new([Char]0, [ConsoleKey]::F3, $false, $false, $false)
+            [ConsoleKeyInfo]$KeyD1     = [ConsoleKeyInfo]::new([Char]'1', [ConsoleKey]::D1, $false, $false, $false)
+            [ConsoleKeyInfo]$KeyD2     = [ConsoleKeyInfo]::new([Char]'2', [ConsoleKey]::D2, $false, $false, $false)
+            [ConsoleKeyInfo]$KeyD3     = [ConsoleKeyInfo]::new([Char]'3', [ConsoleKey]::D3, $false, $false, $false)
+            [ConsoleKeyInfo]$KeyShD1   = [ConsoleKeyInfo]::new([Char]'!', [ConsoleKey]::D1, $true, $false, $false)
+            [ConsoleKeyInfo]$KeyNum1   = [ConsoleKeyInfo]::new([Char]'1', [ConsoleKey]::NumPad1, $false, $false, $false)
+            [ConsoleKeyInfo]$KeyNum2   = [ConsoleKeyInfo]::new([Char]'2', [ConsoleKey]::NumPad2, $false, $false, $false)
+            [ConsoleKeyInfo]$KeyNum3   = [ConsoleKeyInfo]::new([Char]'3', [ConsoleKey]::NumPad3, $false, $false, $false)
 
-            [PBConfigService]::UseFunctionKeysOverride = $true
-            Assert-True ([PBConfigService]::UseFunctionKeyHotkeys()) 'UseFunctionKeysOverride=$true must enable F-keys'
-            Assert-True ([PBConfigService]::IsHelpHotkey($KeyF1)) 'F1 must match IsHelpHotkey in Windows mode'
-            Assert-False ([PBConfigService]::IsHelpHotkey($KeyD1)) 'D1 must NOT match IsHelpHotkey in Windows mode'
-            Assert-True ([PBConfigService]::IsModeCycleHotkey($KeyF2)) 'F2 must match IsModeCycleHotkey in Windows mode'
-            Assert-False ([PBConfigService]::IsModeCycleHotkey($KeyD2)) 'D2 must NOT match IsModeCycleHotkey in Windows mode'
-            Assert-True ([PBConfigService]::IsOptionsHotkey($KeyF3)) 'F3 must match IsOptionsHotkey in Windows mode'
-            Assert-False ([PBConfigService]::IsOptionsHotkey($KeyD3)) 'D3 must NOT match IsOptionsHotkey in Windows mode'
-
-            [PBConfigService]::UseFunctionKeysOverride = $false
-            Assert-False ([PBConfigService]::UseFunctionKeyHotkeys()) 'UseFunctionKeysOverride=$false must enable 1/2/3 hotkeys'
-            Assert-True ([PBConfigService]::IsHelpHotkey($KeyD1)) 'D1 must match IsHelpHotkey in non-Windows mode'
-            Assert-False ([PBConfigService]::IsHelpHotkey($KeyF1)) 'F1 must NOT match IsHelpHotkey in non-Windows mode'
+            Assert-True ([PBConfigService]::IsHelpHotkey($KeyD1)) 'D1 must match IsHelpHotkey on all platforms'
+            Assert-False ([PBConfigService]::IsHelpHotkey($KeyF1)) 'F1 must NOT match IsHelpHotkey'
             Assert-False ([PBConfigService]::IsHelpHotkey($KeyShD1)) 'Shift+D1 must NOT match IsHelpHotkey'
-            Assert-True ([PBConfigService]::IsModeCycleHotkey($KeyD2)) 'D2 must match IsModeCycleHotkey in non-Windows mode'
-            Assert-False ([PBConfigService]::IsModeCycleHotkey($KeyF2)) 'F2 must NOT match IsModeCycleHotkey in non-Windows mode'
-            Assert-True ([PBConfigService]::IsOptionsHotkey($KeyD3)) 'D3 must match IsOptionsHotkey in non-Windows mode'
-            Assert-False ([PBConfigService]::IsOptionsHotkey($KeyF3)) 'F3 must NOT match IsOptionsHotkey in non-Windows mode'
+            Assert-False ([PBConfigService]::IsHelpHotkey($KeyNum1)) 'NumPad1 must NOT match IsHelpHotkey'
+            Assert-True ([PBConfigService]::IsModeCycleHotkey($KeyD2)) 'D2 must match IsModeCycleHotkey on all platforms'
+            Assert-False ([PBConfigService]::IsModeCycleHotkey($KeyF2)) 'F2 must NOT match IsModeCycleHotkey'
+            Assert-False ([PBConfigService]::IsModeCycleHotkey($KeyNum2)) 'NumPad2 must NOT match IsModeCycleHotkey'
+            Assert-True ([PBConfigService]::IsOptionsHotkey($KeyD3)) 'D3 must match IsOptionsHotkey on all platforms'
+            Assert-False ([PBConfigService]::IsOptionsHotkey($KeyF3)) 'F3 must NOT match IsOptionsHotkey'
+            Assert-False ([PBConfigService]::IsOptionsHotkey($KeyNum3)) 'NumPad3 must NOT match IsOptionsHotkey'
 
-            # 3. HEADLESS BOOMBOXCORE SIMULATION IN NON-WINDOWS (1/2/3) MODE
+            # 3. HEADLESS BOOMBOXCORE SIMULATION WITH UNIVERSAL 1/2/3 HOTKEYS
             [PBConfigService]::ConfigDirectoryOverride = $CfgDir
-            [BoomboxCore]$UnixCore = [BoomboxCore]::new($MediaDir, '')
-            $UnixCore.InitializeStates()
-            $UnixCore.Logic(0.016)
-            Assert-Equal $UnixCore.AppState.CurrentState 'PBStateMainPlayer' 'Non-Windows Core must start in MainPlayer'
+            [BoomboxCore]$HotkeyCore = [BoomboxCore]::new($MediaDir, '')
+            $HotkeyCore.InitializeStates()
+            $HotkeyCore.Logic(0.016)
+            Assert-Equal $HotkeyCore.AppState.CurrentState 'PBStateMainPlayer' 'HotkeyCore must start in MainPlayer'
 
             # VERIFY HELP MODAL LABELS RENDER 1/2/3 INSTEAD OF F1/F2/F3
-            [String]$GlobalHelpAnsi = $UnixCore.HelpModal.BuildActivePageContentAnsi()
-            Assert-False ($GlobalHelpAnsi.Contains('F1')) 'Non-Windows HelpModal must not display F1'
-            Assert-False ($GlobalHelpAnsi.Contains('F2')) 'Non-Windows HelpModal must not display F2'
-            Assert-False ($GlobalHelpAnsi.Contains('F3')) 'Non-Windows HelpModal must not display F3'
+            [String]$GlobalHelpAnsi = $HotkeyCore.HelpModal.BuildActivePageContentAnsi()
+            Assert-False ($GlobalHelpAnsi.Contains('F1')) 'HelpModal must not display F1'
+            Assert-False ($GlobalHelpAnsi.Contains('F2')) 'HelpModal must not display F2'
+            Assert-False ($GlobalHelpAnsi.Contains('F3')) 'HelpModal must not display F3'
 
             # F1 MUST NOT OPEN HELP; D1 MUST OPEN AND CLOSE HELP
-            $UnixCore.EnqueueSyntheticKey($KeyF1)
-            $UnixCore.Logic(0.033)
-            Assert-Equal $UnixCore.AppState.CurrentState 'PBStateMainPlayer' 'F1 must be ignored in non-Windows hotkey mode'
+            $HotkeyCore.EnqueueSyntheticKey($KeyF1)
+            $HotkeyCore.Logic(0.033)
+            Assert-Equal $HotkeyCore.AppState.CurrentState 'PBStateMainPlayer' 'F1 must be ignored'
 
-            $UnixCore.EnqueueSyntheticKey($KeyD1)
-            $UnixCore.Logic(0.033)
-            Assert-Equal $UnixCore.AppState.CurrentState 'PBStateHelp' 'D1 must open Help in non-Windows mode'
+            $HotkeyCore.EnqueueSyntheticKey($KeyD1)
+            $HotkeyCore.Logic(0.033)
+            Assert-Equal $HotkeyCore.AppState.CurrentState 'PBStateHelp' 'D1 must open Help'
 
-            $UnixCore.EnqueueSyntheticKey($KeyD1)
-            $UnixCore.Logic(0.033)
-            Assert-Equal $UnixCore.AppState.CurrentState 'PBStateMainPlayer' 'D1 inside Help must close back to MainPlayer'
+            $HotkeyCore.EnqueueSyntheticKey($KeyD1)
+            $HotkeyCore.Logic(0.033)
+            Assert-Equal $HotkeyCore.AppState.CurrentState 'PBStateMainPlayer' 'D1 inside Help must close back to MainPlayer'
 
             # D2 CYCLES MAIN -> PODCAST -> RADIO -> MAIN
-            $UnixCore.EnqueueSyntheticKey($KeyD2)
-            $UnixCore.Logic(0.033)
-            Assert-Equal $UnixCore.AppState.CurrentState 'PBStatePodcastPlayer' 'D2 must cycle Main -> Podcast in non-Windows mode'
-            $UnixCore.EnqueueSyntheticKey($KeyD2)
-            $UnixCore.Logic(0.033)
-            Assert-Equal $UnixCore.AppState.CurrentState 'PBStateRadioPlayer' 'D2 must cycle Podcast -> Radio in non-Windows mode'
-            $UnixCore.EnqueueSyntheticKey($KeyD2)
-            $UnixCore.Logic(0.033)
-            Assert-Equal $UnixCore.AppState.CurrentState 'PBStateMainPlayer' 'D2 must cycle Radio -> Main in non-Windows mode'
+            $HotkeyCore.EnqueueSyntheticKey($KeyD2)
+            $HotkeyCore.Logic(0.033)
+            Assert-Equal $HotkeyCore.AppState.CurrentState 'PBStatePodcastPlayer' 'D2 must cycle Main -> Podcast'
+            $HotkeyCore.EnqueueSyntheticKey($KeyD2)
+            $HotkeyCore.Logic(0.033)
+            Assert-Equal $HotkeyCore.AppState.CurrentState 'PBStateRadioPlayer' 'D2 must cycle Podcast -> Radio'
+            $HotkeyCore.EnqueueSyntheticKey($KeyD2)
+            $HotkeyCore.Logic(0.033)
+            Assert-Equal $HotkeyCore.AppState.CurrentState 'PBStateMainPlayer' 'D2 must cycle Radio -> Main'
 
             # D3 OPENS OPTIONS; TYPING '3' INSIDE FOCUSED TEXT INPUT MUST TYPE '3' (NOT CLOSE MODAL); D3 ON CHECKBOX CLOSES MODAL
-            $UnixCore.EnqueueSyntheticKey($KeyD3)
-            $UnixCore.Logic(0.033)
-            Assert-Equal $UnixCore.AppState.CurrentState 'PBStateOptions' 'D3 must open Options in non-Windows mode'
+            $HotkeyCore.EnqueueSyntheticKey($KeyD3)
+            $HotkeyCore.Logic(0.033)
+            Assert-Equal $HotkeyCore.AppState.CurrentState 'PBStateOptions' 'D3 must open Options'
 
-            [Context]$UnixCtx = [Context]::new(@{ [SMState]::ContextBoomboxCore = $UnixCore })
-            $UnixCore.OptionsModal.SelectTab(2, $UnixCtx)
-            $UnixCore.OptionsModal.FocusTarget('TabControl:2', $UnixCtx)
-            $UnixCore.OptionsModal.RadioPortInput.SetTextAndMoveEnd('800')
-            $UnixCore.EnqueueSyntheticKey($KeyD3)
-            $UnixCore.Logic(0.033)
-            Assert-Equal $UnixCore.AppState.CurrentState 'PBStateOptions' 'Pressing 3 while UITextInput is focused must NOT close Options modal'
-            Assert-Equal $UnixCore.OptionsModal.RadioPortInput.Text '8003' 'Pressing 3 while RadioPortInput is focused must append "3" to port'
+            [Context]$HotkeyCtx = [Context]::new(@{ [SMState]::ContextBoomboxCore = $HotkeyCore })
+            $HotkeyCore.OptionsModal.SelectTab(2, $HotkeyCtx)
+            $HotkeyCore.OptionsModal.FocusTarget('TabControl:2', $HotkeyCtx)
+            $HotkeyCore.OptionsModal.RadioPortInput.SetTextAndMoveEnd('800')
+            $HotkeyCore.EnqueueSyntheticKey($KeyD3)
+            $HotkeyCore.Logic(0.033)
+            Assert-Equal $HotkeyCore.AppState.CurrentState 'PBStateOptions' 'Pressing 3 while UITextInput is focused must NOT close Options modal'
+            Assert-Equal $HotkeyCore.OptionsModal.RadioPortInput.Text '8003' 'Pressing 3 while RadioPortInput is focused must append "3" to port'
 
-            $UnixCore.OptionsModal.SelectTab(0, $UnixCtx)
-            $UnixCore.EnqueueSyntheticKey($KeyD3)
-            $UnixCore.Logic(0.033)
-            Assert-Equal $UnixCore.AppState.CurrentState 'PBStateMainPlayer' 'Pressing D3 while non-text checkbox is focused must close Options modal'
+            $HotkeyCore.OptionsModal.SelectTab(0, $HotkeyCtx)
+            $HotkeyCore.EnqueueSyntheticKey($KeyD3)
+            $HotkeyCore.Logic(0.033)
+            Assert-Equal $HotkeyCore.AppState.CurrentState 'PBStateMainPlayer' 'Pressing D3 while non-text checkbox is focused must close Options modal'
 
-            $UnixCore.Cleanup()
+            $HotkeyCore.Cleanup()
         } Finally {
-            [PBConfigService]::UseFunctionKeysOverride = $PrevFnOv
             [PBConfigService]::ConfigDirectoryOverride = $PrevCfgOv
             If([Directory]::Exists($TmpRoot) -EQ $true) {
                 Remove-Item -Path $TmpRoot -Recurse -Force -ErrorAction SilentlyContinue

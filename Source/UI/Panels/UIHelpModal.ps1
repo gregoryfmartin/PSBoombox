@@ -53,10 +53,9 @@ Class UIHelpModal : UITabContainer {
         $this.SetupTitle('Help', [ColorLibrary]::BoomboxModalBorder)
         $this.SetBorderColor([ColorLibrary]::BoomboxModalBorder)
 
-        [Boolean]$UseFnKeys = [PBConfigService]::UseFunctionKeyHotkeys()
-        [String]$HelpKey    = ($UseFnKeys -EQ $true) ? 'F1' : '1'
-        [String]$ModeKey    = ($UseFnKeys -EQ $true) ? 'F2' : '2'
-        [String]$OptionsKey = ($UseFnKeys -EQ $true) ? 'F3' : '3'
+        [String]$HelpKey    = '1'
+        [String]$ModeKey    = '2'
+        [String]$OptionsKey = '3'
 
         $this.BuildHelpTab('Global', @(
             [UIHelpModal]::MakeShortcutRow($HelpKey, 'Open this Help dialog'),
