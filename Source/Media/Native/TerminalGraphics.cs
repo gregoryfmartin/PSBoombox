@@ -62,6 +62,101 @@ namespace PSBoombox {
         );
     }
 
+    internal static class UnixTerminalNative {
+        internal const int STDIN_FILENO = 0;
+        internal const int STDOUT_FILENO = 1;
+        internal const int TCSANOW = 0;
+        internal const short POLLIN = 0x0001;
+        internal const int EINTR = 4;
+        internal const int TermiosBufferSize = 128;
+
+        [StructLayout(LayoutKind.Sequential)]
+        internal struct PollFd {
+            public int fd;
+            public short events;
+            public short revents;
+        }
+
+        private static class LinuxNative {
+            [DllImport("libc", SetLastError = true)]
+            internal static extern int isatty(int fd);
+
+            [DllImport("libc", SetLastError = true)]
+            internal static extern int tcgetattr(int fd, [Out] byte[] termios_p);
+
+            [DllImport("libc", SetLastError = true)]
+            internal static extern int tcsetattr(int fd, int optional_actions, [In] byte[] termios_p);
+
+            [DllImport("libc", SetLastError = true)]
+            internal static extern void cfmakeraw([In, Out] byte[] termios_p);
+
+            [DllImport("libc", SetLastError = true)]
+            internal static extern int poll(ref PollFd fds, UIntPtr nfds, int timeout);
+
+            [DllImport("libc", SetLastError = true)]
+            internal static extern IntPtr read(int fd, [Out] byte[] buf, UIntPtr count);
+        }
+
+        private static class MacOsNative {
+            [DllImport("/usr/lib/libSystem.dylib", SetLastError = true)]
+            internal static extern int isatty(int fd);
+
+            [DllImport("/usr/lib/libSystem.dylib", SetLastError = true)]
+            internal static extern int tcgetattr(int fd, [Out] byte[] termios_p);
+
+            [DllImport("/usr/lib/libSystem.dylib", SetLastError = true)]
+            internal static extern int tcsetattr(int fd, int optional_actions, [In] byte[] termios_p);
+
+            [DllImport("/usr/lib/libSystem.dylib", SetLastError = true)]
+            internal static extern void cfmakeraw([In, Out] byte[] termios_p);
+
+            [DllImport("/usr/lib/libSystem.dylib", SetLastError = true)]
+            internal static extern int poll(ref PollFd fds, uint nfds, int timeout);
+
+            [DllImport("/usr/lib/libSystem.dylib", SetLastError = true)]
+            internal static extern IntPtr read(int fd, [Out] byte[] buf, UIntPtr count);
+        }
+
+        internal static bool IsATty(int fd) {
+            return RuntimeInformation.IsOSPlatform(OSPlatform.OSX)
+                ? (MacOsNative.isatty(fd) == 1)
+                : (LinuxNative.isatty(fd) == 1);
+        }
+
+        internal static bool TcGetAttr(int fd, byte[] termiosBuf) {
+            return RuntimeInformation.IsOSPlatform(OSPlatform.OSX)
+                ? (MacOsNative.tcgetattr(fd, termiosBuf) == 0)
+                : (LinuxNative.tcgetattr(fd, termiosBuf) == 0);
+        }
+
+        internal static bool TcSetAttr(int fd, int optionalActions, byte[] termiosBuf) {
+            return RuntimeInformation.IsOSPlatform(OSPlatform.OSX)
+                ? (MacOsNative.tcsetattr(fd, optionalActions, termiosBuf) == 0)
+                : (LinuxNative.tcsetattr(fd, optionalActions, termiosBuf) == 0);
+        }
+
+        internal static void CfMakeRaw(byte[] termiosBuf) {
+            if (RuntimeInformation.IsOSPlatform(OSPlatform.OSX)) {
+                MacOsNative.cfmakeraw(termiosBuf);
+            } else {
+                LinuxNative.cfmakeraw(termiosBuf);
+            }
+        }
+
+        internal static int Poll(ref PollFd pfd, int timeoutMs) {
+            return RuntimeInformation.IsOSPlatform(OSPlatform.OSX)
+                ? MacOsNative.poll(ref pfd, 1u, timeoutMs)
+                : LinuxNative.poll(ref pfd, (UIntPtr)1, timeoutMs);
+        }
+
+        internal static int Read(int fd, byte[] buf, int count) {
+            IntPtr rc = RuntimeInformation.IsOSPlatform(OSPlatform.OSX)
+                ? MacOsNative.read(fd, buf, (UIntPtr)count)
+                : LinuxNative.read(fd, buf, (UIntPtr)count);
+            return unchecked((int)rc.ToInt64());
+        }
+    }
+
     public sealed class TerminalGraphicsCapabilities {
         public string Protocol { get; set; }
         public int CellWidthPx { get; set; }
@@ -253,19 +348,42 @@ namespace PSBoombox {
         }
 
         private static TerminalGraphicsCapabilities ProbeCapabilitiesUnix(TerminalGraphicsCapabilities fallback) {
-            string savedMode;
-            if (!RunStty(new string[] { "-g" }, out savedMode)) {
-                return fallback;
-            }
-            savedMode = savedMode.Trim();
-            if (string.IsNullOrEmpty(savedMode)) {
+            if (!UnixTerminalNative.IsATty(UnixTerminalNative.STDIN_FILENO) ||
+                !UnixTerminalNative.IsATty(UnixTerminalNative.STDOUT_FILENO)) {
                 return fallback;
             }
 
+            byte[] origTermios = new byte[UnixTerminalNative.TermiosBufferSize];
+            if (!UnixTerminalNative.TcGetAttr(UnixTerminalNative.STDIN_FILENO, origTermios)) {
+                return fallback;
+            }
+
+            byte[] rawTermios = new byte[UnixTerminalNative.TermiosBufferSize];
+            Buffer.BlockCopy(origTermios, 0, rawTermios, 0, UnixTerminalNative.TermiosBufferSize);
+            UnixTerminalNative.CfMakeRaw(rawTermios);
+
+            bool rawApplied = false;
             try {
-                string ignored;
-                if (!RunStty(new string[] { "raw", "-echo", "min", "0", "time", "2" }, out ignored)) {
+                if (!UnixTerminalNative.TcSetAttr(UnixTerminalNative.STDIN_FILENO, UnixTerminalNative.TCSANOW, rawTermios)) {
                     return fallback;
+                }
+                rawApplied = true;
+
+                byte[] readBuf = new byte[256];
+                for (int drainIter = 0; drainIter < 16; drainIter++) {
+                    UnixTerminalNative.PollFd drainPfd = new UnixTerminalNative.PollFd {
+                        fd = UnixTerminalNative.STDIN_FILENO,
+                        events = UnixTerminalNative.POLLIN
+                    };
+                    if (UnixTerminalNative.Poll(ref drainPfd, 0) > 0 &&
+                        (drainPfd.revents & UnixTerminalNative.POLLIN) != 0) {
+                        int drained = UnixTerminalNative.Read(UnixTerminalNative.STDIN_FILENO, readBuf, readBuf.Length);
+                        if (drained <= 0) {
+                            break;
+                        }
+                    } else {
+                        break;
+                    }
                 }
 
                 Stream outStream = Console.OpenStandardOutput();
@@ -273,64 +391,57 @@ namespace PSBoombox {
                 outStream.Write(probeBytes, 0, probeBytes.Length);
                 outStream.Flush();
 
-                Stream inStream = Console.OpenStandardInput();
-                byte[] readBuf = new byte[256];
+                const int ProbeTimeoutMs = 250;
                 StringBuilder sb = new StringBuilder(256);
                 Stopwatch sw = Stopwatch.StartNew();
                 bool sawDa1 = false;
 
-                while (sw.ElapsedMilliseconds < 250 && !sawDa1) {
-                    int n = inStream.Read(readBuf, 0, readBuf.Length);
+                while (!sawDa1) {
+                    int remainingMs = ProbeTimeoutMs - (int)sw.ElapsedMilliseconds;
+                    if (remainingMs <= 0) {
+                        break;
+                    }
+
+                    UnixTerminalNative.PollFd pfd = new UnixTerminalNative.PollFd {
+                        fd = UnixTerminalNative.STDIN_FILENO,
+                        events = UnixTerminalNative.POLLIN
+                    };
+                    int pollRc = UnixTerminalNative.Poll(ref pfd, remainingMs);
+                    if (pollRc < 0) {
+                        if (Marshal.GetLastWin32Error() == UnixTerminalNative.EINTR) {
+                            continue;
+                        }
+                        break;
+                    }
+                    if (pollRc == 0) {
+                        break;
+                    }
+                    if ((pfd.revents & UnixTerminalNative.POLLIN) == 0) {
+                        break;
+                    }
+
+                    int n = UnixTerminalNative.Read(UnixTerminalNative.STDIN_FILENO, readBuf, readBuf.Length);
                     if (n > 0) {
                         for (int i = 0; i < n; i++) {
-                            char ch = (char)readBuf[i];
-                            sb.Append(ch);
-                            if (ch == 'c' && sb.ToString().Contains("\x1b[?")) {
-                                sawDa1 = true;
-                            }
+                            sb.Append((char)readBuf[i]);
                         }
+                        string current = sb.ToString();
+                        int daIdx = current.IndexOf("\x1b[?", StringComparison.Ordinal);
+                        if (daIdx >= 0 && current.IndexOf('c', daIdx + 3) >= 0) {
+                            sawDa1 = true;
+                        }
+                    } else if (n < 0 && Marshal.GetLastWin32Error() == UnixTerminalNative.EINTR) {
+                        continue;
                     } else {
-                        if (sw.ElapsedMilliseconds >= 180) {
-                            break;
-                        }
-                        Thread.Sleep(5);
+                        break;
                     }
                 }
 
                 return ParseProbeResponse(sb.ToString());
             } finally {
-                string restoreIgnored;
-                RunStty(new string[] { savedMode }, out restoreIgnored);
-            }
-        }
-
-        private static bool RunStty(string[] args, out string stdout) {
-            stdout = string.Empty;
-            try {
-                ProcessStartInfo psi = new ProcessStartInfo {
-                    FileName = "stty",
-                    UseShellExecute = false,
-                    RedirectStandardInput = false,
-                    RedirectStandardOutput = true,
-                    RedirectStandardError = true,
-                    CreateNoWindow = true
-                };
-                for (int i = 0; i < args.Length; i++) {
-                    psi.ArgumentList.Add(args[i]);
+                if (rawApplied) {
+                    UnixTerminalNative.TcSetAttr(UnixTerminalNative.STDIN_FILENO, UnixTerminalNative.TCSANOW, origTermios);
                 }
-                using (Process proc = Process.Start(psi)) {
-                    if (proc == null) {
-                        return false;
-                    }
-                    stdout = proc.StandardOutput.ReadToEnd();
-                    if (!proc.WaitForExit(1000)) {
-                        try { proc.Kill(); } catch { }
-                        return false;
-                    }
-                    return proc.ExitCode == 0;
-                }
-            } catch {
-                return false;
             }
         }
     }

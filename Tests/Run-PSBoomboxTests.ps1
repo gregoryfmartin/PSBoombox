@@ -2529,6 +2529,20 @@ Export-ModuleMember -Function 'New-BurntToastNotification', 'Remove-BTNotificati
             [Object]$FbCaps = [MMEqualizerEngineNative]::ParseTerminalGraphicsProbeForTest("`e[?61;6;7;21c")
             Assert-Equal $FbCaps.Protocol 'HalfBlock' 'Terminal without KGP or Sixel must fall back to HalfBlock'
 
+            [System.Diagnostics.Stopwatch]$ProbeSw = [System.Diagnostics.Stopwatch]::StartNew()
+            [Object]$HeadlessProbeCaps             = [MMEqualizerEngineNative]::ProbeTerminalGraphics()
+            $ProbeSw.Stop()
+            Assert-True ($null -NE $HeadlessProbeCaps) 'ProbeTerminalGraphics must return a non-null capabilities object'
+            Assert-Equal $HeadlessProbeCaps.Protocol 'HalfBlock' 'ProbeTerminalGraphics must return HalfBlock in redirected test harness'
+            Assert-True ($ProbeSw.ElapsedMilliseconds -LT 500) 'ProbeTerminalGraphics must complete promptly without blocking on stdin'
+
+            [String]$TermGraphicsSource = [File]::ReadAllText((Join-Path (Split-Path $PSScriptRoot -Parent) 'Source/Media/Native/TerminalGraphics.cs'))
+            Assert-False ($TermGraphicsSource.Contains('RunStty')) 'Unix terminal probe must not spawn stty subprocesses'
+            Assert-True ($TermGraphicsSource.Contains('tcgetattr')) 'Unix terminal probe must save attributes via POSIX tcgetattr'
+            Assert-True ($TermGraphicsSource.Contains('cfmakeraw')) 'Unix terminal probe must enter raw mode via POSIX cfmakeraw'
+            Assert-True ($TermGraphicsSource.Contains('tcsetattr')) 'Unix terminal probe must restore attributes via POSIX tcsetattr'
+            Assert-True ($TermGraphicsSource.Contains('poll(')) 'Unix terminal probe must bound stdin waits with POSIX poll()'
+
             # REGRESSION TEST: PROBED CAPABILITIES MUST PROPAGATE INTO ARTWORKRENDERER ON INITIALIZESTATES
             [BoomboxCore]$ProbeCore = [BoomboxCore]::new((Get-Location).Path, '')
             Try {
