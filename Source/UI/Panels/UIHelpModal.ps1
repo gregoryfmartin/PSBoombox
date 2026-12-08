@@ -85,6 +85,7 @@ Class UIHelpModal : UITabContainer {
             [UIHelpModal]::MakeIndentedShortcutRow('Enter', 'Open folder, load playlist, or play track'),
             [UIHelpModal]::MakeIndentedShortcutRow('Backspace', 'Navigate to parent directory'),
             [UIHelpModal]::MakeIndentedShortcutRow('A', 'Add selected file or folder tracks to playlist'),
+            [UIHelpModal]::MakeIndentedShortcutRow('B', 'Open selected playlist file in Radio Mode'),
             [UIHelpModal]::MakeBlankRow(),
             [UIHelpModal]::MakeHeaderRow('Playlist Pane'),
             [UIHelpModal]::MakeIndentedShortcutRow('Enter', 'Play selected track'),

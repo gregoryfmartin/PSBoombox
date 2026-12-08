@@ -4198,6 +4198,71 @@ Export-ModuleMember -Function 'New-BurntToastNotification', 'Remove-BTNotificati
             Assert-True ($Core.RadioBroadcastPanel.GetStatLineByPrefix('List   :').StartsWith('List   :')) 'Broadcast Info list must keep List row alongside Note row'
             Assert-True (($Core.RadioBroadcastPanel.StatsList.DrawCoordinates.Row.Value + $Core.RadioBroadcastPanel.StatsList.VisibleItemCount - 1) -LT $Core.RadioBroadcastPanel.ToggleBroadcastButton.DrawCoordinates.Row.Value) 'Broadcast Info StatsList rows must sit strictly above action buttons'
 
+            # 6. B HOTKEY IN DIRECTORY BROWSER OPENS PLAYLIST DIRECTLY IN RADIO MODE (AND NO-OPS ON NON-PLAYLIST / EMPTY PLAYLIST)
+            Assert-Equal $Core.AppState.CurrentState 'PBStateMainPlayer' 'MainPlayer must be active before Directory B test'
+
+            [String]$RadioM3u2 = Join-Path $FsmMedia 'station2.m3u'
+            [String]$EmptyM3u  = Join-Path $FsmMedia 'empty.m3u'
+            [File]::WriteAllText($RadioM3u2, "$($RadioWav2)`r`n$($RadioWav1)`r`n", [System.Text.Encoding]::UTF8)
+            [File]::WriteAllText($EmptyM3u, "# empty playlist`r`n", [System.Text.Encoding]::UTF8)
+            $Core.NavigateDirectory($FsmMedia)
+            [Context]$MainCtx = [Context]::new(@{ [SMState]::ContextBoomboxCore = $Core })
+            $Core.SetFocusZone([BoomboxFocusZone]::DirectoryBrowser, $MainCtx)
+
+            [Int]$WavItemIdx = -1
+            [Int]$M3u2ItemIdx = -1
+            [Int]$EmptyItemIdx = -1
+            [Int]$M3u1ItemIdx = -1
+            For([Int]$EntryIdx = 0; $EntryIdx -LT $Core.DirectoryService.Entries.Count; $EntryIdx++) {
+                [MMDirectoryEntry]$DirItem = $Core.DirectoryService.Entries[$EntryIdx]
+                If($DirItem.Name -EQ 'local_song.wav') {
+                    $WavItemIdx = $EntryIdx
+                } Elseif($DirItem.Name -EQ 'station2.m3u') {
+                    $M3u2ItemIdx = $EntryIdx
+                } Elseif($DirItem.Name -EQ 'empty.m3u') {
+                    $EmptyItemIdx = $EntryIdx
+                } Elseif($DirItem.Name -EQ 'station.m3u') {
+                    $M3u1ItemIdx = $EntryIdx
+                }
+            }
+
+            Assert-True ($WavItemIdx -GE 0 -AND $M3u2ItemIdx -GE 0 -AND $EmptyItemIdx -GE 0 -AND $M3u1ItemIdx -GE 0) 'DirectoryService must list test media and playlists'
+
+            # NON-PLAYLIST ENTRY -> STAY IN MAINPLAYER WITH STATUS PROMPT
+            $Core.DirectoryPanel.DirectoryList.SelectIndex($WavItemIdx)
+            $Core.EnqueueSyntheticKey([ConsoleKeyInfo]::new([Char]'b', [ConsoleKey]::B, $false, $false, $false))
+            $Core.Logic(0.033)
+            Assert-Equal $Core.AppState.CurrentState 'PBStateMainPlayer' 'B on an audio file must stay in PBStateMainPlayer'
+            Assert-True ($Core.FooterPanel.StatusLabel.UserData.Contains('Select a playlist file')) 'B on a non-playlist entry must prompt to select a playlist file'
+
+            # EMPTY PLAYLIST -> STAY IN MAINPLAYER AND KEEP PRIOR RADIO PLAYLIST INTACT
+            $Core.DirectoryPanel.DirectoryList.SelectIndex($EmptyItemIdx)
+            $Core.EnqueueSyntheticKey([ConsoleKeyInfo]::new([Char]'b', [ConsoleKey]::B, $false, $false, $false))
+            $Core.Logic(0.033)
+            Assert-Equal $Core.AppState.CurrentState 'PBStateMainPlayer' 'B on an empty playlist must stay in PBStateMainPlayer'
+            Assert-Equal $Core.RadioService.LoadedPlaylistName 'station' 'Failed B load must preserve existing Radio playlist'
+
+            # VALID PLAYLIST -> LOAD IN RADIO SERVICE, SYNC EQUAL-COUNT PANEL, SWITCH TO RADIO MODE, AND KEEP LOCAL PLAYBACK PLAYING
+            $Core.DirectoryPanel.DirectoryList.SelectIndex($M3u2ItemIdx)
+            $Core.EnqueueSyntheticKey([ConsoleKeyInfo]::new([Char]'b', [ConsoleKey]::B, $false, $false, $false))
+            $Core.Logic(0.033)
+            Assert-Equal $Core.AppState.CurrentState 'PBStateRadioPlayer' 'B on a playlist file must immediately switch to PBStateRadioPlayer'
+            Assert-Equal $Core.RadioService.LoadedPlaylistName 'station2' 'B must load selected playlist into RadioService'
+            Assert-Equal $Core.RadioService.Playlist.Tracks.Count 2 'Radio playlist loaded via B must contain 2 tracks'
+            Assert-True ($Core.RadioPlaylistPanel.PlaylistList.Items[0].LabelText.Contains('radio_two.wav')) 'RadioPlaylistPanel must refresh even when replacing equal-length playlist'
+            Assert-True ($Core.MediaPlayer.IsPlaying()) 'Local playback must continue uninterrupted when switching to Radio Mode via B'
+
+            # PLAIN ENTER ON A PLAYLIST IN DIRECTORY BROWSER STILL LOADS INTO LOCAL MEDIA MODE
+            $Core.EnqueueSyntheticKey([ConsoleKeyInfo]::new([Char]'2', [ConsoleKey]::D2, $false, $false, $false))
+            $Core.Logic(0.033)
+            Assert-Equal $Core.AppState.CurrentState 'PBStateMainPlayer' '2 returns to MainPlayer'
+            $Core.SetFocusZone([BoomboxFocusZone]::DirectoryBrowser, $MainCtx)
+            $Core.DirectoryPanel.DirectoryList.SelectIndex($M3u1ItemIdx)
+            $Core.EnqueueSyntheticKey([ConsoleKeyInfo]::new([Char]13, [ConsoleKey]::Enter, $false, $false, $false))
+            $Core.Logic(0.033)
+            Assert-Equal $Core.AppState.CurrentState 'PBStateMainPlayer' 'Enter on a playlist file must keep PBStateMainPlayer active'
+            Assert-Equal $Core.Playlist.Tracks.Count 2 'Enter must still load playlist into Local Media Playlist'
+
             $Core.Cleanup()
         } Finally {
             [PBConfigService]::ConfigDirectoryOverride = $PrevCfgOv

@@ -1120,6 +1120,7 @@ Class BoomboxCore : AppCore {
             [SMTransition]::new('PBStateInit', 'BufferTooSmall', 'PBStateBufferTooSmall'),
             [SMTransition]::new('PBStateInit', 'FatalError', 'PBStateShutdown'),
             [SMTransition]::new('PBStateMainPlayer', 'OpenPodcastMode', 'PBStatePodcastPlayer'),
+            [SMTransition]::new('PBStateMainPlayer', 'OpenRadioMode', 'PBStateRadioPlayer'),
             [SMTransition]::new('PBStatePodcastPlayer', 'ClosePodcastMode', 'PBStateMainPlayer'),
             [SMTransition]::new('PBStatePodcastPlayer', 'OpenRadioMode', 'PBStateRadioPlayer'),
             [SMTransition]::new('PBStateRadioPlayer', 'OpenMainPlayer', 'PBStateMainPlayer'),
@@ -1997,6 +1998,28 @@ Class BoomboxCore : AppCore {
         } Else {
             $this.FooterPanel.SetError($this.DirectoryService.LastError)
         }
+    }
+
+    [Boolean]OpenSelectedDirectoryPlaylistInRadioMode(
+        [Context]$Context
+    ) {
+        [MMDirectoryEntry]$Entry = $this.DirectoryPanel.GetSelectedEntry()
+
+        If(($null -EQ $Entry) -OR ($Entry.EntryType -NE [DirectoryEntryType]::PlaylistFile)) {
+            $this.FooterPanel.SetStatus('Select a playlist file (.m3u, .m3u8, .pls, .wpl) to open in Radio Mode.')
+
+            Return $false
+        }
+
+        If($this.RadioService.LoadPlaylist($Entry.FullPath) -EQ $false) {
+            Return $false
+        }
+
+        $this.SyncRadioPanelsFromState()
+        $this.RadioPlaylistPanel.SyncFromPlaylist($this.RadioService.Playlist, 0)
+        $this.AppState.Trigger('OpenRadioMode', $Context)
+
+        Return $true
     }
 
     [Void]AddSelectedDirectoryTrackToPlaylist() {

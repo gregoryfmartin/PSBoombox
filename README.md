@@ -257,7 +257,7 @@ The `Left` or `Right` arrow keys will cycle between the active tab (highlighted 
 
 - Use `Up` / `Down` (`PageUp` / `PageDown` / `Home` / `End`) in the **Directory Browser** to highlight items.
 - Press `Enter` on `[DIR]` or `.. (Parent Directory)` (or `Backspace` anywhere in the Directory Browser) to change folders.
-- Press `Enter` on a playlist entry (`≡ Favorites.pls`) to load it into the **Playlist** pane.
+- Press `Enter` on a playlist entry (`≡ Favorites.pls`) to load it into the **Playlist** pane, or press `B` to open that playlist directly in **Radio Mode**.
 - Press `Enter` on an audio file (`♪ Midnight Drive.mp3`) to add it to the playlist (if not already queued) and start playback immediately.
 - Press `A` to append the highlighted audio file—or, when highlighted on a `[DIR]` folder, all top-level supported audio files inside that directory—to the playlist without interrupting playback.
 - Press `Tab` to move focus to the **Playlist** pane to play (`Enter`), reorder (`U`/`Shift+Up`, `J`/`Shift+Down`), remove (`Delete`/`X`), or clear (`C`) tracks.
@@ -503,7 +503,7 @@ Press `2` from Podcast Mode (second step of the 3-way `Local Media → Podcast �
 
 - **Decoupled Playback & Background Broadcasting**: Radio Mode runs on its own isolated playlist, gain/mute controls, and 10-band equalizer—leaving your local music and podcast playback untouched. Once you go **On-Air (`B`)**, you can switch back to Local Media or Podcast Mode (`2`) while the broadcast keeps streaming in the background (indicated by **`[ON AIR: N]`** in the top panel header).
 - **Icecast-Compatible AAC-ADTS HTTP Stream & Web Player**: Streams live AAC-ADTS audio (`96`, `128`, or `192` kbps) encoded natively via Media Foundation on Windows or `ffmpeg` on macOS/Linux at `http://<host>:<port><mount>` (default `/stream`), complete with `ICY` track metadata injection. When enabled, `http://<host>:<port>/` serves the built-in browser **Web Player**.
-- **Broadcast Info & Embedded Radio Equalizer**: Load any `.m3u`, `.m3u8`, `.pls`, or `.wpl` playlist with **`O`** (defaults to `Repeat: All`), monitor live status, stream/web URLs, throughput, buffer fill, listener peaks, and connected clients in the scrollable **Broadcast Info** pane, and shape the broadcast output live using the embedded 10-band **Radio Equalizer** *(persisted under `RadioEqualizer` in `config.json`)*.
+- **Broadcast Info & Embedded Radio Equalizer**: Load any `.m3u`, `.m3u8`, `.pls`, or `.wpl` playlist with **`O`** in Radio Mode (or press **`B`** on any playlist file in the Directory Browser to open it directly in Radio Mode; defaults to `Repeat: All`), monitor live status, stream/web URLs, throughput, buffer fill, listener peaks, and connected clients in the scrollable **Broadcast Info** pane, and shape the broadcast output live using the embedded 10-band **Radio Equalizer** *(persisted under `RadioEqualizer` in `config.json`)*.
 - *Note*: The standalone Equalizer (`E`) and Visualizer (`V`) modals are disabled inside Radio Mode because Radio Mode embeds its own live Equalizer.
 
 ---
@@ -607,6 +607,7 @@ PSBoombox stores all persisted application settings in a single centralized `con
 | `Enter` | Open folder, load playlist file, or add & play audio track |
 | `Backspace` | Navigate to parent directory |
 | `A` | Add highlighted audio file, or all top-level supported audio files in a highlighted `[DIR]` entry, to playlist |
+| `B` | Open highlighted playlist file directly in **Radio Mode** |
 
 ### Playlist Pane (`Tab` → Right Pane)
 

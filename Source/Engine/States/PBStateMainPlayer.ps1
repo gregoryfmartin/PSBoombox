@@ -232,6 +232,16 @@ Class PBStateMainPlayer : SMState {
                             Continue
                         }
 
+                        If($KeyInfo.Key -EQ [ConsoleKey]::B) {
+                            If($Core.OpenSelectedDirectoryPlaylistInRadioMode($Context) -EQ $true) {
+                                $DidTransition = $true
+
+                                Break
+                            }
+
+                            Continue
+                        }
+
                         $ChildKeys.Add($KeyInfo)
 
                         Continue
