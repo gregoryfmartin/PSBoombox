@@ -1868,7 +1868,6 @@ Class BoomboxCore : AppCore {
     [Void]ToggleEqualizer() {
         [Boolean]$Enabled = $this.EqualizerService.ToggleEnabled()
 
-        $this.EqualizerModal.InlineStatusOverride = ''
         $this.EqualizerModal.SyncFromService($this.EqualizerService)
         $this.FooterPanel.SetStatus(($Enabled -EQ $true) ? "Equalizer: On ($($this.EqualizerService.ActivePresetName))" : 'Equalizer: Off')
     }
@@ -1878,7 +1877,6 @@ Class BoomboxCore : AppCore {
     ) {
         [String]$NewPreset = $this.EqualizerService.CyclePreset($Direction)
 
-        $this.EqualizerModal.InlineStatusOverride = ''
         $this.EqualizerModal.SyncFromService($this.EqualizerService)
         $this.FooterPanel.SetStatus("Equalizer preset: $($NewPreset)")
     }
@@ -1888,7 +1886,6 @@ Class BoomboxCore : AppCore {
     ) {
         $this.EqualizerService.SetPreampDb($GainDb)
 
-        $this.EqualizerModal.InlineStatusOverride = ''
         $this.EqualizerModal.SyncFromService($this.EqualizerService)
         $this.FooterPanel.SetStatus("Equalizer Preamp: $($this.EqualizerService.PreampDb) dB (Custom)")
     }
@@ -1901,7 +1898,6 @@ Class BoomboxCore : AppCore {
 
         [String]$Label = [MMEqualizerService]::BandLabels[$BandIndex]
 
-        $this.EqualizerModal.InlineStatusOverride = ''
         $this.EqualizerModal.SyncFromService($this.EqualizerService)
         $this.FooterPanel.SetStatus("Equalizer $($Label) Hz: $($this.EqualizerService.BandGainsDb[$BandIndex]) dB (Custom)")
     }
@@ -1924,11 +1920,9 @@ Class BoomboxCore : AppCore {
         [Hashtable]$DelResult = $this.EqualizerService.DeleteUserPreset($this.EqualizerService.ActivePresetName)
 
         If($DelResult.Success -EQ $true) {
-            $this.EqualizerModal.SetInlineStatus($DelResult.Message, $false)
             $this.EqualizerModal.SyncFromService($this.EqualizerService)
             $this.FooterPanel.SetStatus($DelResult.Message)
         } Else {
-            $this.EqualizerModal.SetInlineStatus($DelResult.Message, $true)
             $this.FooterPanel.SetStatus($DelResult.Message)
         }
     }
@@ -1936,7 +1930,6 @@ Class BoomboxCore : AppCore {
     [Void]ResetEqualizerFlat() {
         $this.EqualizerService.ResetToFlat()
 
-        $this.EqualizerModal.InlineStatusOverride = ''
         $this.EqualizerModal.SyncFromService($this.EqualizerService)
         $this.FooterPanel.SetStatus('Equalizer reset to Flat')
     }

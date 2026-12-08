@@ -56,8 +56,7 @@ Class PBStateEqualizer : SMState {
             $Core.EqualizerModal.ClearInterior()
             Write-Host "$([ATControlSequences]::DrawOptimizeOff)" -NoNewline
 
-            $Core.EqualizerModal.InlineStatusOverride = ''
-            $Core.EqualizerModal.IsNamingPreset       = $false
+            $Core.EqualizerModal.IsNamingPreset = $false
             $Core.EqualizerModal.SyncFromService($Core.EqualizerService)
             $Core.EqualizerModal.Activate($Context)
             $Core.EqualizerModal.SetAllElementsDirty()

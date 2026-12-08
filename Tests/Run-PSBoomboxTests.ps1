@@ -2042,7 +2042,14 @@ Export-ModuleMember -Function 'New-BurntToastNotification', 'Remove-BTNotificati
             Assert-Equal $Core.PlaylistPanel.RightBottom.Row.Value 23 'PlaylistPanel must extend to row 23'
             Assert-Equal $Core.VisualizerCanvas.Height 23 'VisualizerCanvas must reclaim row to height 23'
             Assert-Equal $Core.VisualizerTrackLabel.DrawCoordinates.Row.Value 24 'VisualizerTrackLabel must sit at row 24'
-            Assert-Equal $Core.EqualizerModal.Height 15 'EqualizerModal height must shrink to 15'
+            Assert-Equal $Core.EqualizerModal.Height 16 'EqualizerModal height must be 16 for 11-row symmetric sliders'
+            Assert-True ($null -EQ $Core.EqualizerModal.PSObject.Properties['StatusLineLabel']) 'EqualizerModal must not expose redundant StatusLineLabel'
+            Assert-Equal $Core.EqualizerModal.PreampSlider.BarHeight 11 'EqualizerModal PreampSlider BarHeight must expand to 11'
+            Assert-Equal $Core.EqualizerModal.BandSliders[0].BarHeight 11 'EqualizerModal BandSliders BarHeight must expand to 11'
+            Assert-Equal $Core.EqualizerModal.DividerRuleLabel.DrawCoordinates.Row.Value ($Core.EqualizerModal.LeftTop.Row.Value + 2) 'EqualizerModal DividerRuleLabel must sit immediately below the top control row'
+            Assert-Equal $Core.EqualizerModal.PreampSlider.DrawCoordinates.Row.Value ($Core.EqualizerModal.LeftTop.Row.Value + 3) 'EqualizerModal sliders must start immediately below the divider row'
+            Assert-Equal $Core.EqualizerModal.PresetNameInput.DrawCoordinates.Row.Value ($Core.EqualizerModal.LeftTop.Row.Value + 1) 'EqualizerModal inline preset naming must overlay the top control row'
+            Assert-True (($Core.EqualizerModal.PreampSlider.DrawCoordinates.Row.Value + $Core.EqualizerModal.PreampSlider.BarHeight + 1) -LT $Core.EqualizerModal.RightBottom.Row.Value) 'EqualizerModal bottom slider labels must fit inside modal border'
             Assert-Equal $Core.ThemeModal.Height 14 'ThemeModal height must shrink to 14'
 
             # 2. CLEAN NON-INSTRUCTIONAL FOOTER STATUS ON EQUALIZER / THEMES & 1 IGNORED OUTSIDE MAIN

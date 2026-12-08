@@ -23,7 +23,6 @@ Class UIEqualizerModal : UIPanel {
     [UIButton]$DeletePresetButton
     [UIButton]$FlatButton
     [UIButton]$CloseButton
-    [UILabel]$StatusLineLabel
     [UILabel]$DividerRuleLabel
     [UILabel]$SavePromptLabel
     [UITextInput]$PresetNameInput
@@ -35,7 +34,6 @@ Class UIEqualizerModal : UIPanel {
     [Boolean]$NamingRowClearDirty
     [Int]$LastFocusedSliderKey
     [Int]$NamingFocusSlot
-    [String]$InlineStatusOverride
     [ScriptBlock]$OnToggleEq
     [ScriptBlock]$OnCyclePreset
     [ScriptBlock]$OnPreampChanged
@@ -50,7 +48,7 @@ Class UIEqualizerModal : UIPanel {
         [Int]$LayoutHeight
     ) : base() {
         [Int]$ModalWidth  = [Math]::Clamp(($LayoutWidth - 2), 76, 78)
-        [Int]$ModalHeight = 15
+        [Int]$ModalHeight = 16
         [Int]$TopRow      = [Math]::Max(3, [Int][Math]::Floor(($LayoutHeight - $ModalHeight) / 2))
         [Int]$LeftCol     = [Math]::Max(2, [Int][Math]::Floor(($LayoutWidth - $ModalWidth) / 2))
 
@@ -65,7 +63,6 @@ Class UIEqualizerModal : UIPanel {
         $this.NamingRowClearDirty  = $false
         $this.LastFocusedSliderKey = 11
         $this.NamingFocusSlot      = 0
-        $this.InlineStatusOverride = ''
         $this.OnToggleEq           = $null
         $this.OnCyclePreset        = $null
         $this.OnPreampChanged      = $null
@@ -76,11 +73,9 @@ Class UIEqualizerModal : UIPanel {
         $this.OnCloseRequested     = $null
 
         [UIEqualizerModal]$SelfModal = $this
-        [Int]$InnerWidth             = [Math]::Max(20, ($this.Width - 4))
         [Int]$ControlRow             = $TopRow + 1
-        [Int]$StatusRow              = $TopRow + 2
-        [Int]$DividerRow             = $TopRow + 3
-        [Int]$SliderTopRow           = $TopRow + 4
+        [Int]$DividerRow             = $TopRow + 2
+        [Int]$SliderTopRow           = $TopRow + 3
 
         $this.ToggleEqButton = [UIButton]::new('EQ: Off', [ATCoordinates]::new($ControlRow, ($LeftCol + 2)), {
             Param(
@@ -140,13 +135,6 @@ Class UIEqualizerModal : UIPanel {
             }
         }.GetNewClosure())
 
-        $this.StatusLineLabel = [UILabel]::new(
-            'Preset: Flat (Built-in)',
-            [ATCoordinates]::new($StatusRow, ($LeftCol + 2)),
-            [ColorLibrary]::BoomboxFooterStatus,
-            $InnerWidth
-        )
-
         [String]$RuleText     = ([String][Char]0x2500) * ($this.Width - 1)
         $this.DividerRuleLabel = [UILabel]::new(
             $RuleText,
@@ -158,14 +146,14 @@ Class UIEqualizerModal : UIPanel {
         # INLINE CUSTOM PRESET NAME INPUT CONTROLS
         $this.SavePromptLabel = [UILabel]::new(
             'Save preset:',
-            [ATCoordinates]::new($StatusRow, ($LeftCol + 2)),
+            [ATCoordinates]::new($ControlRow, ($LeftCol + 2)),
             [ColorLibrary]::BoomboxModalBorder,
             12
         )
 
         $this.PresetNameInput = [UITextInput]::new(
             'Enter custom preset name...',
-            [ATCoordinates]::new($StatusRow, ($LeftCol + 15)),
+            [ATCoordinates]::new($ControlRow, ($LeftCol + 15)),
             32,
             '',
             28
@@ -178,7 +166,7 @@ Class UIEqualizerModal : UIPanel {
             $SelfModal.SubmitNamingPreset($SubmitContext)
         }.GetNewClosure()
 
-        $this.ConfirmSaveButton = [UIButton]::new('OK', [ATCoordinates]::new($StatusRow, ($LeftCol + 48)), {
+        $this.ConfirmSaveButton = [UIButton]::new('OK', [ATCoordinates]::new($ControlRow, ($LeftCol + 48)), {
             Param(
                 [Context]$ActionContext
             )
@@ -186,7 +174,7 @@ Class UIEqualizerModal : UIPanel {
             $SelfModal.SubmitNamingPreset($ActionContext)
         }.GetNewClosure())
 
-        $this.CancelSaveButton = [UIButton]::new('Cancel', [ATCoordinates]::new($StatusRow, ($LeftCol + 55)), {
+        $this.CancelSaveButton = [UIButton]::new('Cancel', [ATCoordinates]::new($ControlRow, ($LeftCol + 55)), {
             Param(
                 [Context]$ActionContext
             )
@@ -197,11 +185,11 @@ Class UIEqualizerModal : UIPanel {
         # LEFT DB SCALE AND VERTICAL DIVIDER COLUMN
         $this.UiElementListing[30] = [UILabel]::new('+12', [ATCoordinates]::new(($SliderTopRow + 1), ($LeftCol + 2)), [ColorLibrary]::BoomboxFooterHint, 3)
         $this.UiElementListing[31] = [UILabel]::new(' +6', [ATCoordinates]::new(($SliderTopRow + 3), ($LeftCol + 2)), [ColorLibrary]::BoomboxFooterHint, 3)
-        $this.UiElementListing[32] = [UILabel]::new('  0', [ATCoordinates]::new(($SliderTopRow + 5), ($LeftCol + 2)), [ColorLibrary]::BoomboxEqSliderZero, 3)
-        $this.UiElementListing[33] = [UILabel]::new(' -6', [ATCoordinates]::new(($SliderTopRow + 7), ($LeftCol + 2)), [ColorLibrary]::BoomboxFooterHint, 3)
-        $this.UiElementListing[34] = [UILabel]::new('-12', [ATCoordinates]::new(($SliderTopRow + 9), ($LeftCol + 2)), [ColorLibrary]::BoomboxFooterHint, 3)
+        $this.UiElementListing[32] = [UILabel]::new('  0', [ATCoordinates]::new(($SliderTopRow + 6), ($LeftCol + 2)), [ColorLibrary]::BoomboxEqSliderZero, 3)
+        $this.UiElementListing[33] = [UILabel]::new(' -6', [ATCoordinates]::new(($SliderTopRow + 9), ($LeftCol + 2)), [ColorLibrary]::BoomboxFooterHint, 3)
+        $this.UiElementListing[34] = [UILabel]::new('-12', [ATCoordinates]::new(($SliderTopRow + 11), ($LeftCol + 2)), [ColorLibrary]::BoomboxFooterHint, 3)
 
-        For([Int]$DivIdx = 0; $DivIdx -LT 11; $DivIdx++) {
+        For([Int]$DivIdx = 0; $DivIdx -LT 13; $DivIdx++) {
             $this.UiElementListing[(35 + $DivIdx)] = [UILabel]::new(
                 "`u{2502}",
                 [ATCoordinates]::new(($SliderTopRow + $DivIdx), ($LeftCol + 12)),
@@ -212,6 +200,7 @@ Class UIEqualizerModal : UIPanel {
 
         # PREAMP SLIDER (KEY 10) AND 10 ISO FREQUENCY BAND SLIDERS (KEYS 11..20)
         $this.PreampSlider = [UIVerticalSlider]::new('Pre', [ATCoordinates]::new($SliderTopRow, ($LeftCol + 6)), 0, -12, 12, 1)
+        $this.PreampSlider.SetBarHeight(11)
         $this.PreampSlider.OnValueChanged = {
             Param(
                 [UIVerticalSlider]$Slider
@@ -229,6 +218,7 @@ Class UIEqualizerModal : UIPanel {
             [String]$BandLabel  = [MMEqualizerService]::BandLabels[$BIdx]
             [Int]$BandCol       = $LeftCol + 14 + ($BIdx * 6)
             [UIVerticalSlider]$Slider = [UIVerticalSlider]::new($BandLabel, [ATCoordinates]::new($SliderTopRow, $BandCol), 0, -12, 12, 1)
+            $Slider.SetBarHeight(11)
 
             $Slider.OnValueChanged = {
                 Param(
@@ -250,7 +240,6 @@ Class UIEqualizerModal : UIPanel {
         $this.UiElementListing[4]  = $this.DeletePresetButton
         $this.UiElementListing[5]  = $this.FlatButton
         $this.UiElementListing[6]  = $this.CloseButton
-        $this.UiElementListing[7]  = $this.StatusLineLabel
         $this.UiElementListing[8]  = $this.DividerRuleLabel
         $this.UiElementListing[10] = $this.PreampSlider
     }
@@ -260,17 +249,15 @@ Class UIEqualizerModal : UIPanel {
         [Int]$LayoutHeight
     ) {
         [Int]$ModalWidth  = [Math]::Clamp(($LayoutWidth - 2), 76, 78)
-        [Int]$ModalHeight = 15
+        [Int]$ModalHeight = 16
         [Int]$TopRow      = [Math]::Max(3, [Int][Math]::Floor(($LayoutHeight - $ModalHeight) / 2))
         [Int]$LeftCol     = [Math]::Max(2, [Int][Math]::Floor(($LayoutWidth - $ModalWidth) / 2))
 
         $this.SetBounds([ATCoordinates]::new($TopRow, $LeftCol), [ATCoordinates]::new(($TopRow + $ModalHeight), ($LeftCol + $ModalWidth)))
 
-        [Int]$InnerWidth   = [Math]::Max(20, ($this.Width - 4))
         [Int]$ControlRow   = $TopRow + 1
-        [Int]$StatusRow    = $TopRow + 2
-        [Int]$DividerRow   = $TopRow + 3
-        [Int]$SliderTopRow = $TopRow + 4
+        [Int]$DividerRow   = $TopRow + 2
+        [Int]$SliderTopRow = $TopRow + 3
 
         $this.ToggleEqButton.SetCoordinates([ATCoordinates]::new($ControlRow, ($LeftCol + 2)))
         $this.PresetButton.SetCoordinates([ATCoordinates]::new($ControlRow, ($LeftCol + 14)))
@@ -278,33 +265,34 @@ Class UIEqualizerModal : UIPanel {
         $this.DeletePresetButton.SetCoordinates([ATCoordinates]::new($ControlRow, ($LeftCol + 46)))
         $this.FlatButton.SetCoordinates([ATCoordinates]::new($ControlRow, ($LeftCol + 54)))
         $this.CloseButton.SetCoordinates([ATCoordinates]::new($ControlRow, ($LeftCol + 63)))
-        $this.StatusLineLabel.SetLayout([ATCoordinates]::new($StatusRow, ($LeftCol + 2)), $InnerWidth)
 
         [String]$RuleText = ([String][Char]0x2500) * ($this.Width - 1)
 
         $this.DividerRuleLabel.SetText($RuleText)
         $this.DividerRuleLabel.SetLayout([ATCoordinates]::new($DividerRow, ($LeftCol + 1)), ($this.Width - 1))
 
-        $this.SavePromptLabel.SetLayout([ATCoordinates]::new($StatusRow, ($LeftCol + 2)), 12)
-        $this.PresetNameInput.SetLayout([ATCoordinates]::new($StatusRow, ($LeftCol + 15)), 28)
-        $this.ConfirmSaveButton.SetCoordinates([ATCoordinates]::new($StatusRow, ($LeftCol + 48)))
-        $this.CancelSaveButton.SetCoordinates([ATCoordinates]::new($StatusRow, ($LeftCol + 55)))
+        $this.SavePromptLabel.SetLayout([ATCoordinates]::new($ControlRow, ($LeftCol + 2)), 12)
+        $this.PresetNameInput.SetLayout([ATCoordinates]::new($ControlRow, ($LeftCol + 15)), 28)
+        $this.ConfirmSaveButton.SetCoordinates([ATCoordinates]::new($ControlRow, ($LeftCol + 48)))
+        $this.CancelSaveButton.SetCoordinates([ATCoordinates]::new($ControlRow, ($LeftCol + 55)))
 
         ($this.UiElementListing[30] -AS [UILabel]).SetLayout([ATCoordinates]::new(($SliderTopRow + 1), ($LeftCol + 2)), 3)
         ($this.UiElementListing[31] -AS [UILabel]).SetLayout([ATCoordinates]::new(($SliderTopRow + 3), ($LeftCol + 2)), 3)
-        ($this.UiElementListing[32] -AS [UILabel]).SetLayout([ATCoordinates]::new(($SliderTopRow + 5), ($LeftCol + 2)), 3)
-        ($this.UiElementListing[33] -AS [UILabel]).SetLayout([ATCoordinates]::new(($SliderTopRow + 7), ($LeftCol + 2)), 3)
-        ($this.UiElementListing[34] -AS [UILabel]).SetLayout([ATCoordinates]::new(($SliderTopRow + 9), ($LeftCol + 2)), 3)
+        ($this.UiElementListing[32] -AS [UILabel]).SetLayout([ATCoordinates]::new(($SliderTopRow + 6), ($LeftCol + 2)), 3)
+        ($this.UiElementListing[33] -AS [UILabel]).SetLayout([ATCoordinates]::new(($SliderTopRow + 9), ($LeftCol + 2)), 3)
+        ($this.UiElementListing[34] -AS [UILabel]).SetLayout([ATCoordinates]::new(($SliderTopRow + 11), ($LeftCol + 2)), 3)
 
-        For([Int]$DivIdx = 0; $DivIdx -LT 11; $DivIdx++) {
+        For([Int]$DivIdx = 0; $DivIdx -LT 13; $DivIdx++) {
             ($this.UiElementListing[(35 + $DivIdx)] -AS [UILabel]).SetLayout([ATCoordinates]::new(($SliderTopRow + $DivIdx), ($LeftCol + 12)), 1)
         }
 
+        $this.PreampSlider.SetBarHeight(11)
         $this.PreampSlider.SetCoordinates([ATCoordinates]::new($SliderTopRow, ($LeftCol + 6)))
 
         For([Int]$BIdx = 0; $BIdx -LT [MMEqualizerService]::BandCount; $BIdx++) {
             [Int]$BandCol = $LeftCol + 14 + ($BIdx * 6)
 
+            $this.BandSliders[$BIdx].SetBarHeight(11)
             $this.BandSliders[$BIdx].SetCoordinates([ATCoordinates]::new($SliderTopRow, $BandCol))
         }
 
@@ -321,16 +309,6 @@ Class UIEqualizerModal : UIPanel {
         [String]$Padded   = Format-PaddedText $SafeName 14
 
         Return "< $($Padded) >"
-    }
-
-    [Void]SetInlineStatus(
-        [String]$Message,
-        [Boolean]$IsError
-    ) {
-        $this.InlineStatusOverride = ($null -EQ $Message) ? '' : $Message
-
-        $this.StatusLineLabel.SetActiveColor(($IsError -EQ $true) ? [ColorLibrary]::BoomboxFooterError : [ColorLibrary]::BoomboxFooterStatus)
-        $this.StatusLineLabel.SetText($this.InlineStatusOverride)
     }
 
     [Void]SyncFromService(
@@ -350,30 +328,15 @@ Class UIEqualizerModal : UIPanel {
             $this.BandSliders[$Idx].SetValueSilent($EqService.BandGainsDb[$Idx])
             $this.BandSliders[$Idx].SetEqEnabled($EqService.Enabled)
         }
-
-        If(($this.IsNamingPreset -EQ $false) -AND ($this.InlineStatusOverride.Length -EQ 0)) {
-            [String]$StateToken = ($EqService.Enabled -EQ $true) ? 'ON' : 'OFF'
-            [String]$KindToken  = 'Custom (unsaved)'
-
-            If($EqService.IsActivePresetDeletable() -EQ $true) {
-                $KindToken = 'User Preset'
-            } Elseif($EqService.IsBuiltInPresetName($EqService.ActivePresetName) -EQ $true -AND ($EqService.ActivePresetName -NE [MMEqualizerService]::CustomPresetName)) {
-                $KindToken = 'Built-in Preset'
-            }
-
-            $this.StatusLineLabel.SetActiveColor([ColorLibrary]::BoomboxFooterStatus)
-            $this.StatusLineLabel.SetText("EQ: $($StateToken)  |  Preset: $($EqService.ActivePresetName) ($($KindToken))")
-        }
     }
 
     [Void]EnterNamingMode(
         [String]$InitialName,
         [Context]$Context
     ) {
-        $this.IsNamingPreset       = $true
-        $this.NamingRowClearDirty  = $true
-        $this.NamingFocusSlot      = 0
-        $this.InlineStatusOverride = ''
+        $this.IsNamingPreset      = $true
+        $this.NamingRowClearDirty = $true
+        $this.NamingFocusSlot     = 0
 
         $this.UnfocusAllElements($Context)
 
@@ -440,11 +403,12 @@ Class UIEqualizerModal : UIPanel {
             $this.CancelSaveButton.Deactivate($Context)
         }
 
-        $this.StatusLineLabel.Dirty = $true
-
-        If(($null -NE $StatusMsg) -AND ($StatusMsg.Length -GT 0)) {
-            $this.SetInlineStatus($StatusMsg, $false)
-        }
+        $this.ToggleEqButton.Dirty     = $true
+        $this.PresetButton.Dirty       = $true
+        $this.SavePresetButton.Dirty   = $true
+        $this.DeletePresetButton.Dirty = $true
+        $this.FlatButton.Dirty         = $true
+        $this.CloseButton.Dirty        = $true
 
         [Int]$TargetFocus = (($this.LastFocusedSliderKey -GE 10) -AND ($this.LastFocusedSliderKey -LE 20)) ? $this.LastFocusedSliderKey : 11
         $this.FocusElementByKey($TargetFocus, $Context)
@@ -555,8 +519,6 @@ Class UIEqualizerModal : UIPanel {
         }
 
         If($KeyInfo.Key -EQ [ConsoleKey]::T) {
-            $this.InlineStatusOverride = ''
-
             If($null -NE $this.OnToggleEq) {
                 $this.OnToggleEq.Invoke($Context)
             }
@@ -565,7 +527,6 @@ Class UIEqualizerModal : UIPanel {
         }
 
         If(($KeyInfo.Key -EQ [ConsoleKey]::P) -OR ($KeyInfo.Key -EQ [ConsoleKey]::Oem4) -OR ($KeyInfo.Key -EQ [ConsoleKey]::Oem6)) {
-            $this.InlineStatusOverride = ''
             [Int]$Dir = (($KeyInfo.Key -EQ [ConsoleKey]::Oem4) -OR (($KeyInfo.Key -EQ [ConsoleKey]::P) -AND (($KeyInfo.Modifiers -BAND [ConsoleModifiers]::Shift) -EQ [ConsoleModifiers]::Shift))) ? -1 : 1
 
             If($null -NE $this.OnCyclePreset) {
@@ -591,8 +552,6 @@ Class UIEqualizerModal : UIPanel {
         }
 
         If($KeyInfo.Key -EQ [ConsoleKey]::F) {
-            $this.InlineStatusOverride = ''
-
             If($null -NE $this.OnResetFlat) {
                 $this.OnResetFlat.Invoke($Context)
             }
@@ -631,8 +590,7 @@ Class UIEqualizerModal : UIPanel {
                 Return $true
             }
 
-            $this.InlineStatusOverride = ''
-            [UIVerticalSlider]$Slider  = $this.UiElementListing[$CurKey] -AS [UIVerticalSlider]
+            [UIVerticalSlider]$Slider = $this.UiElementListing[$CurKey] -AS [UIVerticalSlider]
 
             If($null -NE $Slider) {
                 $Slider.HandleKey($KeyInfo)
@@ -696,12 +654,12 @@ Class UIEqualizerModal : UIPanel {
         }
 
         If($this.NamingRowClearDirty -EQ $true) {
-            [Int]$StatusRow   = $this.LeftTop.Row.Value + 2
+            [Int]$ControlRow  = $this.LeftTop.Row.Value + 1
             [Int]$StartCol    = $this.LeftTop.Column.Value + 1
             [String]$ClearTxt = ' ' * [Math]::Max(1, ($this.Width - 1))
             [ATString]$ClrRow = [ATString]@{
                 Prefix = [ATStringPrefix]@{
-                    Coordinates = [ATCoordinates]::new($StatusRow, $StartCol)
+                    Coordinates = [ATCoordinates]::new($ControlRow, $StartCol)
                 }
                 UserData   = $ClearTxt
                 UseATReset = $true
@@ -713,7 +671,7 @@ Class UIEqualizerModal : UIPanel {
         }
 
         Foreach($Key in $this.GetSortedElementKeys()) {
-            If(($Key -EQ 7) -AND ($this.IsNamingPreset -EQ $true)) {
+            If(($this.IsNamingPreset -EQ $true) -AND ($Key -GE 1) -AND ($Key -LE 6)) {
                 Continue
             }
 

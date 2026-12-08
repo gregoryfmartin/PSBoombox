@@ -7,7 +7,7 @@
 ## Version 3.0 "Boomcast" is Here!
 
 <p align="center">
-  <img src="Docs/Images/PSBoomboxBoompodBannerLowRes.png" />
+  <img src="Docs/Images/PSBoomboxBoomcastBannerLowRes.png" />
 </p>
 
 Norman Osborne ~~has officially endorsed~~  _still_ endorses PSBoombox.
@@ -27,9 +27,9 @@ PSBoombox will let you boom that box, all in the terminal. Inspired by [MOC](htt
 ## Features
 
 - **Plays audio files** because that's kinda the point. Supported formats are listed below.
-- **Cross-platform support** for Windows, macOS, and Linux. Now you can rock out with Satya, apples, and penguins.
-- **Wide-Character support** for all those songs you listen to that aren't in English.
-- **256-color fallback support** because even though TrueColor is king, sometimes it's necessary to be the court jester.
+- **Cross-platform support (new in Boomcast)** for Windows, macOS, and Linux. Now you can rock out with Satya, apples, and penguins.
+- **Wide-Character support (new in Boomcast)** for all those songs you listen to that aren't in English.
+- **256-color fallback support (new in Boomcast)** because even though TrueColor is king, sometimes it's necessary to be the court jester.
 - **10-band equalizer** to tweak that noise real good.
 - **A visualizer** which was one of the cool things Windows Media Player had.
 - **Directory browsing** so you can find stuff.
@@ -38,17 +38,6 @@ PSBoombox will let you boom that box, all in the terminal. Inspired by [MOC](htt
 - **Notifications** can and will show when new tracks start (all non-Radio playback).
 - **Podcast subscriptions** because why have a separate program for that?
 - **Radio mode (new in Boomcast)** makes broadcasting your audio over the network easy peasy.
-
-<!-- - Plays audio files across OS-native backends (Windows Media Foundation / `winmm`, macOS CoreAudio `AudioQueue`, Linux PulseAudio / PipeWire via `libpulse-simple` + `ffmpeg`). Supported formats listed below.
-- 10-band equalizer with a few baked in presets and the ability to create your own.
-- A fancy little Visualizer Mode. Because what the hell.
-- Directory browsing (with `~` path expansion and optional dotfile visibility) plus an in-memory playlist supporting common playlist formats (listed below).
-- Responsive layout. Will resize with the buffer window/pane. If the buffer drops below certain dimensions, you'll be smacked in your face.
-- Dark and light color themes for your eyelids to enjoy.
-- Cross-platform **Desktop Notifications** with embedded track metadata (optional [`BurntToast`](https://github.com/Windos/BurntToast) on Windows, native `osascript` on macOS, `notify-send` on Linux).
-- **Podcast Mode** (`2`) with RSS + iTunes search/subscriptions, alphabetical sorting (`L`), complete offline downloads, and **Fullscreen Artwork & Show Notes** (`V`).
-- **Radio Mode ("Boomcast")** (`2`) for Icecast-compatible live **AAC-ADTS** HTTP streaming with ICY track metadata, decoupled playback, an embedded 10-band Radio Equalizer, and an optional browser **Web Player**.
-- Centralized **Options Menu** (`3`) with **General** (desktop notifications, quit confirmation prompt, show dotfiles), **Podcasts** (startup refresh, completed episode retention, download folder), and **Radio** (server port, bitrate, max listeners, mount path, station ID, LAN binding, web player) settings. -->
 
 ---
 
