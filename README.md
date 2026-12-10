@@ -694,3 +694,9 @@ PSBoombox stores all settings centrally in `config.json` *(auto-created on first
 
 - **Legacy Migration *(Deprecated)***: On Windows without an existing `config.json`, PSBoombox migrates legacy `%APPDATA%\PSBoombox\theme.json` and `equalizer.json` files automatically and deletes the old files once migrated *(deprecated; slated for removal in a future release)*.
 - **Malformed JSON Resilience**: Invalid JSON or unexpected field types fall back cleanly to safe defaults without blocking startup or overwriting your file on load.
+
+---
+
+## Call to Arms
+
+Given that the potential install footprint is much larger now with Linux compatibility, if you don't see a distro compatibility or terminal emulator badge at the [top](#known-good-operating-systems), let me know what to test and I'll test it. I'm only going to test for the distros and terminals that I would regularly use, which isn't everything.
