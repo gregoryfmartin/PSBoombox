@@ -58,6 +58,7 @@ Invoke-TestCase -Name 'Module Manifest and Export Verification' -Body {
     Assert-True ($CmdInfo.Parameters.ContainsKey('Path') -EQ $true) 'Start-PSBoombox must expose -Path'
     Assert-True ($CmdInfo.Parameters.ContainsKey('Playlist') -EQ $true) 'Start-PSBoombox must expose -Playlist'
     Assert-True ($CmdInfo.Parameters.ContainsKey('Theme') -EQ $true) 'Start-PSBoombox must expose -Theme'
+    Assert-True ($CmdInfo.Parameters.ContainsKey('Ascii') -EQ $true) 'Start-PSBoombox must expose -Ascii'
 }
 
 Invoke-TestCase -Name 'Style and Pure Native PowerShell Audit' -Body {
@@ -6136,6 +6137,162 @@ Export-ModuleMember -Function 'New-BurntToastNotification', 'Remove-BTNotificati
             $HotkeyCore.Cleanup()
         } Finally {
             [PBConfigService]::ConfigDirectoryOverride = $PrevCfgOv
+            If([Directory]::Exists($TmpRoot) -EQ $true) {
+                Remove-Item -Path $TmpRoot -Recurse -Force -ErrorAction SilentlyContinue
+            }
+        }
+    }
+
+    & $InvokeCase -Name 'ASCII Glyph Fallback Detection, UI Elements, and Visualizers' -Body {
+        # 1. ENVIRONMENT DETECTION MATRIX
+        Assert-False ([MMEqualizerEngineNative]::DetectUseAsciiGlyphFallbackForEnvironment($true, 'linux', 'C', '', '')) 'Windows must never enable ASCII glyph fallback'
+        Assert-True  ([MMEqualizerEngineNative]::DetectUseAsciiGlyphFallbackForEnvironment($false, 'linux', 'en_US.UTF-8', '', 'en_US.UTF-8')) 'TERM=linux must trigger ASCII glyph fallback'
+        Assert-True  ([MMEqualizerEngineNative]::DetectUseAsciiGlyphFallbackForEnvironment($false, 'vt100', 'en_US.UTF-8', '', '')) 'TERM=vt100 must trigger ASCII glyph fallback'
+        Assert-True  ([MMEqualizerEngineNative]::DetectUseAsciiGlyphFallbackForEnvironment($false, 'dumb', 'en_US.UTF-8', '', '')) 'TERM=dumb must trigger ASCII glyph fallback'
+        Assert-True  ([MMEqualizerEngineNative]::DetectUseAsciiGlyphFallbackForEnvironment($false, 'xterm-256color', '', '', 'C')) 'Non-UTF-8 LANG=C must trigger ASCII glyph fallback'
+        Assert-False ([MMEqualizerEngineNative]::DetectUseAsciiGlyphFallbackForEnvironment($false, 'xterm-256color', '', '', 'en_US.UTF-8')) 'xterm-256color + UTF-8 must stay Unicode'
+        Assert-False ([MMEqualizerEngineNative]::DetectUseAsciiGlyphFallbackForEnvironment($false, 'xterm-kitty', 'en_US.UTF-8', '', '')) 'xterm-kitty + UTF-8 must stay Unicode'
+
+        [Boolean]$PrevAsciiFlag = [ATControlSequences]::UseAsciiGlyphFallback
+        [String]$TmpRoot        = Join-Path ([Path]::GetTempPath()) "PSBoombox_AsciiTest_$([Guid]::NewGuid().ToString('N'))"
+        [String]$CfgDir         = Join-Path $TmpRoot 'Config'
+        [String]$MediaDir       = Join-Path $TmpRoot 'Media'
+        $null                   = New-Item -Path $CfgDir -ItemType Directory -Force
+        $null                   = New-Item -Path $MediaDir -ItemType Directory -Force
+        [String]$PrevCfgOv      = [PBConfigService]::ConfigDirectoryOverride
+
+        $StripAnsiAndCheckAscii = {
+            Param(
+                [String]$RawAnsi,
+                [String]$Label
+            )
+
+            [String]$Plain = [Regex]::Replace($RawAnsi, "`e\[[0-9;?]*[A-Za-z]", '')
+            For([Int]$CIdx = 0; $CIdx -LT $Plain.Length; $CIdx++) {
+                [Int]$Code = [Int][Char]$Plain[$CIdx]
+                Assert-True ($Code -LE 0x7F) "$($Label) emitted non-ASCII character U+$($Code.ToString('X4'))"
+            }
+        }
+
+        Try {
+            [PBConfigService]::ConfigDirectoryOverride = $CfgDir
+
+            [String]$SongWav = Join-Path $MediaDir 'ascii_track.wav'
+            New-TestWavFile -FilePath $SongWav -DurationMs 500
+            [String]$ListM3u = Join-Path $MediaDir 'ascii.m3u'
+            [File]::WriteAllText($ListM3u, "$($SongWav)`r`n", [System.Text.Encoding]::UTF8)
+
+            # 2. BOOMBOXCORE WITH FORCEASCII=$TRUE INITIALIZES UI COMPONENTS IN PURE ASCII
+            [BoomboxCore]$AsciiCore = [BoomboxCore]::new($MediaDir, '', '', $true)
+            Assert-True ([ATControlSequences]::UseAsciiGlyphFallback) 'ForceAscii=true must enable ATControlSequences.UseAsciiGlyphFallback'
+
+            Assert-Equal $AsciiCore.PlaybackPanel.Spinner.Animator.Frames.Length 4 'UICellSpinner must use 4-frame ASCII spinner when fallback active'
+            Assert-Equal $AsciiCore.PlaybackPanel.Spinner.Animator.Frames[0] '|' 'ASCII spinner frame 0 must be |'
+            Assert-Equal $AsciiCore.PlaybackPanel.PrevButton.LabelText '|<' 'PrevButton must use ASCII |<'
+            Assert-Equal $AsciiCore.PlaybackPanel.PlayPauseButton.LabelText '>' 'PlayButton must use ASCII >'
+            Assert-Equal $AsciiCore.PlaybackPanel.StopButton.LabelText '#' 'StopButton must use ASCII #'
+            Assert-Equal $AsciiCore.PlaybackPanel.NextButton.LabelText '>|' 'NextButton must use ASCII >|'
+            Assert-Equal $AsciiCore.PlaybackPanel.CurrentWindowDesigns[[WindowBorderPart]::LeftTop] '+' 'UIContainer must use ASCII + corner'
+
+            & $StripAnsiAndCheckAscii $AsciiCore.PlaybackPanel.ToAnsiControlSequenceString() 'PlaybackPanel border'
+
+            [UICheckbox]$Chk = [UICheckbox]::new('TestOpt', [ATCoordinates]::new(1, 1))
+            $Chk.State       = [UICheckboxState]::Checked
+            [String]$ChkOut  = $Chk.ToAnsiControlSequenceString()
+            Assert-True ($ChkOut.Contains('[X]')) 'Checked UICheckbox must render [X] in ASCII mode'
+            & $StripAnsiAndCheckAscii $ChkOut 'UICheckbox'
+
+            [UIChevron]$Chev = [UIChevron]::new([UIChevronOrientation]::Right, [ATCoordinates]::new(1, 1))
+            [String]$ChevOut = $Chev.ToAnsiControlSequenceString()
+            Assert-True ($ChevOut.Contains('>')) 'Right UIChevron must render > in ASCII mode'
+            & $StripAnsiAndCheckAscii $ChevOut 'UIChevron'
+
+            [UIRadioButton]$Rad = [UIRadioButton]::new('Choice', [ATCoordinates]::new(1, 1), 'g', $true)
+            [String]$RadOut     = $Rad.ToAnsiControlSequenceString()
+            Assert-True ($RadOut.Contains('*')) 'Selected UIRadioButton must render * in ASCII mode'
+            & $StripAnsiAndCheckAscii $RadOut 'UIRadioButton'
+
+            [UITab]$Tab       = [UITab]::new('General', [ATCoordinates]::new(1, 1), $null)
+            $Tab.IsSelected   = $true
+            [String]$TabOut   = $Tab.ToAnsiControlSequenceString()
+            [String]$TabPlain = [Regex]::Replace($TabOut, "`e\[[0-9;?]*[A-Za-z]", '')
+            Assert-True ($TabPlain.Contains('[ General ]')) 'Selected UITab must render [ ... ] in ASCII mode'
+            & $StripAnsiAndCheckAscii $TabOut 'UITab'
+
+            [UIProgressBar]$Bar = [UIProgressBar]::new([ATCoordinates]::new(1, 1), 50, 0, 100, 10)
+            [String]$BarOut     = $Bar.ToAnsiControlSequenceString()
+            [String]$BarPlain   = [Regex]::Replace($BarOut, "`e\[[0-9;?]*[A-Za-z]", '')
+            Assert-True ($BarPlain.Contains('#####-----')) 'UIProgressBar must render # and - in ASCII mode'
+            & $StripAnsiAndCheckAscii $BarOut 'UIProgressBar'
+
+            [UIVerticalSlider]$Slider = [UIVerticalSlider]::new('Pre', [ATCoordinates]::new(1, 1), 6, -12, 12, 1)
+            [String]$SliderOut        = $Slider.ToAnsiControlSequenceString()
+            [String]$SliderPlain      = [Regex]::Replace($SliderOut, "`e\[[0-9;?]*[A-Za-z]", '')
+            Assert-True ($SliderPlain.Contains('###')) 'UIVerticalSlider must render ### in ASCII mode'
+            & $StripAnsiAndCheckAscii $SliderOut 'UIVerticalSlider'
+
+            [MMDirectoryEntry]$PlEntry = [MMDirectoryEntry]::new([DirectoryEntryType]::PlaylistFile, 'list.m3u', "$($ListM3u)")
+            Assert-Equal $PlEntry.DisplayLabel '= list.m3u' 'Playlist entry must use = prefix in ASCII mode'
+            [MMDirectoryEntry]$MdEntry = [MMDirectoryEntry]::new([DirectoryEntryType]::MediaFile, 'song.wav', "$($SongWav)")
+            Assert-Equal $MdEntry.DisplayLabel '* song.wav' 'Media entry must use * prefix in ASCII mode'
+
+            [UIListItem]$PlayingItem = [UIListItem]::new('01. Song', [ATCoordinates]::new(1, 1), $null)
+            $PlayingItem.SetPlaying($true)
+            Assert-True ($PlayingItem.BuildPrefixGlyph().Contains('>')) 'Playing UIListItem must use > prefix in ASCII mode'
+
+            [String]$MeterOut = $AsciiCore.RadioBroadcastPanel.FormatOutputMeter(-12.0, $true)
+            Assert-True ($MeterOut.Contains('#') -AND $MeterOut.Contains('-')) 'RadioBroadcastPanel output meter must use # and - in ASCII mode'
+            & $StripAnsiAndCheckAscii $MeterOut 'FormatOutputMeter'
+
+            [MMPodcastEpisode]$Ep = [MMPodcastEpisode]::new()
+            $Ep.Title             = 'Ep 1'
+            $Ep.Guid              = 'g-1'
+            $Ep.Played            = $true
+            [MMPodcastFeed]$Feed  = [MMPodcastFeed]::new()
+            $Feed.Episodes.Add($Ep)
+            $AsciiCore.PodcastEpisodePanel.BoundFeed = $Feed
+            [UIListItem]$EpHolder                  = [UIListItem]::new()
+            $AsciiCore.PodcastEpisodePanel.BindEpisodeRow($EpHolder, 0, $false)
+            Assert-True ($EpHolder.LabelText.StartsWith('+ ')) 'Played podcast episode must use + prefix in ASCII mode'
+
+            # 3. ALL 5 NATIVE VISUALIZERS RENDER PURE ASCII WHEN USEASCIIFALLBACK IS ENABLED
+            [Object]$Canvas   = [MMEqualizerEngineNative]::CreateVisualizerCanvas(40, 12, 1, 1)
+            [Object]$Renderer = [MMEqualizerEngineNative]::CreateVisualizerRenderer()
+            [Single[]]$Spec   = [Single[]]::new(32)
+            For([Int]$SIdx = 0; $SIdx -LT 32; $SIdx++) {
+                $Spec[$SIdx] = [Single](0.2 + (0.6 * (($SIdx % 4) / 3.0)))
+            }
+            [Single[]]$Wave    = [Single[]]@(-0.8, -0.3, 0.0, 0.4, 0.9, 0.2, -0.5, -0.9, 0.1, 0.7, -0.2, 0.6)
+            [Single[]]$Metrics = [Single[]]@(0.6, 0.8, 0.7, 0.5, 0.6)
+            [Int[]]$Palette    = [Int[]]@(0x25D0FF, 0x1E7CF5, 0x7B5BF2, 0xF02E92)
+
+            $AssertCanvasAscii = {
+                Param(
+                    [String]$VizName
+                )
+
+                $Canvas.ForceFullRedraw = $true
+                [String]$FrameAnsi      = $Canvas.BuildDiffAnsi($false, '')
+                Assert-True ($FrameAnsi.Length -GT 0) "$($VizName) must render a non-empty frame"
+                $null = & $StripAnsiAndCheckAscii $FrameAnsi $VizName
+            }
+
+            $Renderer.RenderSpectrum($Canvas, $Spec, 0.016, $Palette, 0xFFFFFF)
+            & $AssertCanvasAscii 'RenderSpectrum'
+            $Renderer.RenderMirror($Canvas, $Spec, $Palette, 0x2F4F4F)
+            & $AssertCanvasAscii 'RenderMirror'
+            $Renderer.RenderOscilloscope($Canvas, $Wave, $Metrics, $Palette, 0x2F4F4F)
+            & $AssertCanvasAscii 'RenderOscilloscope'
+            $Renderer.RenderRadialPulse($Canvas, $Spec, $Metrics, 0.016, $Palette)
+            & $AssertCanvasAscii 'RenderRadialPulse'
+            $Renderer.RenderWaterfall($Canvas, $Spec, $Palette)
+            & $AssertCanvasAscii 'RenderWaterfall'
+
+            $AsciiCore.Cleanup()
+        } Finally {
+            [ATControlSequences]::UseAsciiGlyphFallback = $PrevAsciiFlag
+            [MMEqualizerEngineNative]::SetVisualizerUseAscii($PrevAsciiFlag)
+            [PBConfigService]::ConfigDirectoryOverride  = $PrevCfgOv
             If([Directory]::Exists($TmpRoot) -EQ $true) {
                 Remove-Item -Path $TmpRoot -Recurse -Force -ErrorAction SilentlyContinue
             }

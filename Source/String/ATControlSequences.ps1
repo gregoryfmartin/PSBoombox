@@ -16,6 +16,7 @@ Set-StrictMode -Version Latest
 
 Class ATControlSequences {
     Static [Boolean]$Use256ColorFallback     = $false
+    Static [Boolean]$UseAsciiGlyphFallback   = $false
     Static [Int[]]$XtermCubeLevels           = [Int[]]@(0, 95, 135, 175, 215, 255)
     Static [String]$ForegroundColor24Prefix  = "`e[38;2;"
     Static [String]$BackgroundColor24Prefix  = "`e[48;2;"

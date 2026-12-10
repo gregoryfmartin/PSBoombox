@@ -17,8 +17,10 @@ Set-StrictMode -Version Latest
 ###############################################################################
 
 Class UIHelpModal : UITabContainer {
-    Static [String]$ScrollUpGlyph   = "`u{25B2}"
-    Static [String]$ScrollDownGlyph = "`u{25BC}"
+    Static [String]$ScrollUpGlyph        = "`u{25B2}"
+    Static [String]$ScrollDownGlyph      = "`u{25BC}"
+    Static [String]$AsciiScrollUpGlyph   = '^'
+    Static [String]$AsciiScrollDownGlyph = 'v'
 
     [List[UIPanel]]$TabPanels
     [List[List[Hashtable]]]$TabRows
@@ -496,7 +498,7 @@ Class UIHelpModal : UITabContainer {
         [Boolean]$HasGutter          = ($HasOverflow -EQ $true) -AND ($this.InnerWidth -GT 4)
         [Int]$ContentWidth           = ($HasGutter -EQ $true) ? ($this.InnerWidth - 2) : $this.InnerWidth
         [Int]$GutterCol              = $this.ContentCol + $this.InnerWidth - 2
-        [String]$RuleChar            = [String][Char]0x2500
+        [String]$RuleChar            = ([ATControlSequences]::UseAsciiGlyphFallback -EQ $true) ? '-' : ([String][Char]0x2500)
         [ATStringComposite]$Output   = [ATStringComposite]::new()
 
         For([Int]$Slot = 0; $Slot -LT $this.VisibleRows; $Slot++) {
@@ -596,11 +598,13 @@ Class UIHelpModal : UITabContainer {
 
             If($HasGutter -EQ $true) {
                 [String]$GutterGlyph = '  '
+                [String]$UpGlyph     = ([ATControlSequences]::UseAsciiGlyphFallback -EQ $true) ? [UIHelpModal]::AsciiScrollUpGlyph : [UIHelpModal]::ScrollUpGlyph
+                [String]$DownGlyph   = ([ATControlSequences]::UseAsciiGlyphFallback -EQ $true) ? [UIHelpModal]::AsciiScrollDownGlyph : [UIHelpModal]::ScrollDownGlyph
 
                 If(($Slot -EQ 0) -AND ($ShowUp -EQ $true)) {
-                    $GutterGlyph = " $([UIHelpModal]::ScrollUpGlyph)"
+                    $GutterGlyph = " $($UpGlyph)"
                 } Elseif(($Slot -EQ ($this.VisibleRows - 1)) -AND ($ShowDown -EQ $true)) {
-                    $GutterGlyph = " $([UIHelpModal]::ScrollDownGlyph)"
+                    $GutterGlyph = " $($DownGlyph)"
                 }
 
                 $Output.CompositeActual.Add(

@@ -16,6 +16,7 @@ Set-StrictMode -Version Latest
 Class UICheckbox : UIBase {
     Static [String]$UnicodeBoxUnchecked = '[ ]'
     Static [String]$UnicodeBoxChecked   = "[`u{2713}]"
+    Static [String]$AsciiBoxChecked     = '[X]'
 
     [UICheckboxState]$State
     [ATCoordinates]$DrawCoordinates
@@ -199,13 +200,15 @@ Class UICheckbox : UIBase {
             }
 
             ([UICheckboxState]::Checked) {
+                [String]$CheckedText = ([ATControlSequences]::UseAsciiGlyphFallback -EQ $true) ? [UICheckbox]::AsciiBoxChecked : [UICheckbox]::UnicodeBoxChecked
+
                 $Composite.CompositeActual.Add(
                     [ATString]@{
                         Prefix = [ATStringPrefix]@{
                             ForegroundColor = ($this.IsActive() -EQ $true) ? [ColorLibrary]::UICheckboxChecked : [ColorLibrary]::UICheckboxInactiveColor
                             Coordinates     = $this.DrawCoordinates
                         }
-                        UserData   = "$([UICheckbox]::UnicodeBoxChecked) "
+                        UserData   = "$($CheckedText) "
                         UseATReset = $true
                     }
                 )

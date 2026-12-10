@@ -180,10 +180,12 @@ Class UIRadioBroadcastPanel : UIPanel {
         [Double]$Dbfs,
         [Boolean]$IsActiveFeed
     ) {
-        [Int]$Segments = 12
+        [Int]$Segments     = 12
+        [String]$EmptyChar = ([ATControlSequences]::UseAsciiGlyphFallback -EQ $true) ? '-' : "`u{2591}"
+        [String]$FillChar  = ([ATControlSequences]::UseAsciiGlyphFallback -EQ $true) ? '#' : "`u{2588}"
 
         If(($IsActiveFeed -EQ $false) -OR ($Dbfs -LE -59.5)) {
-            [String]$IdleBar = ("`u{2591}" * $Segments)
+            [String]$IdleBar = ($EmptyChar * $Segments)
 
             Return "[$($IdleBar)] -inf dB"
         }
@@ -192,7 +194,7 @@ Class UIRadioBroadcastPanel : UIPanel {
         [Int]$RoundedDb   = [Int][Math]::Round($Clamped)
         [Int]$Filled      = [Int][Math]::Clamp([Int][Math]::Round((($RoundedDb + 60.0) / 60.0) * $Segments), 0, $Segments)
         [Int]$Empty       = $Segments - $Filled
-        [String]$Bar      = ("`u{2588}" * $Filled) + ("`u{2591}" * $Empty)
+        [String]$Bar      = ($FillChar * $Filled) + ($EmptyChar * $Empty)
 
         Return "[$($Bar)] $($RoundedDb) dB"
     }
@@ -302,7 +304,8 @@ Class UIRadioBroadcastPanel : UIPanel {
             $StateColor = [ColorLibrary]::BoomboxStatusError
         }
 
-        [String]$OnAirToken  = ($OnAir -EQ $true) ? '● ON-AIR' : 'OFF-AIR'
+        [String]$OnAirPrefix = ([ATControlSequences]::UseAsciiGlyphFallback -EQ $true) ? '* ON-AIR' : '● ON-AIR'
+        [String]$OnAirToken  = ($OnAir -EQ $true) ? $OnAirPrefix : 'OFF-AIR'
         [String]$StatusLine  = "Status : $($OnAirToken)  $($Health)  [$($BindScope)]"
         [String]$WebDisplay  = ($Stats.WebEnabled -EQ $true) ? [String]$Stats.WebUrl : 'Disabled'
         [TrueColor]$WebColor = ($Stats.WebEnabled -EQ $true) ? [ColorLibrary]::TextColor : [ColorLibrary]::BoomboxFooterHint

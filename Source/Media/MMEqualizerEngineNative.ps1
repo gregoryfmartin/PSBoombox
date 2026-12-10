@@ -108,6 +108,14 @@ Class MMEqualizerEngineNative {
         $CanvasType::Use256ColorFallback = $Enabled
     }
 
+    Static [Void]SetVisualizerUseAscii(
+        [Boolean]$Enabled
+    ) {
+        [Type]$RendererType = 'PSBoombox.NativeVisualizerRenderer' -AS [Type]
+
+        $RendererType::UseAsciiFallback = $Enabled
+    }
+
     Static [Int]RgbToXterm256(
         [Int]$R,
         [Int]$G,
@@ -181,6 +189,24 @@ Class MMEqualizerEngineNative {
         [Type]$GraphicsType = 'PSBoombox.NativeTerminalGraphics' -AS [Type]
 
         Return [Boolean]($GraphicsType::DetectUse256ColorFallback())
+    }
+
+    Static [Boolean]DetectUseAsciiGlyphFallback() {
+        [Type]$GraphicsType = 'PSBoombox.NativeTerminalGraphics' -AS [Type]
+
+        Return [Boolean]($GraphicsType::DetectUseAsciiGlyphFallback())
+    }
+
+    Static [Boolean]DetectUseAsciiGlyphFallbackForEnvironment(
+        [Boolean]$IsWindowsOs,
+        [String]$Term,
+        [String]$LcAll,
+        [String]$LcCtype,
+        [String]$Lang
+    ) {
+        [Type]$GraphicsType = 'PSBoombox.NativeTerminalGraphics' -AS [Type]
+
+        Return [Boolean]($GraphicsType::DetectUseAsciiGlyphFallbackForEnvironment($IsWindowsOs, $Term, $LcAll, $LcCtype, $Lang))
     }
 
     Static [Object]ParseTerminalGraphicsProbeForTest(

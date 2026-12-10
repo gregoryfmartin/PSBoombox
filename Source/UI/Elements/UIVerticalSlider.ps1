@@ -22,9 +22,12 @@ Class UIVerticalSlider : UIBase {
     Static [Int]$DefaultStep       = 1
     Static [Int]$DefaultColumnWidth = 5
     Static [Int]$DefaultBarHeight  = 9
-    Static [String]$FilledGlyph    = "`u{2588}"
-    Static [String]$CenterGlyph    = "`u{2500}"
-    Static [String]$TrackGlyph     = "`u{2502}"
+    Static [String]$FilledGlyph      = "`u{2588}"
+    Static [String]$CenterGlyph      = "`u{2500}"
+    Static [String]$TrackGlyph       = "`u{2502}"
+    Static [String]$AsciiFilledGlyph = '#'
+    Static [String]$AsciiCenterGlyph = '-'
+    Static [String]$AsciiTrackGlyph  = '|'
 
     [String]$Label
     [Int]$MinValue
@@ -333,10 +336,13 @@ Class UIVerticalSlider : UIBase {
         [Int]$PosCells = ($this.CurrentValue -GT 0) ? [Int][Math]::Ceiling(([Double]$this.CurrentValue / [Double]$this.MaxValue) * [Double]$HalfBar) : 0
         [Int]$NegCells = ($this.CurrentValue -LT 0) ? [Int][Math]::Ceiling(([Double][Math]::Abs($this.CurrentValue) / [Double][Math]::Abs($this.MinValue)) * [Double]$HalfBar) : 0
 
-        [String]$BarGlyph = [UIVerticalSlider]::FilledGlyph * 3
-        [String]$RailCell = "  $([UIVerticalSlider]::TrackGlyph)  "
-        [String]$ZeroCell = " $([UIVerticalSlider]::CenterGlyph * 3) "
-        [String]$FillCell = " $($BarGlyph) "
+        [String]$ActiveFilled = ([ATControlSequences]::UseAsciiGlyphFallback -EQ $true) ? [UIVerticalSlider]::AsciiFilledGlyph : [UIVerticalSlider]::FilledGlyph
+        [String]$ActiveCenter = ([ATControlSequences]::UseAsciiGlyphFallback -EQ $true) ? [UIVerticalSlider]::AsciiCenterGlyph : [UIVerticalSlider]::CenterGlyph
+        [String]$ActiveTrack  = ([ATControlSequences]::UseAsciiGlyphFallback -EQ $true) ? [UIVerticalSlider]::AsciiTrackGlyph : [UIVerticalSlider]::TrackGlyph
+        [String]$BarGlyph     = $ActiveFilled * 3
+        [String]$RailCell     = "  $($ActiveTrack)  "
+        [String]$ZeroCell     = " $($ActiveCenter * 3) "
+        [String]$FillCell     = " $($BarGlyph) "
 
         For([Int]$BarRow = 0; $BarRow -LT $this.BarHeight; $BarRow++) {
             [Int]$DrawRow       = $StartRow + 1 + $BarRow

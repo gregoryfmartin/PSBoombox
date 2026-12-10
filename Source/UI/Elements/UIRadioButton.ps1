@@ -18,6 +18,8 @@ Set-StrictMode -Version Latest
 Class UIRadioButton : UIBase {
     Static [String]$UnicodeRadioUnselected                  = "`u{25CB}"
     Static [String]$UnicodeRadioSelected                    = "`u{25C9}"
+    Static [String]$AsciiRadioUnselected                    = 'o'
+    Static [String]$AsciiRadioSelected                      = '*'
     Static [Dictionary[String, List[UIRadioButton]]]$Groups = [Dictionary[String, List[UIRadioButton]]]::new()
 
     [UIRadioButtonState]$State
@@ -273,12 +275,14 @@ Class UIRadioButton : UIBase {
 
     [String]ToAnsiControlSequenceString() {
         [ATStringComposite]$Composite = [ATStringComposite]::new()
-        [String]$GlyphText            = "$([UIRadioButton]::UnicodeRadioUnselected) "
+        [String]$UnselectedGlyph      = ([ATControlSequences]::UseAsciiGlyphFallback -EQ $true) ? [UIRadioButton]::AsciiRadioUnselected : [UIRadioButton]::UnicodeRadioUnselected
+        [String]$SelectedGlyph        = ([ATControlSequences]::UseAsciiGlyphFallback -EQ $true) ? [UIRadioButton]::AsciiRadioSelected : [UIRadioButton]::UnicodeRadioSelected
+        [String]$GlyphText            = "$($UnselectedGlyph) "
         [TrueColor]$GlyphColor        = [ColorLibrary]::UIRadioButtonInactive
 
         Switch($this.State) {
             ([UIRadioButtonState]::Selected) {
-                $GlyphText = "$([UIRadioButton]::UnicodeRadioSelected) "
+                $GlyphText = "$($SelectedGlyph) "
 
                 If($this.IsActive() -EQ $true) {
                     $GlyphColor = [ColorLibrary]::UIRadioButtonSelected
@@ -288,7 +292,7 @@ Class UIRadioButton : UIBase {
             }
 
             Default {
-                $GlyphText = "$([UIRadioButton]::UnicodeRadioUnselected) "
+                $GlyphText = "$($UnselectedGlyph) "
 
                 If($this.IsActive() -EQ $true) {
                     $GlyphColor = [ColorLibrary]::UIRadioButtonActive

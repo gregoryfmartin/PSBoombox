@@ -26,6 +26,9 @@ Optional path to a playlist file (.m3u, .m3u8, .pls, or .wpl) to load at startup
 .PARAMETER Theme
 Optional theme name (built-in Gogh preset or 'PSBoombox Default') or path to a custom Gogh-format .json theme file.
 
+.PARAMETER Ascii
+Forces ASCII-only UI glyphs (for minimal or headless terminals lacking Unicode box/symbol support). Automatically enabled on headless Linux/POSIX virtual consoles (TERM=linux, vt100, dumb, or non-UTF-8 locales).
+
 .EXAMPLE
 Start-PSBoombox
 
@@ -42,7 +45,8 @@ Function Start-PSBoombox {
     Param(
         [String]$Path = '',
         [String]$Playlist = '',
-        [String]$Theme = ''
+        [String]$Theme = '',
+        [Switch]$Ascii
     )
 
     [String]$ResolvedStartPath = ($Path.Trim().Length -GT 0) ? (Expand-UserPath $Path) : (Get-Location).Path
@@ -97,7 +101,7 @@ Function Start-PSBoombox {
     }
 
     Try {
-        [BoomboxCore]$Core = [BoomboxCore]::new($ResolvedStartPath, $ResolvedPlaylistPath, $ResolvedTheme)
+        [BoomboxCore]$Core = [BoomboxCore]::new($ResolvedStartPath, $ResolvedPlaylistPath, $ResolvedTheme, [Boolean]$Ascii)
         $Core.Run()
     } Catch {
         # SILENCE UNHANDLED LAUNCH EXCEPTIONS TO PROTECT TERMINAL OUTPUT

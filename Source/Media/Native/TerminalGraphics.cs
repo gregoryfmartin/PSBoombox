@@ -205,6 +205,44 @@ namespace PSBoombox {
             return true;
         }
 
+        public static bool DetectUseAsciiGlyphFallback() {
+            return DetectUseAsciiGlyphFallbackForEnvironment(
+                RuntimeInformation.IsOSPlatform(OSPlatform.Windows),
+                Environment.GetEnvironmentVariable("TERM"),
+                Environment.GetEnvironmentVariable("LC_ALL"),
+                Environment.GetEnvironmentVariable("LC_CTYPE"),
+                Environment.GetEnvironmentVariable("LANG")
+            );
+        }
+
+        public static bool DetectUseAsciiGlyphFallbackForEnvironment(bool isWindows, string term, string lcAll, string lcCtype, string lang) {
+            if (isWindows) {
+                return false;
+            }
+
+            string t = (term ?? string.Empty).Trim().ToLowerInvariant();
+            if (t == "linux" || t.StartsWith("linux-", StringComparison.Ordinal) ||
+                t == "vt100" || t.StartsWith("vt100-", StringComparison.Ordinal) ||
+                t == "vt102" || t == "vt220" || t.StartsWith("vt220-", StringComparison.Ordinal) ||
+                t == "dumb" || t == "ansi" || t == "cons25") {
+                return true;
+            }
+
+            string locale = !string.IsNullOrWhiteSpace(lcAll)
+                ? lcAll.Trim()
+                : (!string.IsNullOrWhiteSpace(lcCtype) ? lcCtype.Trim() : (lang ?? string.Empty).Trim());
+            if (!string.IsNullOrEmpty(locale)) {
+                if (string.Equals(locale, "C", StringComparison.OrdinalIgnoreCase) ||
+                    string.Equals(locale, "POSIX", StringComparison.OrdinalIgnoreCase) ||
+                    (locale.IndexOf("utf-8", StringComparison.OrdinalIgnoreCase) < 0 &&
+                     locale.IndexOf("utf8", StringComparison.OrdinalIgnoreCase) < 0)) {
+                    return true;
+                }
+            }
+
+            return false;
+        }
+
         public static TerminalGraphicsCapabilities ParseProbeResponse(string raw) {
             TerminalGraphicsCapabilities caps = new TerminalGraphicsCapabilities {
                 Protocol = "HalfBlock",

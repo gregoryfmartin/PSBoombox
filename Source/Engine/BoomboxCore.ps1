@@ -82,20 +82,20 @@ Class BoomboxCore : AppCore {
     [Boolean]$PendingStartupError
 
     BoomboxCore() : base() {
-        $this.InitializeCore((Get-Location).Path, '', '')
+        $this.InitializeCore((Get-Location).Path, '', '', $false)
     }
 
     BoomboxCore(
         [String]$InitialPath
     ) : base() {
-        $this.InitializeCore($InitialPath, '', '')
+        $this.InitializeCore($InitialPath, '', '', $false)
     }
 
     BoomboxCore(
         [String]$InitialPath,
         [String]$InitialPlaylistPath
     ) : base() {
-        $this.InitializeCore($InitialPath, $InitialPlaylistPath, '')
+        $this.InitializeCore($InitialPath, $InitialPlaylistPath, '', $false)
     }
 
     BoomboxCore(
@@ -103,14 +103,28 @@ Class BoomboxCore : AppCore {
         [String]$InitialPlaylistPath,
         [String]$InitialTheme
     ) : base() {
-        $this.InitializeCore($InitialPath, $InitialPlaylistPath, $InitialTheme)
+        $this.InitializeCore($InitialPath, $InitialPlaylistPath, $InitialTheme, $false)
+    }
+
+    BoomboxCore(
+        [String]$InitialPath,
+        [String]$InitialPlaylistPath,
+        [String]$InitialTheme,
+        [Boolean]$ForceAscii
+    ) : base() {
+        $this.InitializeCore($InitialPath, $InitialPlaylistPath, $InitialTheme, $ForceAscii)
     }
 
     [Void]InitializeCore(
         [String]$InitialPath,
         [String]$InitialPlaylistPath,
-        [String]$InitialTheme
+        [String]$InitialTheme,
+        [Boolean]$ForceAscii
     ) {
+        [Boolean]$UseAscii                        = ($ForceAscii -EQ $true) -OR ([MMEqualizerEngineNative]::DetectUseAsciiGlyphFallback() -EQ $true)
+        [ATControlSequences]::UseAsciiGlyphFallback = $UseAscii
+        [MMEqualizerEngineNative]::SetVisualizerUseAscii($UseAscii)
+
         $this.InitialPath                  = (($null -NE $InitialPath) -AND ($InitialPath.Length -GT 0)) ? $InitialPath : (Get-Location).Path
         $this.InitialPlaylistPath          = ($null -EQ $InitialPlaylistPath) ? '' : $InitialPlaylistPath
         $this.InitialTheme                 = ($null -EQ $InitialTheme) ? '' : $InitialTheme

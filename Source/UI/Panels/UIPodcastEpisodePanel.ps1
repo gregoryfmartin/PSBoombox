@@ -17,10 +17,14 @@ Set-StrictMode -Version Latest
 ###############################################################################
 
 Class UIPodcastEpisodePanel : UIPanel {
-    Static [String]$GlyphUnplayed   = "`u{25CF}"
-    Static [String]$GlyphInProgress = "`u{25D0}"
-    Static [String]$GlyphPlayed     = "`u{2713}"
-    Static [String]$GlyphDownloaded = "`u{2193}"
+    Static [String]$GlyphUnplayed        = "`u{25CF}"
+    Static [String]$GlyphInProgress      = "`u{25D0}"
+    Static [String]$GlyphPlayed          = "`u{2713}"
+    Static [String]$GlyphDownloaded      = "`u{2193}"
+    Static [String]$AsciiGlyphUnplayed   = '*'
+    Static [String]$AsciiGlyphInProgress = '~'
+    Static [String]$AsciiGlyphPlayed     = '+'
+    Static [String]$AsciiGlyphDownloaded = 'v'
 
     [UIList]$EpisodeList
     [Int]$ListDisplayWidth
@@ -107,15 +111,17 @@ Class UIPodcastEpisodePanel : UIPanel {
 
         [MMPodcastEpisode]$Ep    = $this.BoundFeed.Episodes[$EpisodeIndex]
         [Boolean]$IsDownloaded   = $Ep.IsDownloaded()
-        [String]$StatusGlyph     = [UIPodcastEpisodePanel]::GlyphUnplayed
+        [Boolean]$UseAscii       = ([ATControlSequences]::UseAsciiGlyphFallback -EQ $true)
+        [String]$StatusGlyph     = ($UseAscii -EQ $true) ? [UIPodcastEpisodePanel]::AsciiGlyphUnplayed : [UIPodcastEpisodePanel]::GlyphUnplayed
 
         If($Ep.Played -EQ $true) {
-            $StatusGlyph = [UIPodcastEpisodePanel]::GlyphPlayed
+            $StatusGlyph = ($UseAscii -EQ $true) ? [UIPodcastEpisodePanel]::AsciiGlyphPlayed : [UIPodcastEpisodePanel]::GlyphPlayed
         } Elseif($Ep.PositionMs -GT 0) {
-            $StatusGlyph = [UIPodcastEpisodePanel]::GlyphInProgress
+            $StatusGlyph = ($UseAscii -EQ $true) ? [UIPodcastEpisodePanel]::AsciiGlyphInProgress : [UIPodcastEpisodePanel]::GlyphInProgress
         }
 
-        [String]$DlBadge     = ($IsDownloaded -EQ $true) ? "$([UIPodcastEpisodePanel]::GlyphDownloaded) " : ''
+        [String]$DlChar      = ($UseAscii -EQ $true) ? [UIPodcastEpisodePanel]::AsciiGlyphDownloaded : [UIPodcastEpisodePanel]::GlyphDownloaded
+        [String]$DlBadge     = ($IsDownloaded -EQ $true) ? "$($DlChar) " : ''
         [String]$DateText    = ''
         [DateTimeOffset]$Dto = [DateTimeOffset]::MinValue
 

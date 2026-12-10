@@ -16,8 +16,10 @@ Set-StrictMode -Version Latest
 ###############################################################################
 
 Class MMDirectoryEntry {
-    Static [String]$PlaylistGlyph = "`u{2261}"
-    Static [String]$MediaGlyph    = "`u{266A}"
+    Static [String]$PlaylistGlyph      = "`u{2261}"
+    Static [String]$MediaGlyph         = "`u{266A}"
+    Static [String]$AsciiPlaylistGlyph = '='
+    Static [String]$AsciiMediaGlyph    = '*'
 
     [DirectoryEntryType]$EntryType
     [String]$Name
@@ -58,13 +60,15 @@ Class MMDirectoryEntry {
             }
 
             ([DirectoryEntryType]::PlaylistFile) {
-                $this.DisplayLabel = "$([MMDirectoryEntry]::PlaylistGlyph) $($this.Name)"
+                [String]$PlGlyph   = ([ATControlSequences]::UseAsciiGlyphFallback -EQ $true) ? [MMDirectoryEntry]::AsciiPlaylistGlyph : [MMDirectoryEntry]::PlaylistGlyph
+                $this.DisplayLabel = "$($PlGlyph) $($this.Name)"
 
                 Break
             }
 
             Default {
-                $this.DisplayLabel = "$([MMDirectoryEntry]::MediaGlyph) $($this.Name)"
+                [String]$MdGlyph   = ([ATControlSequences]::UseAsciiGlyphFallback -EQ $true) ? [MMDirectoryEntry]::AsciiMediaGlyph : [MMDirectoryEntry]::MediaGlyph
+                $this.DisplayLabel = "$($MdGlyph) $($this.Name)"
 
                 Break
             }

@@ -21,6 +21,8 @@ Class UIList : UIBase {
     Static [Int]$DefaultVisibleItemCount = 10
     Static [String]$ScrollUpGlyph        = "`u{25B2}"
     Static [String]$ScrollDownGlyph      = "`u{25BC}"
+    Static [String]$AsciiScrollUpGlyph   = '^'
+    Static [String]$AsciiScrollDownGlyph = 'v'
 
     [Int]$SelectedIndex
     [Int]$ViewportOffset
@@ -935,6 +937,8 @@ Class UIList : UIBase {
         [Boolean]$ShowUp              = $this.CanScrollUp()
         [Boolean]$ShowDown            = $this.CanScrollDown()
         [TrueColor]$GlyphColor        = ($this.IsActive() -EQ $true) ? [ColorLibrary]::UIListScrollIndicator : [ColorLibrary]::UIListItemInactive
+        [String]$UpGlyph               = ([ATControlSequences]::UseAsciiGlyphFallback -EQ $true) ? [UIList]::AsciiScrollUpGlyph : [UIList]::ScrollUpGlyph
+        [String]$DownGlyph             = ([ATControlSequences]::UseAsciiGlyphFallback -EQ $true) ? [UIList]::AsciiScrollDownGlyph : [UIList]::ScrollDownGlyph
         [ATStringComposite]$Indicators = [ATStringComposite]::new()
 
         For([Int]$RowIdx = 0; $RowIdx -LT $EffectiveVisibleCount; $RowIdx++) {
@@ -942,14 +946,14 @@ Class UIList : UIBase {
 
             If($EffectiveVisibleCount -EQ 1) {
                 If($ShowDown -EQ $true) {
-                    $CellText = " $([UIList]::ScrollDownGlyph)"
+                    $CellText = " $($DownGlyph)"
                 } Elseif($ShowUp -EQ $true) {
-                    $CellText = " $([UIList]::ScrollUpGlyph)"
+                    $CellText = " $($UpGlyph)"
                 }
             } Elseif(($RowIdx -EQ 0) -AND ($ShowUp -EQ $true)) {
-                $CellText = " $([UIList]::ScrollUpGlyph)"
+                $CellText = " $($UpGlyph)"
             } Elseif(($RowIdx -EQ ($EffectiveVisibleCount - 1)) -AND ($ShowDown -EQ $true)) {
-                $CellText = " $([UIList]::ScrollDownGlyph)"
+                $CellText = " $($DownGlyph)"
             }
 
             $Indicators.CompositeActual.Add(

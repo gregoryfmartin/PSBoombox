@@ -20,8 +20,10 @@ Set-StrictMode -Version Latest
 ###############################################################################
 
 Class UIPodcastFullscreenPanel {
-    Static [String]$ScrollUpGlyph   = "`u{25B2}"
-    Static [String]$ScrollDownGlyph = "`u{25BC}"
+    Static [String]$ScrollUpGlyph        = "`u{25B2}"
+    Static [String]$ScrollDownGlyph      = "`u{25BC}"
+    Static [String]$AsciiScrollUpGlyph   = '^'
+    Static [String]$AsciiScrollDownGlyph = 'v'
 
     [Int]$LayoutWidth
     [Int]$LayoutHeight
@@ -337,11 +339,13 @@ Class UIPodcastFullscreenPanel {
                 )
 
                 [String]$IndGlyph = ' '
+                [String]$UpGlyph  = ([ATControlSequences]::UseAsciiGlyphFallback -EQ $true) ? [UIPodcastFullscreenPanel]::AsciiScrollUpGlyph : [UIPodcastFullscreenPanel]::ScrollUpGlyph
+                [String]$DnGlyph  = ([ATControlSequences]::UseAsciiGlyphFallback -EQ $true) ? [UIPodcastFullscreenPanel]::AsciiScrollDownGlyph : [UIPodcastFullscreenPanel]::ScrollDownGlyph
 
                 If(($R -EQ 0) -AND ($CanUp -EQ $true)) {
-                    $IndGlyph = [UIPodcastFullscreenPanel]::ScrollUpGlyph
+                    $IndGlyph = $UpGlyph
                 } Elseif(($R -EQ ($this.NotesVisibleRows - 1)) -AND ($CanDn -EQ $true)) {
-                    $IndGlyph = [UIPodcastFullscreenPanel]::ScrollDownGlyph
+                    $IndGlyph = $DnGlyph
                 }
 
                 $Out.CompositeActual.Add(

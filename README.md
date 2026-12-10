@@ -166,6 +166,7 @@ Starting PSBoombox is really simple: `Start-PSBoombox`. There are several option
 | `-Path` | `[String]` | Current Working Directory | Optional starting directory displayed in the Directory Browser pane (relative, rooted, or `~` home-relative paths supported). If omitted, PSBoombox will use the current directory you started it from. |
 | `-Playlist` | `[String]` | Empty (`''`) | Optional path to a `.m3u`, `.m3u8`, `.pls`, or `.wpl` playlist file to load on startup (`~` expansion supported). If omitted, PSBoombox will use a default, empty, in-memory playlist. |
 | `-Theme` | `[String]` | Persisted / `'PSBoombox Default'` | Optional built-in theme name (e.g. `'Catppuccin Latte'`, `'Dracula'`, `'Nord'`) or path to a custom Gogh-format `.json` color scheme file (`~` expansion supported). |
+| `-Ascii` | `[Switch]` | Auto-detected | Forces ASCII-only UI glyphs (`+\|-\|/\\#*`) for minimal or headless terminals. Automatically enabled on Linux/POSIX virtual consoles (`TERM=linux`, `vt100`, `dumb`, or non-UTF-8 locales). |
 
 ### Examples
 

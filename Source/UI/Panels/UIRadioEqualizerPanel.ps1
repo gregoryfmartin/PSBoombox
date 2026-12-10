@@ -178,7 +178,8 @@ Class UIRadioEqualizerPanel : UIPanel {
         }.GetNewClosure())
 
         # OPTIONAL HORIZONTAL DIVIDER, LEFT DB SCALE, AND UP TO 15 VERTICAL DIVIDER SEGMENTS
-        [String]$RuleText      = ([String][Char]0x2500) * [Math]::Max(1, ($this.Width - 1))
+        [String]$DividerChar   = ([ATControlSequences]::UseAsciiGlyphFallback -EQ $true) ? '-' : ([String][Char]0x2500)
+        [String]$RuleText      = $DividerChar * [Math]::Max(1, ($this.Width - 1))
         $this.DividerRuleLabel = [UILabel]::new($RuleText, [ATCoordinates]::new(($TopRow + 2), ($LeftCol + 1)), [ColorLibrary]::BoomboxEqSliderTrack, [Math]::Max(1, ($this.Width - 1)))
 
         $this.UiElementListing[30] = [UILabel]::new('+12', [ATCoordinates]::new(($SliderTopRow + 1), ($LeftCol + 2)), [ColorLibrary]::BoomboxFooterHint, 3)
@@ -187,9 +188,11 @@ Class UIRadioEqualizerPanel : UIPanel {
         $this.UiElementListing[33] = [UILabel]::new(' -6', [ATCoordinates]::new(($SliderTopRow + 7), ($LeftCol + 2)), [ColorLibrary]::BoomboxFooterHint, 3)
         $this.UiElementListing[34] = [UILabel]::new('-12', [ATCoordinates]::new(($SliderTopRow + 9), ($LeftCol + 2)), [ColorLibrary]::BoomboxFooterHint, 3)
 
+        [String]$VertDivider = ([ATControlSequences]::UseAsciiGlyphFallback -EQ $true) ? '|' : "`u{2502}"
+
         For([Int]$DivIdx = 0; $DivIdx -LT 15; $DivIdx++) {
             [UILabel]$DivSeg = [UILabel]::new(
-                "`u{2502}",
+                $VertDivider,
                 [ATCoordinates]::new(($SliderTopRow + $DivIdx), ($LeftCol + 12)),
                 [ColorLibrary]::BoomboxEqSliderTrack,
                 1
@@ -294,8 +297,9 @@ Class UIRadioEqualizerPanel : UIPanel {
         $this.ShowDividerRule  = $ShowRule
         $this.CurrentBarHeight = $BarHeight
 
-        [Int]$RuleWidth   = [Math]::Max(1, ($this.Width - 1))
-        [String]$RuleText = ([String][Char]0x2500) * $RuleWidth
+        [Int]$RuleWidth      = [Math]::Max(1, ($this.Width - 1))
+        [String]$DividerChar = ([ATControlSequences]::UseAsciiGlyphFallback -EQ $true) ? '-' : ([String][Char]0x2500)
+        [String]$RuleText    = $DividerChar * $RuleWidth
 
         $this.DividerRuleLabel.SetText($RuleText)
         $this.DividerRuleLabel.SetActiveColor([ColorLibrary]::BoomboxEqSliderTrack)

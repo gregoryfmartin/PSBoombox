@@ -307,13 +307,50 @@ namespace PSBoombox {
     }
 
     public sealed class NativeVisualizerRenderer {
+        public static volatile bool UseAsciiFallback;
+
         private static readonly char[] SubBlocks = new char[] {
             '\u2581', '\u2582', '\u2583', '\u2584', '\u2585', '\u2586', '\u2587', '\u2588'
+        };
+
+        private static readonly char[] AsciiSubBlocks = new char[] {
+            '.', ':', '-', '=', '+', '*', '#', '@'
         };
 
         private static readonly char[] DensityGlyphs = new char[] {
             ' ', '\u00B7', '\u2591', '\u2592', '\u2593', '\u2588'
         };
+
+        private static readonly char[] AsciiDensityGlyphs = new char[] {
+            ' ', '.', ':', '=', '#', '@'
+        };
+
+        private static char MapBrailleMaskToAscii(int mask) {
+            bool top = (mask & 0x09) != 0;
+            bool upMid = (mask & 0x12) != 0;
+            bool loMid = (mask & 0x24) != 0;
+            bool bot = (mask & 0xC0) != 0;
+
+            if (top && bot) {
+                return '|';
+            }
+            if (top && !upMid && !loMid) {
+                return '\'';
+            }
+            if (bot && !upMid && !loMid) {
+                return ',';
+            }
+            if (top && upMid) {
+                return '^';
+            }
+            if (bot && loMid) {
+                return '_';
+            }
+            if (upMid && loMid) {
+                return '=';
+            }
+            return '-';
+        }
 
         private static readonly int[] LeftBits = new int[] { 0x01, 0x02, 0x04, 0x40 };
         private static readonly int[] RightBits = new int[] { 0x08, 0x10, 0x20, 0x80 };
@@ -405,13 +442,17 @@ namespace PSBoombox {
                 int subIdx = (int)Math.Floor(frac * 8.0) - 1;
                 int colBase = startCol + (b * pitch);
 
+                char fullGlyph = UseAsciiFallback ? '#' : '\u2588';
+                char peakGlyph = UseAsciiFallback ? '_' : '\u2581';
+                char[] blockRamp = UseAsciiFallback ? AsciiSubBlocks : SubBlocks;
+
                 for (int r = 0; r < fullRows; r++) {
                     int rowIdx = (h - 1) - r;
                     double heightT = (r + 0.5) / Math.Max(1, h);
                     int clr = PickPalette(palette, heightT);
 
                     for (int dx = 0; dx < barWidth; dx++) {
-                        canvas.SetCell(rowIdx, colBase + dx, '\u2588', clr, -1);
+                        canvas.SetCell(rowIdx, colBase + dx, fullGlyph, clr, -1);
                     }
                 }
 
@@ -419,7 +460,7 @@ namespace PSBoombox {
                     int topRow = (h - 1) - fullRows;
                     double heightT = (fullRows + 0.5) / Math.Max(1, h);
                     int clr = PickPalette(palette, heightT);
-                    char tipGlyph = SubBlocks[Math.Clamp(subIdx, 0, 7)];
+                    char tipGlyph = blockRamp[Math.Clamp(subIdx, 0, 7)];
 
                     for (int dx = 0; dx < barWidth; dx++) {
                         canvas.SetCell(topRow, colBase + dx, tipGlyph, clr, -1);
@@ -430,7 +471,7 @@ namespace PSBoombox {
                     int peakRow = Math.Clamp((h - 1) - (int)Math.Round(_peakLevels[b] * (h - 1)), 0, h - 1);
 
                     for (int dx = 0; dx < barWidth; dx++) {
-                        canvas.SetCell(peakRow, colBase + dx, '\u2581', safePeakColor, -1);
+                        canvas.SetCell(peakRow, colBase + dx, peakGlyph, safePeakColor, -1);
                     }
                 }
             }
@@ -454,9 +495,13 @@ namespace PSBoombox {
 
             canvas.ClearFrame();
             int safeAxis = (axisColor >= 0) ? axisColor : 0x2F4F4F;
+            char axisGlyph = UseAsciiFallback ? '-' : '\u2500';
+            char fullGlyph = UseAsciiFallback ? '#' : '\u2588';
+            char upTipGlyph = UseAsciiFallback ? '.' : '\u2584';
+            char downTipGlyph = UseAsciiFallback ? '\'' : '\u2580';
 
             for (int c = 0; c < w; c++) {
-                canvas.SetCell(midRow, c, '\u2500', safeAxis, -1);
+                canvas.SetCell(midRow, c, axisGlyph, safeAxis, -1);
             }
 
             double barDenom = Math.Max(1, barCount - 1);
@@ -478,10 +523,10 @@ namespace PSBoombox {
 
                     for (int dx = 0; dx < barWidth; dx++) {
                         if (upRow >= 0) {
-                            canvas.SetCell(upRow, colBase + dx, '\u2588', clr, -1);
+                            canvas.SetCell(upRow, colBase + dx, fullGlyph, clr, -1);
                         }
                         if (downRow < h) {
-                            canvas.SetCell(downRow, colBase + dx, '\u2588', clr, -1);
+                            canvas.SetCell(downRow, colBase + dx, fullGlyph, clr, -1);
                         }
                     }
                 }
@@ -494,10 +539,10 @@ namespace PSBoombox {
 
                     for (int dx = 0; dx < barWidth; dx++) {
                         if (upTip >= 0) {
-                            canvas.SetCell(upTip, colBase + dx, '\u2584', clr, -1);
+                            canvas.SetCell(upTip, colBase + dx, upTipGlyph, clr, -1);
                         }
                         if (downTip < h) {
-                            canvas.SetCell(downTip, colBase + dx, '\u2580', clr, -1);
+                            canvas.SetCell(downTip, colBase + dx, downTipGlyph, clr, -1);
                         }
                     }
                 }
@@ -565,14 +610,16 @@ namespace PSBoombox {
             int midRow = (int)Math.Floor(h / 2.0);
             int safeAxis = (axisColor >= 0) ? axisColor : 0x2F4F4F;
 
+            char axisGlyph = UseAsciiFallback ? '-' : '\u2500';
             for (int r = 0; r < h; r++) {
                 int rowBase = r * w;
                 for (int c = 0; c < w; c++) {
                     int mask = _maskBuffer[rowBase + c];
                     if (mask != 0) {
-                        canvas.SetCell(r, c, (char)(0x2800 + mask), _colColors[c], -1);
+                        char waveGlyph = UseAsciiFallback ? MapBrailleMaskToAscii(mask) : (char)(0x2800 + mask);
+                        canvas.SetCell(r, c, waveGlyph, _colColors[c], -1);
                     } else if (r == midRow) {
-                        canvas.SetCell(r, c, '\u2500', safeAxis, -1);
+                        canvas.SetCell(r, c, axisGlyph, safeAxis, -1);
                     }
                 }
             }
@@ -626,10 +673,11 @@ namespace PSBoombox {
 
             canvas.ClearFrame();
 
+            char[] densityRamp = UseAsciiFallback ? AsciiDensityGlyphs : DensityGlyphs;
             int total = w * h;
             double ringFreq = 10.0 + (bass * 6.0);
             double rayPhase = _phase * 0.45;
-            double glyphScale = DensityGlyphs.Length - 0.01;
+            double glyphScale = densityRamp.Length - 0.01;
 
             for (int idx = 0; idx < total; idx++) {
                 double rNorm = _cellRadiusNorm[idx];
@@ -659,7 +707,7 @@ namespace PSBoombox {
                     continue;
                 }
 
-                canvas.CurrChar[idx] = DensityGlyphs[glyphIdx];
+                canvas.CurrChar[idx] = densityRamp[glyphIdx];
                 canvas.CurrFg[idx] = PickPalette(palette, clamped);
             }
         }
@@ -706,7 +754,11 @@ namespace PSBoombox {
                         continue;
                     }
 
-                    canvas.SetCell(r, c, '\u2580', PickPalette(palette, topV), PickPalette(palette, botV));
+                    if (UseAsciiFallback) {
+                        canvas.SetCell(r, c, ' ', -1, PickPalette(palette, Math.Max(topV, botV)));
+                    } else {
+                        canvas.SetCell(r, c, '\u2580', PickPalette(palette, topV), PickPalette(palette, botV));
+                    }
                 }
             }
         }

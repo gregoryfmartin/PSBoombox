@@ -16,10 +16,14 @@ Set-StrictMode -Version Latest
 ###############################################################################
 
 Class UITab : UIBase {
-    Static [String]$UnselectedLeftBorder  = "`u{2524}"
-    Static [String]$UnselectedRightBorder = "`u{251C}"
-    Static [String]$SelectedLeftBorder    = "`u{2561}"
-    Static [String]$SelectedRightBorder   = "`u{255E}"
+    Static [String]$UnselectedLeftBorder       = "`u{2524}"
+    Static [String]$UnselectedRightBorder      = "`u{251C}"
+    Static [String]$SelectedLeftBorder         = "`u{2561}"
+    Static [String]$SelectedRightBorder        = "`u{255E}"
+    Static [String]$AsciiUnselectedLeftBorder  = '|'
+    Static [String]$AsciiUnselectedRightBorder = '|'
+    Static [String]$AsciiSelectedLeftBorder    = '['
+    Static [String]$AsciiSelectedRightBorder   = ']'
 
     [String]$LabelText
     [Boolean]$IsSelected
@@ -198,8 +202,12 @@ Class UITab : UIBase {
         [ATStringComposite]$Composite = [ATStringComposite]::new()
         [Int]$RenderedWidth           = $this.GetRenderedWidth()
         [TrueColor]$BorderColor       = $this.ResolveBorderColor()
-        [String]$LeftBorder           = ($this.IsSelected -EQ $true) ? [UITab]::SelectedLeftBorder : [UITab]::UnselectedLeftBorder
-        [String]$RightBorder          = ($this.IsSelected -EQ $true) ? [UITab]::SelectedRightBorder : [UITab]::UnselectedRightBorder
+        [String]$SelLeft              = ([ATControlSequences]::UseAsciiGlyphFallback -EQ $true) ? [UITab]::AsciiSelectedLeftBorder : [UITab]::SelectedLeftBorder
+        [String]$SelRight             = ([ATControlSequences]::UseAsciiGlyphFallback -EQ $true) ? [UITab]::AsciiSelectedRightBorder : [UITab]::SelectedRightBorder
+        [String]$UnselLeft            = ([ATControlSequences]::UseAsciiGlyphFallback -EQ $true) ? [UITab]::AsciiUnselectedLeftBorder : [UITab]::UnselectedLeftBorder
+        [String]$UnselRight           = ([ATControlSequences]::UseAsciiGlyphFallback -EQ $true) ? [UITab]::AsciiUnselectedRightBorder : [UITab]::UnselectedRightBorder
+        [String]$LeftBorder           = ($this.IsSelected -EQ $true) ? $SelLeft : $UnselLeft
+        [String]$RightBorder          = ($this.IsSelected -EQ $true) ? $SelRight : $UnselRight
 
         If($this.Blank.Length -GT $RenderedWidth) {
             $Composite.CompositeActual.Add(

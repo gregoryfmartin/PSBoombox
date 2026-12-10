@@ -16,11 +16,13 @@ Set-StrictMode -Version Latest
 ###############################################################################
 
 Class UIProgressBar : UIBase {
-    Static [Int]$DefaultBarWidth = 10
-    Static [String]$FilledGlyph  = "`u{2588}"
-    Static [String]$EmptyGlyph   = "`u{2591}"
-    Static [String]$LeftBorder   = '['
-    Static [String]$RightBorder  = ']'
+    Static [Int]$DefaultBarWidth   = 10
+    Static [String]$FilledGlyph    = "`u{2588}"
+    Static [String]$EmptyGlyph     = "`u{2591}"
+    Static [String]$AsciiFilledGlyph = '#'
+    Static [String]$AsciiEmptyGlyph  = '-'
+    Static [String]$LeftBorder     = '['
+    Static [String]$RightBorder    = ']'
 
     [Int]$BarWidth
     [Int]$CurrentValue
@@ -365,21 +367,25 @@ Class UIProgressBar : UIBase {
         }
 
         If($FilledCount -GT 0) {
+            [String]$ActiveFilled = ([ATControlSequences]::UseAsciiGlyphFallback -EQ $true) ? [UIProgressBar]::AsciiFilledGlyph : [UIProgressBar]::FilledGlyph
+
             $Result.CompositeActual.Add(
                 $this.CreateSegment(
                     $FillColor,
                     $NoCo,
-                    ([UIProgressBar]::FilledGlyph * $FilledCount)
+                    ($ActiveFilled * $FilledCount)
                 )
             )
         }
 
         If($EmptyCount -GT 0) {
+            [String]$ActiveEmpty = ([ATControlSequences]::UseAsciiGlyphFallback -EQ $true) ? [UIProgressBar]::AsciiEmptyGlyph : [UIProgressBar]::EmptyGlyph
+
             $Result.CompositeActual.Add(
                 $this.CreateSegment(
                     $EmptyColor,
                     $NoCo,
-                    ([UIProgressBar]::EmptyGlyph * $EmptyCount)
+                    ($ActiveEmpty * $EmptyCount)
                 )
             )
         }

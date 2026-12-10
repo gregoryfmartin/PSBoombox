@@ -17,11 +17,16 @@ Set-StrictMode -Version Latest
 ###############################################################################
 
 Class UIPlaybackControlPanel : UIPanel {
-    Static [String]$PrevGlyph  = "|`u{25C0}"
-    Static [String]$PlayGlyph  = "`u{25B6}"
-    Static [String]$PauseGlyph = "`u{2016}"
-    Static [String]$StopGlyph  = "`u{25A0}"
-    Static [String]$NextGlyph  = "`u{25B6}|"
+    Static [String]$PrevGlyph       = "|`u{25C0}"
+    Static [String]$PlayGlyph       = "`u{25B6}"
+    Static [String]$PauseGlyph      = "`u{2016}"
+    Static [String]$StopGlyph       = "`u{25A0}"
+    Static [String]$NextGlyph       = "`u{25B6}|"
+    Static [String]$AsciiPrevGlyph  = '|<'
+    Static [String]$AsciiPlayGlyph  = '>'
+    Static [String]$AsciiPauseGlyph = '='
+    Static [String]$AsciiStopGlyph  = '#'
+    Static [String]$AsciiNextGlyph  = '>|'
 
     [UILabel]$TrackPrefixLabel
     [UILabel]$TrackValueLabel
@@ -72,7 +77,7 @@ Class UIPlaybackControlPanel : UIPanel {
         [Int]$ScrubberWidth = [Math]::Max(12, ($SafeWidth - 28))
         $this.Scrubber      = [UITrackProgressBar]::new([ATCoordinates]::new(3, 11), $ScrubberWidth)
 
-        $this.PrevButton = [UIButton]::new([UIPlaybackControlPanel]::PrevGlyph, [ATCoordinates]::new(4, 3), {
+        $this.PrevButton = [UIButton]::new([UIPlaybackControlPanel]::GetPrevGlyph(), [ATCoordinates]::new(4, 3), {
             Param(
                 [Context]$ActionContext
             )
@@ -82,7 +87,7 @@ Class UIPlaybackControlPanel : UIPanel {
             }
         }.GetNewClosure())
 
-        $this.PlayPauseButton = [UIButton]::new([UIPlaybackControlPanel]::PlayGlyph, [ATCoordinates]::new(4, 10), {
+        $this.PlayPauseButton = [UIButton]::new([UIPlaybackControlPanel]::GetPlayGlyph(), [ATCoordinates]::new(4, 10), {
             Param(
                 [Context]$ActionContext
             )
@@ -92,7 +97,7 @@ Class UIPlaybackControlPanel : UIPanel {
             }
         }.GetNewClosure())
 
-        $this.StopButton = [UIButton]::new([UIPlaybackControlPanel]::StopGlyph, [ATCoordinates]::new(4, 16), {
+        $this.StopButton = [UIButton]::new([UIPlaybackControlPanel]::GetStopGlyph(), [ATCoordinates]::new(4, 16), {
             Param(
                 [Context]$ActionContext
             )
@@ -102,7 +107,7 @@ Class UIPlaybackControlPanel : UIPanel {
             }
         }.GetNewClosure())
 
-        $this.NextButton = [UIButton]::new([UIPlaybackControlPanel]::NextGlyph, [ATCoordinates]::new(4, 22), {
+        $this.NextButton = [UIButton]::new([UIPlaybackControlPanel]::GetNextGlyph(), [ATCoordinates]::new(4, 22), {
             Param(
                 [Context]$ActionContext
             )
@@ -243,14 +248,14 @@ Class UIPlaybackControlPanel : UIPanel {
         [PlaybackState]$State     = $Player.GetPlaybackState()
         [String]$BadgeText       = '[STOPPED]'
         [TrueColor]$BadgeColor   = [ColorLibrary]::BoomboxStatusStopped
-        [String]$PlayBtnText     = [UIPlaybackControlPanel]::PlayGlyph
+        [String]$PlayBtnText     = [UIPlaybackControlPanel]::GetPlayGlyph()
         [Boolean]$ShouldSpin     = $false
 
         Switch($State) {
             ([PlaybackState]::Playing) {
                 $BadgeText   = '[PLAYING]'
                 $BadgeColor  = [ColorLibrary]::BoomboxStatusPlaying
-                $PlayBtnText = [UIPlaybackControlPanel]::PauseGlyph
+                $PlayBtnText = [UIPlaybackControlPanel]::GetPauseGlyph()
                 $ShouldSpin  = $true
 
                 Break
@@ -259,7 +264,7 @@ Class UIPlaybackControlPanel : UIPanel {
             ([PlaybackState]::Paused) {
                 $BadgeText   = '[PAUSED] '
                 $BadgeColor  = [ColorLibrary]::BoomboxStatusPaused
-                $PlayBtnText = [UIPlaybackControlPanel]::PlayGlyph
+                $PlayBtnText = [UIPlaybackControlPanel]::GetPlayGlyph()
 
                 Break
             }
@@ -267,7 +272,7 @@ Class UIPlaybackControlPanel : UIPanel {
             ([PlaybackState]::Loading) {
                 $BadgeText   = '[LOADING]'
                 $BadgeColor  = [ColorLibrary]::BoomboxStatusPaused
-                $PlayBtnText = [UIPlaybackControlPanel]::PlayGlyph
+                $PlayBtnText = [UIPlaybackControlPanel]::GetPlayGlyph()
 
                 Break
             }
@@ -275,7 +280,7 @@ Class UIPlaybackControlPanel : UIPanel {
             ([PlaybackState]::Error) {
                 $BadgeText   = '[ERROR]  '
                 $BadgeColor  = [ColorLibrary]::BoomboxStatusError
-                $PlayBtnText = [UIPlaybackControlPanel]::PlayGlyph
+                $PlayBtnText = [UIPlaybackControlPanel]::GetPlayGlyph()
 
                 Break
             }
@@ -283,7 +288,7 @@ Class UIPlaybackControlPanel : UIPanel {
             Default {
                 $BadgeText   = '[STOPPED]'
                 $BadgeColor  = [ColorLibrary]::BoomboxStatusStopped
-                $PlayBtnText = [UIPlaybackControlPanel]::PlayGlyph
+                $PlayBtnText = [UIPlaybackControlPanel]::GetPlayGlyph()
 
                 Break
             }
@@ -396,14 +401,14 @@ Class UIPlaybackControlPanel : UIPanel {
         [PlaybackState]$State   = $RadioService.PlaybackState
         [String]$BadgeText     = '[STOPPED]'
         [TrueColor]$BadgeColor = [ColorLibrary]::BoomboxStatusStopped
-        [String]$PlayBtnText   = [UIPlaybackControlPanel]::PlayGlyph
+        [String]$PlayBtnText   = [UIPlaybackControlPanel]::GetPlayGlyph()
         [Boolean]$ShouldSpin   = ($RadioService.IsOnAir() -EQ $true)
 
         Switch($State) {
             ([PlaybackState]::Playing) {
                 $BadgeText   = '[PLAYING]'
                 $BadgeColor  = [ColorLibrary]::BoomboxStatusPlaying
-                $PlayBtnText = [UIPlaybackControlPanel]::PauseGlyph
+                $PlayBtnText = [UIPlaybackControlPanel]::GetPauseGlyph()
                 $ShouldSpin  = $true
 
                 Break
@@ -412,7 +417,7 @@ Class UIPlaybackControlPanel : UIPanel {
             ([PlaybackState]::Paused) {
                 $BadgeText   = '[PAUSED] '
                 $BadgeColor  = [ColorLibrary]::BoomboxStatusPaused
-                $PlayBtnText = [UIPlaybackControlPanel]::PlayGlyph
+                $PlayBtnText = [UIPlaybackControlPanel]::GetPlayGlyph()
 
                 Break
             }
@@ -420,7 +425,7 @@ Class UIPlaybackControlPanel : UIPanel {
             ([PlaybackState]::Loading) {
                 $BadgeText   = '[LOADING]'
                 $BadgeColor  = [ColorLibrary]::BoomboxStatusPaused
-                $PlayBtnText = [UIPlaybackControlPanel]::PlayGlyph
+                $PlayBtnText = [UIPlaybackControlPanel]::GetPlayGlyph()
 
                 Break
             }
@@ -428,7 +433,7 @@ Class UIPlaybackControlPanel : UIPanel {
             ([PlaybackState]::Error) {
                 $BadgeText   = '[ERROR]  '
                 $BadgeColor  = [ColorLibrary]::BoomboxStatusError
-                $PlayBtnText = [UIPlaybackControlPanel]::PlayGlyph
+                $PlayBtnText = [UIPlaybackControlPanel]::GetPlayGlyph()
 
                 Break
             }
@@ -436,7 +441,7 @@ Class UIPlaybackControlPanel : UIPanel {
             Default {
                 $BadgeText   = '[STOPPED]'
                 $BadgeColor  = [ColorLibrary]::BoomboxStatusStopped
-                $PlayBtnText = [UIPlaybackControlPanel]::PlayGlyph
+                $PlayBtnText = [UIPlaybackControlPanel]::GetPlayGlyph()
 
                 Break
             }
@@ -505,5 +510,25 @@ Class UIPlaybackControlPanel : UIPanel {
             $this.RepeatButton.SetLabel($RepeatLabel)
             $this.ShuffleButton.SetLabel($ShuffleLabel)
         }
+    }
+
+    Static [String]GetPrevGlyph() {
+        Return ([ATControlSequences]::UseAsciiGlyphFallback -EQ $true) ? [UIPlaybackControlPanel]::AsciiPrevGlyph : [UIPlaybackControlPanel]::PrevGlyph
+    }
+
+    Static [String]GetPlayGlyph() {
+        Return ([ATControlSequences]::UseAsciiGlyphFallback -EQ $true) ? [UIPlaybackControlPanel]::AsciiPlayGlyph : [UIPlaybackControlPanel]::PlayGlyph
+    }
+
+    Static [String]GetPauseGlyph() {
+        Return ([ATControlSequences]::UseAsciiGlyphFallback -EQ $true) ? [UIPlaybackControlPanel]::AsciiPauseGlyph : [UIPlaybackControlPanel]::PauseGlyph
+    }
+
+    Static [String]GetStopGlyph() {
+        Return ([ATControlSequences]::UseAsciiGlyphFallback -EQ $true) ? [UIPlaybackControlPanel]::AsciiStopGlyph : [UIPlaybackControlPanel]::StopGlyph
+    }
+
+    Static [String]GetNextGlyph() {
+        Return ([ATControlSequences]::UseAsciiGlyphFallback -EQ $true) ? [UIPlaybackControlPanel]::AsciiNextGlyph : [UIPlaybackControlPanel]::NextGlyph
     }
 }

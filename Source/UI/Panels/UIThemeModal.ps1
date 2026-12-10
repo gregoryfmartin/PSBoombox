@@ -400,13 +400,15 @@ Class UIThemeModal : UITabContainer {
             [ColorLibrary]::TextActiveColor
         )
 
+        [String]$SwatchText = ([ATControlSequences]::UseAsciiGlyphFallback -EQ $true) ? '## ' : "`u{2588}`u{2588} "
+
         Foreach($Sample in $SampleColors) {
             $SwatchLine.CompositeActual.Add(
                 [ATString]@{
                     Prefix = [ATStringPrefix]@{
                         ForegroundColor = [ATForegroundColor24]::new($Sample)
                     }
-                    UserData   = "`u{2588}`u{2588} "
+                    UserData   = $SwatchText
                     UseATReset = $true
                 }
             )

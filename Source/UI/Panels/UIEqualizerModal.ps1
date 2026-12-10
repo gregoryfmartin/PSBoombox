@@ -135,7 +135,8 @@ Class UIEqualizerModal : UIPanel {
             }
         }.GetNewClosure())
 
-        [String]$RuleText     = ([String][Char]0x2500) * ($this.Width - 1)
+        [String]$DividerChar   = ([ATControlSequences]::UseAsciiGlyphFallback -EQ $true) ? '-' : ([String][Char]0x2500)
+        [String]$RuleText      = $DividerChar * ($this.Width - 1)
         $this.DividerRuleLabel = [UILabel]::new(
             $RuleText,
             [ATCoordinates]::new($DividerRow, ($LeftCol + 1)),
@@ -189,9 +190,11 @@ Class UIEqualizerModal : UIPanel {
         $this.UiElementListing[33] = [UILabel]::new(' -6', [ATCoordinates]::new(($SliderTopRow + 9), ($LeftCol + 2)), [ColorLibrary]::BoomboxFooterHint, 3)
         $this.UiElementListing[34] = [UILabel]::new('-12', [ATCoordinates]::new(($SliderTopRow + 11), ($LeftCol + 2)), [ColorLibrary]::BoomboxFooterHint, 3)
 
+        [String]$VertDivider = ([ATControlSequences]::UseAsciiGlyphFallback -EQ $true) ? '|' : "`u{2502}"
+
         For([Int]$DivIdx = 0; $DivIdx -LT 13; $DivIdx++) {
             $this.UiElementListing[(35 + $DivIdx)] = [UILabel]::new(
-                "`u{2502}",
+                $VertDivider,
                 [ATCoordinates]::new(($SliderTopRow + $DivIdx), ($LeftCol + 12)),
                 [ColorLibrary]::BoomboxEqSliderTrack,
                 1
@@ -266,7 +269,8 @@ Class UIEqualizerModal : UIPanel {
         $this.FlatButton.SetCoordinates([ATCoordinates]::new($ControlRow, ($LeftCol + 54)))
         $this.CloseButton.SetCoordinates([ATCoordinates]::new($ControlRow, ($LeftCol + 63)))
 
-        [String]$RuleText = ([String][Char]0x2500) * ($this.Width - 1)
+        [String]$DividerChar = ([ATControlSequences]::UseAsciiGlyphFallback -EQ $true) ? '-' : ([String][Char]0x2500)
+        [String]$RuleText    = $DividerChar * ($this.Width - 1)
 
         $this.DividerRuleLabel.SetText($RuleText)
         $this.DividerRuleLabel.SetLayout([ATCoordinates]::new($DividerRow, ($LeftCol + 1)), ($this.Width - 1))

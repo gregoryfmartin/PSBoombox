@@ -15,6 +15,8 @@ Set-StrictMode -Version Latest
 Class UIChevron : UIBase {
     Static [String]$UnicodeChevronRight = "`u{276F}"
     Static [String]$UnicodeChevronLeft  = "`u{276E}"
+    Static [String]$AsciiChevronRight   = '>'
+    Static [String]$AsciiChevronLeft    = '<'
 
     [UIChevronOrientation]$Orientation
     [ATCoordinates]$DrawCoordinates
@@ -78,21 +80,24 @@ Class UIChevron : UIBase {
     [String]ToAnsiControlSequenceString() {
         $this.Prefix.Coordinates = [ATCoordinates]::new($this.DrawCoordinates)
 
+        [String]$LeftChevron  = ([ATControlSequences]::UseAsciiGlyphFallback -EQ $true) ? [UIChevron]::AsciiChevronLeft : [UIChevron]::UnicodeChevronLeft
+        [String]$RightChevron = ([ATControlSequences]::UseAsciiGlyphFallback -EQ $true) ? [UIChevron]::AsciiChevronRight : [UIChevron]::UnicodeChevronRight
+
         Switch($this.Orientation) {
             ([UIChevronOrientation]::Left) {
-                $this.SetUserData("$([UIChevron]::UnicodeChevronLeft)")
+                $this.SetUserData($LeftChevron)
 
                 Break
             }
 
             ([UIChevronOrientation]::Right) {
-                $this.SetUserData("$([UIChevron]::UnicodeChevronRight)")
+                $this.SetUserData($RightChevron)
 
                 Break
             }
 
             Default {
-                $this.SetUserData("$([UIChevron]::UnicodeChevronLeft)")
+                $this.SetUserData($LeftChevron)
 
                 Break
             }

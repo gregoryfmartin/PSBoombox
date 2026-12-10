@@ -16,7 +16,8 @@ Set-StrictMode -Version Latest
 ###############################################################################
 
 Class UIListItem : UIBase {
-    Static [String]$PlayingIndicator = "`u{25B6}"
+    Static [String]$PlayingIndicator      = "`u{25B6}"
+    Static [String]$AsciiPlayingIndicator = '>'
 
     [String]$LabelText
     [Object]$Tag
@@ -207,7 +208,9 @@ Class UIListItem : UIBase {
 
     [String]BuildPrefixGlyph() {
         If($this.IsPlaying -EQ $true) {
-            Return "$([UIListItem]::PlayingIndicator) "
+            [String]$Marker = ([ATControlSequences]::UseAsciiGlyphFallback -EQ $true) ? [UIListItem]::AsciiPlayingIndicator : [UIListItem]::PlayingIndicator
+
+            Return "$($Marker) "
         }
 
         Return ''

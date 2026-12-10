@@ -15,6 +15,20 @@ Set-StrictMode -Version Latest
 ###############################################################################
 
 Class UICellSpinner : UIBase {
+    Static [String[]]$UnicodeFrames = @(
+        "`u{280B}",
+        "`u{2819}",
+        "`u{2839}",
+        "`u{2838}",
+        "`u{283C}",
+        "`u{2834}",
+        "`u{2826}",
+        "`u{2827}",
+        "`u{2807}",
+        "`u{280F}"
+    )
+    Static [String[]]$AsciiFrames   = @('|', '/', '-', '\')
+
     [StringAnimator]$Animator
     [Double]$AnimationSpeedScalar
     [ATCoordinates]$DrawCoordinates
@@ -61,21 +75,8 @@ Class UICellSpinner : UIBase {
         $this.DrawCoordinates     = ($null -EQ $DrawCoordinates) ? [ATCoordinates]::new(1, 1) : $DrawCoordinates
         $this.ActiveColor         = $ResolvedColor
         $this.Spinning            = $false
-        $this.Animator            = [StringAnimator]::new(
-            @(
-                "`u{280B}",
-                "`u{2819}",
-                "`u{2839}",
-                "`u{2838}",
-                "`u{283C}",
-                "`u{2834}",
-                "`u{2826}",
-                "`u{2827}",
-                "`u{2807}",
-                "`u{280F}"
-            ),
-            $Fps
-        )
+        [String[]]$SpinnerFrames  = ([ATControlSequences]::UseAsciiGlyphFallback -EQ $true) ? [UICellSpinner]::AsciiFrames : [UICellSpinner]::UnicodeFrames
+        $this.Animator            = [StringAnimator]::new($SpinnerFrames, $Fps)
         $this.AnimationSpeedScalar   = 1.0
         $this.UseATReset             = $true
         $this.Prefix.ForegroundColor = [ATForegroundColor24]::new($ResolvedColor)

@@ -38,6 +38,17 @@ Class UIContainer : UIBase {
         [WindowBorderPart]::RightBottom = '┘'
     }
 
+    Static [Hashtable]$WindowDesignAscii = @{
+        [WindowBorderPart]::LeftTop     = '+'
+        [WindowBorderPart]::Top         = '-'
+        [WindowBorderPart]::RightTop    = '+'
+        [WindowBorderPart]::Left        = '|'
+        [WindowBorderPart]::Right       = '|'
+        [WindowBorderPart]::LeftBottom  = '+'
+        [WindowBorderPart]::Bottom      = '-'
+        [WindowBorderPart]::RightBottom = '+'
+    }
+
     [Int]$Width
     [Int]$Height
     [Boolean]$UseTitle
@@ -77,7 +88,7 @@ Class UIContainer : UIBase {
         $this.TitleDirty           = $false
         $this.ComplexTitle         = $false
         $this.TitleColor           = [ColorLibrary]::TextColor
-        $this.CurrentWindowDesigns = [UIContainer]::WindowDesignRounded
+        $this.CurrentWindowDesigns = ([ATControlSequences]::UseAsciiGlyphFallback -EQ $true) ? [UIContainer]::WindowDesignAscii : [UIContainer]::WindowDesignRounded
 
         $this.Subscribe(@{
             'SMUiElementActive_OnEnter' = {
