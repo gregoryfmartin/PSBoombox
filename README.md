@@ -451,6 +451,16 @@ Press `2` from Podcast Mode (or **`B`** on any playlist file in the Directory Br
 - **Icecast AAC-ADTS Stream & Built-In Web Player (`/`)**: Encodes live `96` / `128` / `192 kbps` AAC-ADTS audio via Media Foundation (Windows) or `ffmpeg` (macOS/Linux), serving up to **50 concurrent async listeners** at `http://<host>:<port><mount>` (default `/stream`) with `ICY` track metadata. When enabled, `http://<host>:<port>/` serves the built-in browser **Web Player** complete with a header dark/light theme toggle.
 - **Broadcast Info & Embedded Radio EQ**: Inspect live stream/web URLs, throughput, buffer fill, peak/active listener counts, and connected clients in **Broadcast Info**, and shape stream audio in real time with the embedded **Radio Equalizer** *(persisted under `RadioEqualizer` in `config.json`)*. Configure port, bind interface, bitrate, mount, station ID, and max listeners in [Options → Radio](#radio-tab).
 
+Listeners can either use an app on their computer or mobile device to open the stream URL or the web interface for a nice visual radio:
+
+<p align="center">
+  <picture>
+    <source media="(prefers-color-scheme: dark)" srcset="Docs/Images/PSBoomboxRadioWebInterfaceDark.png">
+    <source media="(prefers-color-scheme: light)" srcset="Docs/Images/PSBoomboxRadioWebInterfaceLight.png">
+    <img alt="PSBoombox Radio Mode" src="Docs/Images/PSBoomboxRadioWebInterfaceLight.png" />
+  </picture>
+</p>
+
 > [!IMPORTANT]
 > Ensure that your firewall ACLs (**Windows Defender Firewall**, `firewalld`, or `ufw`) allow inbound TCP traffic on your configured Radio port (`8000` by default) when broadcasting to LAN/VPN listeners.
 
