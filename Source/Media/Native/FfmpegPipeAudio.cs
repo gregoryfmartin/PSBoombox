@@ -20,6 +20,61 @@ namespace PSBoombox {
             return !string.IsNullOrEmpty(ResolveExecutablePath("ffmpeg"));
         }
 
+        internal static bool IsOggOrOpusSource(string pathOrUrl) {
+            if (string.IsNullOrWhiteSpace(pathOrUrl)) {
+                return false;
+            }
+            string clean = pathOrUrl.Trim();
+            int qIdx = clean.IndexOf('?');
+            if (qIdx >= 0) {
+                clean = clean.Substring(0, qIdx);
+            }
+            int fIdx = clean.IndexOf('#');
+            if (fIdx >= 0) {
+                clean = clean.Substring(0, fIdx);
+            }
+            string ext = Path.GetExtension(clean).ToLowerInvariant();
+            return ext == ".ogg" || ext == ".oga" || ext == ".opus";
+        }
+
+        internal static bool TryOpenDecoder(string filePath, int requestedRate, int requestedChannels, out IAudioDecoder openedDecoder, out string errorMsg) {
+            openedDecoder = null;
+            errorMsg = string.Empty;
+            bool isWindows = RuntimeInformation.IsOSPlatform(OSPlatform.Windows);
+
+            IAudioDecoder primary = isWindows
+                ? (IAudioDecoder)new WindowsMediaFoundationDecoder()
+                : (IAudioDecoder)new FfmpegPipeAudioDecoder();
+
+            if (primary.Open(filePath, requestedRate, requestedChannels, out errorMsg)) {
+                openedDecoder = primary;
+                return true;
+            }
+
+            string primaryError = errorMsg;
+            primary.Dispose();
+
+            if (isWindows) {
+                if (IsFfmpegAvailable()) {
+                    FfmpegPipeAudioDecoder ffDecoder = new FfmpegPipeAudioDecoder();
+                    string ffErr;
+                    int ffRate = (requestedRate > 0) ? requestedRate : 44100;
+                    int ffCh = (requestedChannels > 0) ? requestedChannels : 2;
+                    if (ffDecoder.Open(filePath, ffRate, ffCh, out ffErr)) {
+                        openedDecoder = ffDecoder;
+                        errorMsg = string.Empty;
+                        return true;
+                    }
+                    ffDecoder.Dispose();
+                    errorMsg = !string.IsNullOrEmpty(ffErr) ? ffErr : primaryError;
+                } else if (IsOggOrOpusSource(filePath)) {
+                    errorMsg = "Install Microsoft Web Media Extensions or ffmpeg for Ogg/Opus playback on Windows.";
+                }
+            }
+
+            return false;
+        }
+
         public static string ResolveExecutablePath(string executableName) {
             if (string.IsNullOrWhiteSpace(executableName)) {
                 return string.Empty;

@@ -103,15 +103,15 @@ Class MMPodcastRssParser {
         'audio/x-flac',
         'audio/x-ms-wma',
         'audio/webm',
-        'audio/x-matroska'
-    )
-
-    Static [String[]]$UnsupportedAudioMimeTypes = @(
+        'audio/x-matroska',
         'audio/ogg',
         'application/ogg',
         'audio/vorbis',
         'audio/opus',
-        'audio/x-opus',
+        'audio/x-opus'
+    )
+
+    Static [String[]]$UnsupportedAudioMimeTypes = @(
         'audio/speex',
         'audio/aiff',
         'audio/x-aiff',
@@ -128,7 +128,10 @@ Class MMPodcastRssParser {
         '.flac',
         '.wma',
         '.mka',
-        '.weba'
+        '.weba',
+        '.ogg',
+        '.oga',
+        '.opus'
     )
 
     Static [String[]]$VideoExtensions = @(
@@ -143,9 +146,6 @@ Class MMPodcastRssParser {
     )
 
     Static [String[]]$UnsupportedAudioExtensions = @(
-        '.ogg',
-        '.oga',
-        '.opus',
         '.spx',
         '.aif',
         '.aiff',

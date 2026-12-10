@@ -77,6 +77,11 @@ Class MMPodcastEpisode {
             'audio/x-ms-wma*'  { Return '.wma' }
             'audio/webm*'      { Return '.weba' }
             'audio/x-matroska*' { Return '.mka' }
+            'audio/ogg*'       { Return '.ogg' }
+            'application/ogg*' { Return '.ogg' }
+            'audio/vorbis*'    { Return '.ogg' }
+            'audio/opus*'      { Return '.opus' }
+            'audio/x-opus*'    { Return '.opus' }
         }
 
         Try {

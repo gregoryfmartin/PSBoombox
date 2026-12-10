@@ -679,13 +679,6 @@ namespace PSBoombox {
             }
         }
 
-        private static IAudioDecoder CreatePlatformDecoder() {
-            if (RuntimeInformation.IsOSPlatform(OSPlatform.Windows)) {
-                return new WindowsMediaFoundationDecoder();
-            }
-            return new FfmpegPipeAudioDecoder();
-        }
-
         private static IRadioAudioEncoder CreatePlatformEncoder() {
             if (RuntimeInformation.IsOSPlatform(OSPlatform.Windows)) {
                 return new MediaFoundationAacEncoder();
@@ -805,10 +798,9 @@ namespace PSBoombox {
                 return false;
             }
 
-            IAudioDecoder decoder = CreatePlatformDecoder();
+            IAudioDecoder decoder = null;
             try {
-                if (!decoder.Open(filePath, BroadcastSampleRate, BroadcastChannels, out errorMsg)) {
-                    decoder.Dispose();
+                if (!FfmpegPipeAudio.TryOpenDecoder(filePath, BroadcastSampleRate, BroadcastChannels, out decoder, out errorMsg)) {
                     return false;
                 }
 

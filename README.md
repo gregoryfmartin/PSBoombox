@@ -48,7 +48,7 @@ PSBoombox lets you boom that box, all in the terminal. Inspired by [MOC](https:/
 - **`NEW` 256-Color & ASCII Glyph Fallbacks**: Automatically falls back to xterm-256 colors on limited terminals and substitutes clean ASCII glyphs (`-Ascii` or auto-detected on headless Linux consoles).
 - **`NEW` Wide-Character Support**: Proper display-width alignment and truncation for tracks with CJK, emoji, and non-English metadata.
 - **`NEW` Seasonal Visualizers & Color Themes**: Adds 11 seasonal visualizers (Spring, Summer, Fall, and Christmas) and 8 seasonal dark/light themes, with opt-in toggles in the **Options → Visualizers** tab.
-- **Audio & Playlist Playback**: Plays `.mp3`, `.wav`, `.wma`, `.flac`, `.m4a`, `.aac`, `.mka`, `.weba`, and Windows MIDI with `.m3u`, `.m3u8`, `.pls`, and `.wpl` playlist save/load support.
+- **Audio & Playlist Playback**: Plays `.mp3`, `.wav`, `.wma`, `.flac`, `.m4a`, `.aac`, `.mka`, `.weba`, `.ogg`, `.oga`, `.opus`, and Windows MIDI with `.m3u`, `.m3u8`, `.pls`, and `.wpl` playlist save/load support.
 - **10-Band Live Equalizer**: Tune preamp and 10 ISO bands (`-12 dB` to `+12 dB`) with 9 built-in presets and custom saved presets.
 - **Post-EQ Visualizers**: Full-screen real-time visualizations (5 built-in defaults plus 11 optional seasonal scenes).
 - **Podcast Subscriptions**: Subscribe by RSS/iTunes search, stream or download episodes, auto-resume playback position, and view fullscreen cover art + show notes.
@@ -112,7 +112,7 @@ Expand your operating system below for platform-specific audio and notification 
 <details>
 <summary><strong>Windows</strong> — Zero required external dependencies (optional <code>BurntToast</code> for notifications)</summary>
 
-Windows uses native **Windows Media Foundation** for audio playback and AAC streaming, so no external codecs or binaries are required. If you want desktop toast notifications, install `BurntToast` and import it into your PowerShell session before launching PSBoombox:
+Windows uses native **Windows Media Foundation** for audio playback and AAC streaming, so no external codecs or binaries are required for the core formats (for `.ogg`, `.oga`, and `.opus`, Windows uses Microsoft **Web Media Extensions** from the Microsoft Store or optional `ffmpeg` on `PATH`). If you want desktop toast notifications, install `BurntToast` and import it into your PowerShell session before launching PSBoombox:
 
 <p align="center">
   <picture>
@@ -209,7 +209,7 @@ Launch from any PowerShell session by running `Start-PSBoombox`. When launched w
 
 #### Audio Formats
 
-Pure-C# binary metadata readers extract track tags (`Title`, `Artist`, `Album`) across all eight native audio containers on Windows, macOS, and Linux:
+Pure-C# binary metadata readers extract track tags (`Title`, `Artist`, `Album`) across all ten native audio containers on Windows, macOS, and Linux:
 
 | Extension | Format | Notes |
 | --- | --- | --- |
@@ -219,6 +219,8 @@ Pure-C# binary metadata readers extract track tags (`Title`, `Artist`, `Album`) 
 | `.flac` | Free Lossless Audio Codec | |
 | `.m4a`, `.aac` | MPEG-4 Audio (AAC / ALAC) & ADTS AAC | |
 | `.mka`, `.weba` | Matroska / WebM Audio | |
+| `.ogg`, `.oga` | Ogg Vorbis / Ogg Audio | Native on macOS/Linux via `ffmpeg`; Windows uses Web Media Extensions or optional `ffmpeg` on `PATH` |
+| `.opus` | Ogg Opus | Native on macOS/Linux via `ffmpeg`; Windows uses Web Media Extensions or optional `ffmpeg` on `PATH` |
 | `.mid`, `.midi` | Standard MIDI | Windows only; bypasses Equalizer and Visualizer Mode |
 
 #### Playlist Formats
@@ -397,7 +399,7 @@ Press `2` from Local Media Mode to enter **Podcast Mode**, backed by RSS 2.0 fee
 </p>
 
 - **Subscriptions & Episodes**: Browse subscribed shows on the left (`(N)` unplayed badge) and episodes on the right (`▶` playing, `↓` downloaded locally, `●` unplayed, `✓` played). Press **`L`** to sort shows alphabetically (`A → Z`) and persist the order.
-- **Subscribe & Search (`A`)**: Enter any RSS feed URL or search keywords via the iTunes Search API. Video-only feeds (`video/*`, `.m4v`, `<podcast:medium>video</podcast:medium>`) and unsupported formats (Ogg Vorbis, Opus) are rejected/filtered automatically.
+- **Subscribe & Search (`A`)**: Enter any RSS feed URL or search keywords via the iTunes Search API. Video-only feeds (`video/*`, `.m4v`, `<podcast:medium>video</podcast:medium>`) and unsupported formats (e.g., Speex, AIFF, AMR) are rejected/filtered automatically.
 
 <p align="center">
   <picture>

@@ -180,6 +180,8 @@ namespace PSBoombox {
                 TryReadAsf(trimmedPath, meta);
             } else if (ext == ".mka" || ext == ".weba") {
                 TryReadMatroska(trimmedPath, meta);
+            } else if (ext == ".ogg" || ext == ".oga" || ext == ".opus") {
+                TryReadOgg(trimmedPath, meta);
             }
 
             // WINDOWS-ONLY SECONDARY FALLBACK WHEN PURE-C# LEAVES CORE FIELDS EMPTY
@@ -558,43 +560,7 @@ namespace PSBoombox {
                             if (ReadExact(fs, commentBuf, blockLen) != blockLen) {
                                 break;
                             }
-                            uint vendorLen = BitConverter.ToUInt32(commentBuf, 0);
-                            long pLong = 4L + vendorLen;
-                            if (pLong + 4L <= blockLen) {
-                                int p = (int)pLong;
-                                uint commentCount = BitConverter.ToUInt32(commentBuf, p);
-                                p += 4;
-                                string albumArtistFallback = string.Empty;
-                                for (uint c = 0; c < commentCount && p + 4 <= blockLen; c++) {
-                                    uint itemLenU = BitConverter.ToUInt32(commentBuf, p);
-                                    p += 4;
-                                    if (itemLenU == 0 || itemLenU > (uint)(blockLen - p)) {
-                                        break;
-                                    }
-                                    int itemLen = (int)itemLenU;
-                                    string entry = Encoding.UTF8.GetString(commentBuf, p, itemLen);
-                                    p += itemLen;
-                                    int eq = entry.IndexOf('=');
-                                    if (eq <= 0) {
-                                        continue;
-                                    }
-                                    string k = entry.Substring(0, eq).Trim().ToUpperInvariant();
-                                    string v = CleanTagValue(entry.Substring(eq + 1));
-                                    if (string.IsNullOrEmpty(v)) {
-                                        continue;
-                                    }
-                                    if (k == "TITLE" && string.IsNullOrEmpty(meta.Title)) meta.Title = v;
-                                    else if (k == "ARTIST" && string.IsNullOrEmpty(meta.Artist)) meta.Artist = v;
-                                    else if (k == "ALBUMARTIST" && string.IsNullOrEmpty(albumArtistFallback)) albumArtistFallback = v;
-                                    else if (k == "ALBUM" && string.IsNullOrEmpty(meta.Album)) meta.Album = v;
-                                    else if (k == "GENRE" && string.IsNullOrEmpty(meta.Genre)) meta.Genre = v;
-                                    else if (k == "TRACKNUMBER" && meta.TrackNumber == 0) meta.TrackNumber = ParseLeadingInt(v);
-                                    else if ((k == "DATE" || k == "YEAR") && meta.Year == 0) meta.Year = ParseLeadingInt(v);
-                                }
-                                if (string.IsNullOrEmpty(meta.Artist) && !string.IsNullOrEmpty(albumArtistFallback)) {
-                                    meta.Artist = albumArtistFallback;
-                                }
-                            }
+                            ParseVorbisCommentBlock(commentBuf, 0, blockLen, meta);
                             break;
                         } else {
                             fs.Seek(blockLen, SeekOrigin.Current);
@@ -603,6 +569,142 @@ namespace PSBoombox {
                 }
             } catch {
                 // IGNORE MALFORMED FLAC VORBIS COMMENTS
+            }
+        }
+
+        private static void ParseVorbisCommentBlock(byte[] commentBuf, int offset, int length, AudioTrackMetadata meta) {
+            if (commentBuf == null || offset < 0 || length < 8 || (offset + length) > commentBuf.Length) {
+                return;
+            }
+
+            int blockEnd = offset + length;
+            uint vendorLen = BitConverter.ToUInt32(commentBuf, offset);
+            long pLong = (long)offset + 4L + vendorLen;
+            if (pLong + 4L > blockEnd) {
+                return;
+            }
+
+            int p = (int)pLong;
+            uint commentCount = BitConverter.ToUInt32(commentBuf, p);
+            p += 4;
+            string albumArtistFallback = string.Empty;
+
+            for (uint c = 0; c < commentCount && (p + 4) <= blockEnd; c++) {
+                uint itemLenU = BitConverter.ToUInt32(commentBuf, p);
+                p += 4;
+                if (itemLenU == 0 || itemLenU > (uint)(blockEnd - p)) {
+                    break;
+                }
+
+                int itemLen = (int)itemLenU;
+                string entry = Encoding.UTF8.GetString(commentBuf, p, itemLen);
+                p += itemLen;
+                int eq = entry.IndexOf('=');
+                if (eq <= 0) {
+                    continue;
+                }
+
+                string k = entry.Substring(0, eq).Trim().ToUpperInvariant();
+                string v = CleanTagValue(entry.Substring(eq + 1));
+                if (string.IsNullOrEmpty(v)) {
+                    continue;
+                }
+
+                if (k == "TITLE" && string.IsNullOrEmpty(meta.Title)) meta.Title = v;
+                else if (k == "ARTIST" && string.IsNullOrEmpty(meta.Artist)) meta.Artist = v;
+                else if (k == "ALBUMARTIST" && string.IsNullOrEmpty(albumArtistFallback)) albumArtistFallback = v;
+                else if (k == "ALBUM" && string.IsNullOrEmpty(meta.Album)) meta.Album = v;
+                else if (k == "GENRE" && string.IsNullOrEmpty(meta.Genre)) meta.Genre = v;
+                else if (k == "TRACKNUMBER" && meta.TrackNumber == 0) meta.TrackNumber = ParseLeadingInt(v);
+                else if ((k == "DATE" || k == "YEAR") && meta.Year == 0) meta.Year = ParseLeadingInt(v);
+            }
+
+            if (string.IsNullOrEmpty(meta.Artist) && !string.IsNullOrEmpty(albumArtistFallback)) {
+                meta.Artist = albumArtistFallback;
+            }
+        }
+
+        private static bool PacketStartsWithAscii(byte[] packet, byte prefixByte, string asciiSuffix) {
+            int start = (prefixByte != 0) ? 1 : 0;
+            if (packet == null || packet.Length < start + asciiSuffix.Length) {
+                return false;
+            }
+            if (prefixByte != 0 && packet[0] != prefixByte) {
+                return false;
+            }
+            for (int i = 0; i < asciiSuffix.Length; i++) {
+                if (packet[start + i] != (byte)asciiSuffix[i]) {
+                    return false;
+                }
+            }
+            return true;
+        }
+
+        private static void TryReadOgg(string filePath, AudioTrackMetadata meta) {
+            try {
+                using (FileStream fs = new FileStream(filePath, FileMode.Open, FileAccess.Read, FileShare.ReadWrite)) {
+                    byte[] pageHdr = new byte[27];
+                    byte[] segTable = new byte[255];
+                    byte[] segBuf = new byte[255];
+                    int totalRead = 0;
+                    const int maxTotalBytes = 262144;
+                    const int maxPacketBytes = 1048576;
+
+                    using (MemoryStream packetStream = new MemoryStream()) {
+                        for (int page = 0; page < 16 && totalRead < maxTotalBytes; page++) {
+                            int hdrRead = ReadExact(fs, pageHdr, 27);
+                            if (hdrRead != 27) {
+                                break;
+                            }
+                            totalRead += 27;
+
+                            if (pageHdr[0] != (byte)'O' || pageHdr[1] != (byte)'g' || pageHdr[2] != (byte)'g' || pageHdr[3] != (byte)'S') {
+                                break;
+                            }
+
+                            int segCount = pageHdr[26];
+                            if (segCount > 0) {
+                                if (ReadExact(fs, segTable, segCount) != segCount) {
+                                    break;
+                                }
+                                totalRead += segCount;
+                            }
+
+                            for (int s = 0; s < segCount; s++) {
+                                int segLen = segTable[s];
+                                if (segLen > 0) {
+                                    if ((totalRead + segLen) > maxTotalBytes) {
+                                        return;
+                                    }
+                                    if (ReadExact(fs, segBuf, segLen) != segLen) {
+                                        return;
+                                    }
+                                    totalRead += segLen;
+                                    if ((packetStream.Length + segLen) > maxPacketBytes) {
+                                        return;
+                                    }
+                                    packetStream.Write(segBuf, 0, segLen);
+                                }
+
+                                if (segLen < 255) {
+                                    byte[] pkt = packetStream.ToArray();
+                                    packetStream.SetLength(0);
+
+                                    if (PacketStartsWithAscii(pkt, 0x03, "vorbis")) {
+                                        ParseVorbisCommentBlock(pkt, 7, pkt.Length - 7, meta);
+                                        return;
+                                    }
+                                    if (PacketStartsWithAscii(pkt, 0x00, "OpusTags")) {
+                                        ParseVorbisCommentBlock(pkt, 8, pkt.Length - 8, meta);
+                                        return;
+                                    }
+                                }
+                            }
+                        }
+                    }
+                }
+            } catch {
+                // IGNORE MALFORMED OGG VORBIS / OPUS HEADERS
             }
         }
 

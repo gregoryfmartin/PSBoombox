@@ -189,13 +189,6 @@ namespace PSBoombox {
             return new PulseSimpleAudioOutput();
         }
 
-        private static IAudioDecoder CreatePlatformDecoder() {
-            if (RuntimeInformation.IsOSPlatform(OSPlatform.Windows)) {
-                return new WindowsMediaFoundationDecoder();
-            }
-            return new FfmpegPipeAudioDecoder();
-        }
-
         private void WorkerLoop() {
             using (MediaFoundationThreadScope mfScope = new MediaFoundationThreadScope()) {
                 _mfScope = mfScope;
@@ -281,12 +274,11 @@ namespace PSBoombox {
                 return false;
             }
 
-            IAudioDecoder decoder = CreatePlatformDecoder();
+            IAudioDecoder decoder = null;
             try {
                 int requestedRate = isWindows ? 0 : 44100;
                 int requestedChannels = isWindows ? 0 : 2;
-                if (!decoder.Open(filePath, requestedRate, requestedChannels, out errorMsg)) {
-                    decoder.Dispose();
+                if (!FfmpegPipeAudio.TryOpenDecoder(filePath, requestedRate, requestedChannels, out decoder, out errorMsg)) {
                     return false;
                 }
 

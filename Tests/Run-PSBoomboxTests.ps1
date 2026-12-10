@@ -882,8 +882,8 @@ If($null -NE $ModuleScope) {
         Assert-True ($MetA2[4] -GT $MetA1[4]) 'Pushing new audio block must invalidate FFT cache and update treble metric'
     }
 
-    & $InvokeCase -Name 'Tier 1 WMF Audio Formats (.flac, .m4a, .aac, .mka, .weba), 24-Bit PCM, and 5.1 Downmix' -Body {
-        [String[]]$NativeExts = @('.mp3', '.wav', '.wma', '.flac', '.m4a', '.aac', '.mka', '.weba')
+    & $InvokeCase -Name 'Tier 1 WMF Audio Formats (.flac, .m4a, .aac, .mka, .weba, .ogg, .oga, .opus), 24-Bit PCM, and 5.1 Downmix' -Body {
+        [String[]]$NativeExts = @('.mp3', '.wav', '.wma', '.flac', '.m4a', '.aac', '.mka', '.weba', '.ogg', '.oga', '.opus')
         [String[]]$MidiExts   = @('.mid', '.midi')
 
         [MMMediaPlayer]$ProbePlayer = [MMMediaPlayer]::new()
@@ -903,7 +903,7 @@ If($null -NE $ModuleScope) {
                 }
             }
             Assert-False ([MMDirectoryService]::IsSupportedAudioFile('C:\audio\notes.txt')) 'Unsupported .txt must return false'
-            Assert-False ([MMDirectoryService]::IsSupportedAudioFile('C:\audio\track.ogg')) 'Unsupported .ogg must return false'
+            Assert-False ([MMDirectoryService]::IsSupportedAudioFile('C:\audio\track.spx')) 'Unsupported .spx must return false'
         } Finally {
             $ProbePlayer.Dispose()
         }
@@ -2375,24 +2375,46 @@ Export-ModuleMember -Function 'New-BurntToastNotification', 'Remove-BTNotificati
         Assert-False $MedRes.Success 'podcast:medium=video feed must be rejected'
         Assert-True $MedRes.IsVideoFeed 'podcast:medium=video must flag IsVideoFeed'
 
-        # UNSUPPORTED AUDIO FORMAT REJECTION (OGG VORBIS / OPUS)
-        [String]$OggOnlyXml = @'
+        # UNSUPPORTED AUDIO FORMAT REJECTION (SPEEX / AMR) & OGG VORBIS / OPUS ACCEPTANCE
+        [String]$SpeexOnlyXml = @'
 <?xml version="1.0" encoding="UTF-8"?>
 <rss version="2.0">
   <channel>
-    <title>Ogg Show</title>
+    <title>Speex Show</title>
     <item>
-      <title>Ogg Ep</title>
-      <enclosure url="https://cdn.example.com/ep.ogg" type="audio/ogg" length="1234" />
+      <title>Speex Ep</title>
+      <enclosure url="https://cdn.example.com/ep.spx" type="audio/speex" length="1234" />
     </item>
   </channel>
 </rss>
 '@
-        [Hashtable]$OggRes = [MMPodcastRssParser]::ParseFeedXml($OggOnlyXml, 'https://example.com/ogg.xml')
-        Assert-False $OggRes.Success 'Ogg Vorbis-only feed must be rejected'
-        Assert-True $OggRes.IsUnsupportedAudioFeed 'Ogg Vorbis-only feed must flag IsUnsupportedAudioFeed'
+        [Hashtable]$SpxRes = [MMPodcastRssParser]::ParseFeedXml($SpeexOnlyXml, 'https://example.com/spx.xml')
+        Assert-False $SpxRes.Success 'Speex-only feed must be rejected'
+        Assert-True $SpxRes.IsUnsupportedAudioFeed 'Speex-only feed must flag IsUnsupportedAudioFeed'
 
-        # OPTION 1 HYBRID FEED: ALLOW AUDIO EPISODES AND SKIP VIDEO / OGG ITEMS
+        [String]$OggOpusXml = @'
+<?xml version="1.0" encoding="UTF-8"?>
+<rss version="2.0">
+  <channel>
+    <title>Ogg Opus Show</title>
+    <item>
+      <title>Ogg Ep</title>
+      <enclosure url="https://cdn.example.com/ep.ogg" type="audio/ogg" length="1234" />
+    </item>
+    <item>
+      <title>Opus Ep</title>
+      <enclosure url="https://cdn.example.com/ep2" type="audio/opus" length="5678" />
+    </item>
+  </channel>
+</rss>
+'@
+        [Hashtable]$OggOpusRes = [MMPodcastRssParser]::ParseFeedXml($OggOpusXml, 'https://example.com/oggopus.xml')
+        Assert-True $OggOpusRes.Success 'Ogg Vorbis and Opus feed must be accepted'
+        Assert-Equal $OggOpusRes.Feed.Episodes.Count 2 'Both Ogg and Opus episodes must be parsed'
+        Assert-Equal ($OggOpusRes.Feed.Episodes[0].InferExtension()) '.ogg' 'audio/ogg MIME must infer .ogg extension'
+        Assert-Equal ($OggOpusRes.Feed.Episodes[1].InferExtension()) '.opus' 'audio/opus MIME must infer .opus extension'
+
+        # OPTION 1 HYBRID FEED: ALLOW SUPPORTED AUDIO EPISODES AND SKIP VIDEO / UNSUPPORTED ITEMS
         [String]$HybridXml = @'
 <?xml version="1.0" encoding="UTF-8"?>
 <rss version="2.0">
@@ -2400,7 +2422,7 @@ Export-ModuleMember -Function 'New-BurntToastNotification', 'Remove-BTNotificati
     <title>Hybrid Show</title>
     <item><title>Playable MP3</title><enclosure url="https://cdn.example.com/ok.mp3" type="audio/mpeg" /></item>
     <item><title>Bonus Video</title><enclosure url="https://cdn.example.com/bonus.m4v" type="video/x-m4v" /></item>
-    <item><title>Opus Mirror</title><enclosure url="https://cdn.example.com/alt.opus" type="audio/opus" /></item>
+    <item><title>AMR Mirror</title><enclosure url="https://cdn.example.com/alt.amr" type="audio/amr" /></item>
   </channel>
 </rss>
 '@
@@ -6842,6 +6864,137 @@ Export-ModuleMember -Function 'New-BurntToastNotification', 'Remove-BTNotificati
 
         $MacSvc.Dispose()
         Assert-True ($null -EQ $MacSvc.WorkerRunspace) 'Dispose must clean up MacOSOsc WorkerRunspace'
+    }
+
+    & $InvokeCase -Name 'Ogg Vorbis and Opus Pure-C# Metadata Reading (.ogg, .oga, .opus)' -Body {
+        [String]$OggTmpDir = Join-Path ([Path]::GetTempPath()) "PSBoombox_OggMeta_$([Guid]::NewGuid().ToString('N'))"
+        $null = [Directory]::CreateDirectory($OggTmpDir)
+
+        [ScriptBlock]$BuildSyntheticOgg = {
+            Param(
+                [String]$FilePath,
+                [Byte[]]$IdentPacket,
+                [Byte[]]$CommentMagic,
+                [String[]]$Tags
+            )
+
+            [MemoryStream]$VcMs = [MemoryStream]::new()
+            $VcMs.Write($CommentMagic, 0, $CommentMagic.Length)
+            [Byte[]]$VendorBytes = [Encoding]::UTF8.GetBytes('PSBoomboxTest')
+            $VcMs.Write([BitConverter]::GetBytes([UInt32]$VendorBytes.Length), 0, 4)
+            $VcMs.Write($VendorBytes, 0, $VendorBytes.Length)
+            $VcMs.Write([BitConverter]::GetBytes([UInt32]$Tags.Length), 0, 4)
+            Foreach($TagItem in $Tags) {
+                [Byte[]]$ItemBytes = [Encoding]::UTF8.GetBytes($TagItem)
+                $VcMs.Write([BitConverter]::GetBytes([UInt32]$ItemBytes.Length), 0, 4)
+                $VcMs.Write($ItemBytes, 0, $ItemBytes.Length)
+            }
+            [Byte[]]$CommentPacket = $VcMs.ToArray()
+            $VcMs.Dispose()
+
+            [ScriptBlock]$WriteOggPage = {
+                Param(
+                    [Stream]$OutStream,
+                    [Int]$PageSeq,
+                    [Byte]$HeaderType,
+                    [Byte[]]$Payload
+                )
+
+                [List[Byte]]$Segs = [List[Byte]]::new()
+                [Int]$Rem         = $Payload.Length
+                While($Rem -GE 255) {
+                    $Segs.Add([Byte]255)
+                    $Rem -= 255
+                }
+                $Segs.Add([Byte]$Rem)
+
+                [Byte[]]$Hdr = [Byte[]]::new(27 + $Segs.Count)
+                $Hdr[0]  = [Byte][Char]'O'
+                $Hdr[1]  = [Byte][Char]'g'
+                $Hdr[2]  = [Byte][Char]'g'
+                $Hdr[3]  = [Byte][Char]'S'
+                $Hdr[4]  = [Byte]0
+                $Hdr[5]  = $HeaderType
+                [Array]::Copy([BitConverter]::GetBytes([UInt32]1), 0, $Hdr, 14, 4)
+                [Array]::Copy([BitConverter]::GetBytes([UInt32]$PageSeq), 0, $Hdr, 18, 4)
+                $Hdr[26] = [Byte]$Segs.Count
+                For([Int]$I = 0; $I -LT $Segs.Count; $I++) {
+                    $Hdr[27 + $I] = $Segs[$I]
+                }
+
+                $OutStream.Write($Hdr, 0, $Hdr.Length)
+                $OutStream.Write($Payload, 0, $Payload.Length)
+            }
+
+            [FileStream]$Fs = [FileStream]::new($FilePath, [FileMode]::Create, [FileAccess]::Write)
+            Try {
+                & $WriteOggPage $Fs 0 ([Byte]2) $IdentPacket
+                & $WriteOggPage $Fs 1 ([Byte]0) $CommentPacket
+            } Finally {
+                $Fs.Dispose()
+            }
+        }
+
+        Try {
+            [String]$OggPath  = Join-Path $OggTmpDir 'vorbis_test.ogg'
+            [String]$OgaPath  = Join-Path $OggTmpDir 'vorbis_alt.oga'
+            [String]$OpusPath = Join-Path $OggTmpDir 'opus_test.opus'
+
+            [Byte[]]$VorbisId    = [Byte[]]@(0x01, 0x76, 0x6F, 0x72, 0x62, 0x69, 0x73, 0x00, 0x00, 0x00, 0x00, 0x02)
+            [Byte[]]$VorbisMagic = [Byte[]]@(0x03, 0x76, 0x6F, 0x72, 0x62, 0x69, 0x73)
+            [Byte[]]$OpusId      = [Encoding]::ASCII.GetBytes('OpusHead') + [Byte[]]@(0x01, 0x02, 0x00, 0x00, 0x80, 0xBB, 0x00, 0x00)
+            [Byte[]]$OpusMagic   = [Encoding]::ASCII.GetBytes('OpusTags')
+
+            & $BuildSyntheticOgg $OggPath $VorbisId $VorbisMagic @(
+                'TITLE=Midnight Vorbis',
+                'ARTIST=Ogg Ensemble',
+                'ALBUM=Forest OGG',
+                'GENRE=Electronic',
+                'TRACKNUMBER=4',
+                'DATE=2025'
+            )
+            & $BuildSyntheticOgg $OgaPath $VorbisId $VorbisMagic @(
+                'TITLE=Acoustic OGA',
+                'ALBUMARTIST=OGA Artist',
+                'ALBUM=Meadow Streams'
+            )
+            & $BuildSyntheticOgg $OpusPath $OpusId $OpusMagic @(
+                'TITLE=Opus Horizon',
+                'ARTIST=Wave Collective',
+                'ALBUM=Next Gen Audio',
+                'GENRE=Ambient',
+                'TRACKNUMBER=7',
+                'YEAR=2026'
+            )
+
+            [Object]$OggMeta = [MMEqualizerEngineNative]::ReadAudioMetadata($OggPath)
+            Assert-True ($null -NE $OggMeta) 'ReadAudioMetadata must return result for .ogg'
+            Assert-Equal $OggMeta.Title 'Midnight Vorbis' '.ogg Title mismatch'
+            Assert-Equal $OggMeta.Artist 'Ogg Ensemble' '.ogg Artist mismatch'
+            Assert-Equal $OggMeta.Album 'Forest OGG' '.ogg Album mismatch'
+            Assert-Equal $OggMeta.Genre 'Electronic' '.ogg Genre mismatch'
+            Assert-Equal $OggMeta.TrackNumber 4 '.ogg TrackNumber mismatch'
+            Assert-Equal $OggMeta.Year 2025 '.ogg Year mismatch'
+
+            [Object]$OgaMeta = [MMEqualizerEngineNative]::ReadAudioMetadata($OgaPath)
+            Assert-True ($null -NE $OgaMeta) 'ReadAudioMetadata must return result for .oga'
+            Assert-Equal $OgaMeta.Title 'Acoustic OGA' '.oga Title mismatch'
+            Assert-Equal $OgaMeta.Artist 'OGA Artist' '.oga AlbumArtist fallback mismatch'
+            Assert-Equal $OgaMeta.Album 'Meadow Streams' '.oga Album mismatch'
+
+            [Object]$OpusMeta = [MMEqualizerEngineNative]::ReadAudioMetadata($OpusPath)
+            Assert-True ($null -NE $OpusMeta) 'ReadAudioMetadata must return result for .opus'
+            Assert-Equal $OpusMeta.Title 'Opus Horizon' '.opus Title mismatch'
+            Assert-Equal $OpusMeta.Artist 'Wave Collective' '.opus Artist mismatch'
+            Assert-Equal $OpusMeta.Album 'Next Gen Audio' '.opus Album mismatch'
+            Assert-Equal $OpusMeta.Genre 'Ambient' '.opus Genre mismatch'
+            Assert-Equal $OpusMeta.TrackNumber 7 '.opus TrackNumber mismatch'
+            Assert-Equal $OpusMeta.Year 2026 '.opus Year mismatch'
+        } Finally {
+            If([Directory]::Exists($OggTmpDir) -EQ $true) {
+                Remove-Item -Path $OggTmpDir -Recurse -Force -ErrorAction SilentlyContinue
+            }
+        }
     }
         } Finally {
             [PBConfigService]::ConfigDirectoryOverride                 = ''

@@ -18,9 +18,9 @@ Set-StrictMode -Version Latest
 ###############################################################################
 
 Class MMDirectoryService {
-    Static [String[]]$NativeAudioExtensions       = @('.mp3', '.wav', '.wma', '.flac', '.m4a', '.aac', '.mka', '.weba')
+    Static [String[]]$NativeAudioExtensions       = @('.mp3', '.wav', '.wma', '.flac', '.m4a', '.aac', '.mka', '.weba', '.ogg', '.oga', '.opus')
     Static [String[]]$MidiAudioExtensions         = @('.mid', '.midi')
-    Static [String[]]$SupportedAudioExtensions    = @('.mp3', '.wav', '.wma', '.flac', '.m4a', '.aac', '.mka', '.weba', '.mid', '.midi')
+    Static [String[]]$SupportedAudioExtensions    = @('.mp3', '.wav', '.wma', '.flac', '.m4a', '.aac', '.mka', '.weba', '.ogg', '.oga', '.opus', '.mid', '.midi')
     Static [String[]]$SupportedPlaylistExtensions = @('.m3u', '.m3u8', '.pls', '.wpl')
 
     [String]$CurrentPath
