@@ -11,8 +11,9 @@ Set-StrictMode -Version Latest
 #
 # PB STATE RADIO PLAYLIST PROMPT
 #
-# MODAL PATH PROMPT FOR LOADING A RADIO MODE PLAYLIST (.M3U/.M3U8/.PLS/.WPL).
-# CANCELLING RETURNS TO PBSTATERADIOPLAYER CLEANLY.
+# MODAL FILE PICKER PROMPT STARTING IN CWD FOR LOADING A FILTERED RADIO MODE
+# PLAYLIST (.M3U/.M3U8/.PLS/.WPL). CANCELLING RETURNS TO PBSTATERADIOPLAYER
+# CLEANLY.
 #
 ###############################################################################
 
@@ -28,13 +29,13 @@ Class PBStateRadioPlaylistPrompt : SMState {
             [AppCore]$Core = $Context.References[[SMState]::ContextBoomboxCore]
 
             If($Core.IsSuspendedForResize -EQ $true) {
-                $Core.IsSuspendedForResize         = $false
-                $Core.PendingScreenClear           = $true
-                $Core.PathModal.InteriorClearDirty = $true
+                $Core.IsSuspendedForResize                      = $false
+                $Core.PendingScreenClear                        = $true
+                $Core.RadioPlaylistPickerModal.InteriorClearDirty = $true
 
                 $Core.SetPrimaryPanelsDirty()
                 $Core.FooterPanel.SetAllElementsDirty()
-                $Core.PathModal.SetAllElementsDirty()
+                $Core.RadioPlaylistPickerModal.SetAllElementsDirty()
 
                 Return
             }
@@ -46,31 +47,50 @@ Class PBStateRadioPlaylistPrompt : SMState {
                 $Core.FooterPanel.Activate($Context)
             }
 
-            [String]$DefaultPath = ($Core.RadioService.LoadedPlaylistPath.Length -GT 0) ? $Core.RadioService.LoadedPlaylistPath : ''
+            $Core.RadioDirectoryService.SetPlaylistsOnly($true)
+            $Core.RadioDirectoryService.SetShowDotfiles($Core.ConfigService.GeneralShowDotfiles)
 
-            $Core.PathModal.Configure(
-                'Load Radio Playlist',
-                'Enter playlist file (.m3u, .m3u8, .pls, .wpl) (Esc to cancel):',
-                $DefaultPath,
-                'Load'
-            )
+            [String]$StartDir    = (Get-Location).Path
+            [Boolean]$DirLoaded  = $Core.RadioDirectoryService.LoadDirectory($StartDir)
+            $Core.RadioPlaylistPickerModal.SyncFromService($Core.RadioDirectoryService)
 
-            $Core.PathModal.OnConfirm = {
+            If($DirLoaded -EQ $false) {
+                $Core.RadioPlaylistPickerModal.SetError($Core.RadioDirectoryService.LastError)
+            }
+
+            $Core.RadioPlaylistPickerModal.OnEntryActivated = {
                 Param(
-                    [String]$EnteredPath,
-                    [Context]$ConfirmContext
+                    [MMDirectoryEntry]$Entry,
+                    [Context]$ActivateContext
                 )
 
-                If($Core.RadioService.LoadPlaylist($EnteredPath) -EQ $true) {
-                    $Core.SyncRadioPanelsFromState()
-                    $Core.RadioPlaylistPanel.SyncFromPlaylist($Core.RadioService.Playlist, 0)
-                    $Core.AppState.Trigger('CloseRadioPlaylistPromptToRadio', [Context]::new(@{ [SMState]::ContextBoomboxCore = $Core }))
-                } Else {
-                    $Core.PathModal.SetError($Core.RadioService.LastError)
+                If($null -EQ $Entry) {
+                    Return
+                }
+
+                If(($Entry.EntryType -EQ [DirectoryEntryType]::ParentDirectory) -OR ($Entry.EntryType -EQ [DirectoryEntryType]::Directory)) {
+                    If($Core.RadioDirectoryService.LoadDirectory($Entry.FullPath) -EQ $true) {
+                        $Core.RadioPlaylistPickerModal.SyncFromService($Core.RadioDirectoryService)
+                        $Core.FooterPanel.SetStatus("Browsing: $($Core.RadioDirectoryService.CurrentPath)")
+                    } Else {
+                        $Core.RadioPlaylistPickerModal.SetError($Core.RadioDirectoryService.LastError)
+                    }
+
+                    Return
+                }
+
+                If($Entry.EntryType -EQ [DirectoryEntryType]::PlaylistFile) {
+                    If($Core.RadioService.LoadPlaylist($Entry.FullPath) -EQ $true) {
+                        $Core.SyncRadioPanelsFromState()
+                        $Core.RadioPlaylistPanel.SyncFromPlaylist($Core.RadioService.Playlist, 0)
+                        $Core.AppState.Trigger('CloseRadioPlaylistPromptToRadio', [Context]::new(@{ [SMState]::ContextBoomboxCore = $Core }))
+                    } Else {
+                        $Core.RadioPlaylistPickerModal.SetError($Core.RadioService.LastError)
+                    }
                 }
             }.GetNewClosure()
 
-            $Core.PathModal.OnCancel = {
+            $Core.RadioPlaylistPickerModal.OnCancel = {
                 Param(
                     [Context]$CancelContext
                 )
@@ -90,12 +110,12 @@ Class PBStateRadioPlaylistPrompt : SMState {
             }
 
             $Core.DrawPrimaryPanels()
-            $Core.PathModal.ClearInterior()
+            $Core.RadioPlaylistPickerModal.ClearInterior()
             Write-Host "$([ATControlSequences]::DrawOptimizeOff)" -NoNewline
 
-            $Core.PathModal.Activate($Context)
-            $Core.PathModal.FocusElementByKey(1, $Context)
-            $Core.FooterPanel.SetStatus('Enter playlist file path for Radio Mode and press Enter')
+            $Core.RadioPlaylistPickerModal.Activate($Context)
+            $Core.RadioPlaylistPickerModal.FocusElementByKey(1, $Context)
+            $Core.FooterPanel.SetStatus('Select a Radio playlist (.m3u, .m3u8, .pls, .wpl) - Enter: Open/Load, Backspace: Up, Esc: Cancel')
         }
 
         $this.OnExit = {
@@ -111,9 +131,9 @@ Class PBStateRadioPlaylistPrompt : SMState {
                 Return
             }
 
-            $Core.PathModal.UnfocusAllElements($Context)
-            $Core.PathModal.Deactivate($Context)
-            $Core.PathModal.ClearBoundingBox()
+            $Core.RadioPlaylistPickerModal.UnfocusAllElements($Context)
+            $Core.RadioPlaylistPickerModal.Deactivate($Context)
+            $Core.RadioPlaylistPickerModal.ClearBoundingBox()
 
             $Core.PendingScreenClear = $true
             $Core.SetPrimaryPanelsDirty()
@@ -136,18 +156,19 @@ Class PBStateRadioPlaylistPrompt : SMState {
             If($null -NE $KeysPressed) {
                 Foreach($KeyInfo in $KeysPressed) {
                     If($KeyInfo.Key -EQ [ConsoleKey]::Escape) {
-                        If($null -NE $Core.PathModal.OnCancel) {
-                            $Core.PathModal.OnCancel.Invoke($Context)
+                        If($null -NE $Core.RadioPlaylistPickerModal.OnCancel) {
+                            $Core.RadioPlaylistPickerModal.OnCancel.Invoke($Context)
                         }
 
                         Return
                     }
 
-                    If($KeyInfo.Key -EQ [ConsoleKey]::Tab) {
-                        If(($KeyInfo.Modifiers -BAND [ConsoleModifiers]::Shift) -EQ [ConsoleModifiers]::Shift) {
-                            $Core.PathModal.FocusPrevious($Context)
-                        } Else {
-                            $Core.PathModal.FocusNext($Context)
+                    If($KeyInfo.Key -EQ [ConsoleKey]::Backspace) {
+                        If($Core.RadioDirectoryService.NavigateUp() -EQ $true) {
+                            $Core.RadioPlaylistPickerModal.SyncFromService($Core.RadioDirectoryService)
+                            $Core.FooterPanel.SetStatus("Browsing: $($Core.RadioDirectoryService.CurrentPath)")
+                        } Elseif($Core.RadioDirectoryService.LastError.Length -GT 0) {
+                            $Core.RadioPlaylistPickerModal.SetError($Core.RadioDirectoryService.LastError)
                         }
 
                         Continue
@@ -160,9 +181,10 @@ Class PBStateRadioPlaylistPrompt : SMState {
             $Core.MediaPlayer.Update($DeltaTime)
             $Core.UpdateActivePodcastProgress($DeltaTime)
             $Core.PodcastService.PollAsyncOperations()
+            $Core.RadioService.Poll($DeltaTime)
 
             $Context.References[[SMState]::ContextKeysPressed] = $ModalKeys
-            $Core.PathModal.Update($Context)
+            $Core.RadioPlaylistPickerModal.Update($Context)
 
             [List[ConsoleKeyInfo]]$EmptyKeys                  = [List[ConsoleKeyInfo]]::new()
             $Context.References[[SMState]::ContextKeysPressed] = $EmptyKeys
@@ -187,7 +209,7 @@ Class PBStateRadioPlaylistPrompt : SMState {
             }
 
             $Core.DrawPrimaryPanels()
-            $Core.PathModal.Draw()
+            $Core.RadioPlaylistPickerModal.Draw()
             $Core.FooterPanel.Draw()
             Write-Host "$([ATControlSequences]::DrawOptimizeOff)" -NoNewline
         }

@@ -124,6 +124,7 @@ Foreach($EnumFile in (Get-ChildItem -Path $Script:DirEnums -Filter '*.ps1' | Sor
 . "$($Script:DirUi)/Panels/UIEqualizerModal.ps1"
 . "$($Script:DirUi)/Panels/UIRadioBroadcastPanel.ps1"
 . "$($Script:DirUi)/Panels/UIRadioEqualizerPanel.ps1"
+. "$($Script:DirUi)/Panels/UIRadioPlaylistPickerModal.ps1"
 . "$($Script:DirUi)/Panels/UIThemeModal.ps1"
 . "$($Script:DirUi)/Panels/UIHelpModal.ps1"
 . "$($Script:DirUi)/Panels/UIOptionsModal.ps1"

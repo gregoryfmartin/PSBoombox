@@ -27,21 +27,24 @@ Class MMDirectoryService {
     [List[MMDirectoryEntry]]$Entries
     [String]$LastError
     [Boolean]$ShowDotfiles
+    [Boolean]$PlaylistsOnly
 
     MMDirectoryService() {
-        $this.CurrentPath  = ''
-        $this.Entries      = [List[MMDirectoryEntry]]::new()
-        $this.LastError    = ''
-        $this.ShowDotfiles = $false
+        $this.CurrentPath   = ''
+        $this.Entries       = [List[MMDirectoryEntry]]::new()
+        $this.LastError     = ''
+        $this.ShowDotfiles  = $false
+        $this.PlaylistsOnly = $false
     }
 
     MMDirectoryService(
         [String]$InitialPath
     ) {
-        $this.CurrentPath  = ''
-        $this.Entries      = [List[MMDirectoryEntry]]::new()
-        $this.LastError    = ''
-        $this.ShowDotfiles = $false
+        $this.CurrentPath   = ''
+        $this.Entries       = [List[MMDirectoryEntry]]::new()
+        $this.LastError     = ''
+        $this.ShowDotfiles  = $false
+        $this.PlaylistsOnly = $false
 
         $this.LoadDirectory($InitialPath) | Out-Null
     }
@@ -50,6 +53,12 @@ Class MMDirectoryService {
         [Boolean]$Enabled
     ) {
         $this.ShowDotfiles = $Enabled
+    }
+
+    [Void]SetPlaylistsOnly(
+        [Boolean]$Enabled
+    ) {
+        $this.PlaylistsOnly = $Enabled
     }
 
     Static [Boolean]IsSupportedAudioFile(
@@ -169,7 +178,7 @@ Class MMDirectoryService {
 
                 If([MMDirectoryService]::IsSupportedPlaylistFile($FileItem.FullName) -EQ $true) {
                     $PlaylistFiles.Add($FileItem)
-                } Elseif([MMDirectoryService]::IsSupportedAudioFile($FileItem.FullName) -EQ $true) {
+                } Elseif(($this.PlaylistsOnly -EQ $false) -AND ([MMDirectoryService]::IsSupportedAudioFile($FileItem.FullName) -EQ $true)) {
                     $MediaFiles.Add($FileItem)
                 }
             }
@@ -246,6 +255,18 @@ Class MMDirectoryService {
 
         Foreach($Entry in $this.Entries) {
             If($Entry.EntryType -EQ [DirectoryEntryType]::MediaFile) {
+                $Count++
+            }
+        }
+
+        Return $Count
+    }
+
+    [Int]GetPlaylistFileCount() {
+        [Int]$Count = 0
+
+        Foreach($Entry in $this.Entries) {
+            If($Entry.EntryType -EQ [DirectoryEntryType]::PlaylistFile) {
                 $Count++
             }
         }

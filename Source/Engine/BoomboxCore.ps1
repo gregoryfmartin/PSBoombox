@@ -32,6 +32,7 @@ Class BoomboxCore : AppCore {
     [Boolean]$PendingScreenClear
     [String]$SuspendedStateName
     [MMDirectoryService]$DirectoryService
+    [MMDirectoryService]$RadioDirectoryService
     [MMPlaylist]$Playlist
     [MMMediaPlayer]$MediaPlayer
     [PBConfigService]$ConfigService
@@ -50,6 +51,7 @@ Class BoomboxCore : AppCore {
     [UIPlaylistPanel]$RadioPlaylistPanel
     [UIRadioEqualizerPanel]$RadioEqualizerPanel
     [UIPathInputModal]$PathModal
+    [UIRadioPlaylistPickerModal]$RadioPlaylistPickerModal
     [UIEqualizerModal]$EqualizerModal
     [UIThemeModal]$ThemeModal
     [UIHelpModal]$HelpModal
@@ -121,6 +123,8 @@ Class BoomboxCore : AppCore {
         $this.PendingScreenClear           = $false
         $this.SuspendedStateName           = ''
         $this.DirectoryService             = [MMDirectoryService]::new()
+        $this.RadioDirectoryService        = [MMDirectoryService]::new()
+        $this.RadioDirectoryService.SetPlaylistsOnly($true)
         $this.Playlist                     = [MMPlaylist]::new()
         $this.ConfigService                = [PBConfigService]::new()
         $this.EqualizerService             = [MMEqualizerService]::new($this.ConfigService)
@@ -237,6 +241,7 @@ Class BoomboxCore : AppCore {
         $this.RadioPlaylistPanel.Resize($RadioBounds.UpperTopRow, $RadioBounds.UpperEndRow, ($RadioBounds.LeftPaneWidth + 1), $this.LayoutWidth)
         $this.RadioEqualizerPanel.Resize($RadioBounds.EqTopRow, $RadioBounds.BottomEndRow, 1, $this.LayoutWidth)
         $this.PathModal.Resize($this.LayoutWidth, $this.LayoutHeight)
+        $this.RadioPlaylistPickerModal.Resize($this.LayoutWidth, $this.LayoutHeight)
         $this.EqualizerModal.Resize($this.LayoutWidth, $this.LayoutHeight)
         $this.ThemeModal.Resize($this.LayoutWidth, $this.LayoutHeight)
         $this.HelpModal.Resize($this.LayoutWidth, $this.LayoutHeight)
@@ -404,8 +409,9 @@ Class BoomboxCore : AppCore {
         $this.RadioPlaylistPanel     = [UIPlaylistPanel]::new($RadioBounds.UpperTopRow, $RadioBounds.UpperEndRow, ($RadioBounds.LeftPaneWidth + 1), $this.LayoutWidth)
         $this.RadioEqualizerPanel    = [UIRadioEqualizerPanel]::new($RadioBounds.EqTopRow, $RadioBounds.BottomEndRow, 1, $this.LayoutWidth)
 
-        $this.PathModal              = [UIPathInputModal]::new($this.LayoutWidth, $this.LayoutHeight)
-        $this.EqualizerModal         = [UIEqualizerModal]::new($this.LayoutWidth, $this.LayoutHeight)
+        $this.PathModal                = [UIPathInputModal]::new($this.LayoutWidth, $this.LayoutHeight)
+        $this.RadioPlaylistPickerModal = [UIRadioPlaylistPickerModal]::new($this.LayoutWidth, $this.LayoutHeight)
+        $this.EqualizerModal           = [UIEqualizerModal]::new($this.LayoutWidth, $this.LayoutHeight)
         $this.ThemeModal             = [UIThemeModal]::new($this.LayoutWidth, $this.LayoutHeight)
         $this.HelpModal              = [UIHelpModal]::new($this.LayoutWidth, $this.LayoutHeight)
         $this.OptionsModal           = [UIOptionsModal]::new($this.LayoutWidth, $this.LayoutHeight)
@@ -1068,6 +1074,7 @@ Class BoomboxCore : AppCore {
         $this.RadioPlaylistPanel.SetAllElementsDirty()
         $this.RadioEqualizerPanel.SetAllElementsDirty()
         $this.PathModal.SetAllElementsDirty()
+        $this.RadioPlaylistPickerModal.MarkAllDirtyForThemeChange()
         $this.EqualizerModal.SetAllElementsDirty()
         $this.ThemeModal.MarkAllDirtyForThemeChange()
         $this.HelpModal.MarkAllDirtyForThemeChange()
@@ -1766,6 +1773,7 @@ Class BoomboxCore : AppCore {
         $this.ConfigService.SetGeneralPromptToQuit([Boolean]$Draft.PromptToQuit)
         $this.ConfigService.SetGeneralShowDotfiles($NewShowDotfiles)
         $this.DirectoryService.SetShowDotfiles($NewShowDotfiles)
+        $this.RadioDirectoryService.SetShowDotfiles($NewShowDotfiles)
         $this.ConfigService.SetPodcastRefreshOnStartup([Boolean]$Draft.RefreshOnStartup)
         $this.ConfigService.SetPodcastCompletedRetentionDays([Int]$Draft.CompletedRetentionDays)
         $this.ConfigService.SetPodcastDownloadDirectory($NewStoredDir)

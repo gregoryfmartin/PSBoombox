@@ -4212,8 +4212,16 @@ Export-ModuleMember -Function 'New-BurntToastNotification', 'Remove-BTNotificati
             New-TestWavFile -FilePath $RadioWav1 -DurationMs 1200
             New-TestWavFile -FilePath $RadioWav2 -DurationMs 1200
 
-            [String]$RadioM3u = Join-Path $FsmMedia 'station.m3u'
+            [String]$SubDir = Join-Path $FsmMedia 'SubPlaylists'
+            $null           = New-Item -Path $SubDir -ItemType Directory -Force
+            [String]$NotesTxt  = Join-Path $FsmMedia 'notes.txt'
+            [String]$EmptyM3u  = Join-Path $FsmMedia 'empty.m3u'
+            [String]$RadioM3u  = Join-Path $FsmMedia 'station.m3u'
+            [String]$SubM3u    = Join-Path $SubDir 'sub_station.m3u'
+            [File]::WriteAllText($NotesTxt, 'not a playlist', [System.Text.Encoding]::UTF8)
+            [File]::WriteAllText($EmptyM3u, '', [System.Text.Encoding]::UTF8)
             [File]::WriteAllText($RadioM3u, "$($RadioWav1)`r`n$($RadioWav2)`r`n", [System.Text.Encoding]::UTF8)
+            [File]::WriteAllText($SubM3u, "$($RadioWav1)`r`n", [System.Text.Encoding]::UTF8)
 
             [BoomboxCore]$Core = [BoomboxCore]::new($FsmMedia, '')
             $Core.InitializeStates()
@@ -4221,6 +4229,8 @@ Export-ModuleMember -Function 'New-BurntToastNotification', 'Remove-BTNotificati
 
             # DISABLE PROMPTTOQUIT FOR CLEAN TEARDOWN AND VERIFY DEFAULT PORT = 0 FOR TEST ISOLATION VIA OPTIONS
             Assert-Equal $Core.AppState.CurrentState 'PBStateMainPlayer' 'Must start in PBStateMainPlayer'
+            Assert-False $Core.DirectoryService.PlaylistsOnly 'Main DirectoryService must keep PlaylistsOnly=false'
+            Assert-True $Core.RadioDirectoryService.PlaylistsOnly 'RadioDirectoryService must default to PlaylistsOnly=true'
             Assert-Equal $Core.RadioService.Playlist.RepeatMode ([RepeatMode]::Playlist) 'Radio playlist must default to Repeat All (Playlist)'
 
             # 1. 2 CYCLES MAIN -> PODCAST -> RADIO -> MAIN SMOOTHLY EVEN WITH NO PLAYLIST (NO SOFTLOCK)
@@ -4244,30 +4254,72 @@ Export-ModuleMember -Function 'New-BurntToastNotification', 'Remove-BTNotificati
             $Core.Logic(0.033)
             Assert-Equal $Core.AppState.CurrentState 'PBStateMainPlayer' '2 from empty Radio Mode must cycle cleanly back to MainPlayer (no softlock)'
 
-            # 2. ENTER RADIO MODE, PRESS O TO OPEN PLAYLIST PROMPT, ESC RETURNS TO RADIO MODE, THEN LOAD PLAYLIST VIA O
+            # 2. ENTER RADIO MODE, PRESS O TO OPEN FILTERED FILE PICKER STARTING IN CWD, NAVIGATE, AND LOAD PLAYLIST
             $Core.EnqueueSyntheticKey([ConsoleKeyInfo]::new([Char]'2', [ConsoleKey]::D2, $false, $false, $false))
             $Core.Logic(0.033)
             $Core.EnqueueSyntheticKey([ConsoleKeyInfo]::new([Char]'2', [ConsoleKey]::D2, $false, $false, $false))
             $Core.Logic(0.033)
             Assert-Equal $Core.AppState.CurrentState 'PBStateRadioPlayer' 'Re-entering Radio Mode stays in PBStateRadioPlayer'
 
-            $Core.EnqueueSyntheticKey([ConsoleKeyInfo]::new([Char]'o', [ConsoleKey]::O, $false, $false, $false))
-            $Core.Logic(0.033)
-            Assert-Equal $Core.AppState.CurrentState 'PBStateRadioPlaylistPrompt' 'Pressing O in Radio Mode must open playlist prompt'
+            Push-Location $FsmMedia
+            Try {
+                $Core.EnqueueSyntheticKey([ConsoleKeyInfo]::new([Char]'o', [ConsoleKey]::O, $false, $false, $false))
+                $Core.Logic(0.033)
+                Assert-Equal $Core.AppState.CurrentState 'PBStateRadioPlaylistPrompt' 'Pressing O in Radio Mode must open filtered playlist file picker'
+                Assert-Equal $Core.RadioDirectoryService.CurrentPath ([Path]::GetFullPath($FsmMedia)) 'Radio playlist picker must start in CWD'
 
-            $Core.EnqueueSyntheticKey([ConsoleKeyInfo]::new([Char]27, [ConsoleKey]::Escape, $false, $false, $false))
-            $Core.Logic(0.033)
-            Assert-Equal $Core.AppState.CurrentState 'PBStateRadioPlayer' 'Esc on Radio playlist prompt must return to PBStateRadioPlayer'
+                [List[String]]$PickerEntryNames = [List[String]]::new()
+                Foreach($PickerItem in $Core.RadioPlaylistPickerModal.FileList.Items) {
+                    [MMDirectoryEntry]$PickerEntry = $PickerItem.Tag -AS [MMDirectoryEntry]
+                    Assert-True ($null -NE $PickerEntry) 'Each Radio picker row must hold an MMDirectoryEntry tag'
+                    Assert-False ($PickerEntry.EntryType -EQ [DirectoryEntryType]::MediaFile) 'Radio playlist picker must filter out audio media files'
+                    $PickerEntryNames.Add($PickerEntry.Name)
+                }
+                Assert-False ($PickerEntryNames.Contains('notes.txt')) 'Radio playlist picker must exclude non-playlist files'
+                Assert-True ($PickerEntryNames.Contains('..')) 'Radio playlist picker must include parent directory entry'
+                Assert-True ($PickerEntryNames.Contains('SubPlaylists')) 'Radio playlist picker must include subdirectories'
+                Assert-True ($PickerEntryNames.Contains('empty.m3u') -AND $PickerEntryNames.Contains('station.m3u')) 'Radio playlist picker must display playlist files in CWD'
 
-            $Core.EnqueueSyntheticKey([ConsoleKeyInfo]::new([Char]'o', [ConsoleKey]::O, $false, $false, $false))
-            $Core.Logic(0.033)
-            Assert-Equal $Core.AppState.CurrentState 'PBStateRadioPlaylistPrompt' 'Pressing O opens playlist prompt for loading'
-            $Core.PathModal.PathInput.SetTextAndMoveEnd($RadioM3u)
-            $Core.EnqueueSyntheticKey([ConsoleKeyInfo]::new([Char]13, [ConsoleKey]::Enter, $false, $false, $false))
-            $Core.Logic(0.033)
-            Assert-Equal $Core.AppState.CurrentState 'PBStateRadioPlayer' 'Valid playlist must return to PBStateRadioPlayer with tracks loaded'
-            Assert-Equal $Core.RadioService.Playlist.Tracks.Count 2 'Radio playlist must hold 2 tracks'
-            Assert-Equal $Core.RadioService.Playlist.RepeatMode ([RepeatMode]::Playlist) 'Loaded Radio playlist must preserve Repeat All default'
+                $Core.EnqueueSyntheticKey([ConsoleKeyInfo]::new([Char]27, [ConsoleKey]::Escape, $false, $false, $false))
+                $Core.Logic(0.033)
+                Assert-Equal $Core.AppState.CurrentState 'PBStateRadioPlayer' 'Esc on Radio playlist picker must return to PBStateRadioPlayer'
+
+                $Core.EnqueueSyntheticKey([ConsoleKeyInfo]::new([Char]'o', [ConsoleKey]::O, $false, $false, $false))
+                $Core.Logic(0.033)
+                Assert-Equal $Core.AppState.CurrentState 'PBStateRadioPlaylistPrompt' 'Pressing O opens playlist picker'
+
+                # ENTER INTO SUBDIRECTORY AND VERIFY MAIN DIRECTORYSERVICE REMAINS UNMUTATED
+                $Core.EnqueueSyntheticKey([ConsoleKeyInfo]::new([Char]0, [ConsoleKey]::DownArrow, $false, $false, $false))
+                $Core.EnqueueSyntheticKey([ConsoleKeyInfo]::new([Char]13, [ConsoleKey]::Enter, $false, $false, $false))
+                $Core.Logic(0.033)
+                Assert-Equal $Core.AppState.CurrentState 'PBStateRadioPlaylistPrompt' 'Opening subfolder keeps picker open'
+                Assert-Equal $Core.RadioDirectoryService.CurrentPath ([Path]::GetFullPath($SubDir)) 'Pressing Enter on folder must navigate into SubPlaylists'
+                Assert-Equal $Core.DirectoryService.CurrentPath ([Path]::GetFullPath($FsmMedia)) 'Navigating in Radio picker must not mutate Playback Mode DirectoryService'
+
+                # BACKSPACE NAVIGATES BACK UP TO $FsmMedia
+                $Core.EnqueueSyntheticKey([ConsoleKeyInfo]::new([Char]8, [ConsoleKey]::Backspace, $false, $false, $false))
+                $Core.Logic(0.033)
+                Assert-Equal $Core.RadioDirectoryService.CurrentPath ([Path]::GetFullPath($FsmMedia)) 'Backspace in picker must navigate back to parent CWD'
+
+                # SELECTING EMPTY PLAYLIST SHOWS INLINE ERROR WITHOUT CLOSING PICKER
+                $Core.EnqueueSyntheticKey([ConsoleKeyInfo]::new([Char]0, [ConsoleKey]::DownArrow, $false, $false, $false))
+                $Core.EnqueueSyntheticKey([ConsoleKeyInfo]::new([Char]0, [ConsoleKey]::DownArrow, $false, $false, $false))
+                $Core.EnqueueSyntheticKey([ConsoleKeyInfo]::new([Char]13, [ConsoleKey]::Enter, $false, $false, $false))
+                $Core.Logic(0.033)
+                Assert-Equal $Core.AppState.CurrentState 'PBStateRadioPlaylistPrompt' 'Empty playlist must keep Radio playlist picker open'
+                Assert-True ($Core.RadioPlaylistPickerModal.ErrorLabel.RawText.Length -GT 0) 'Empty playlist must surface inline error in picker ErrorLabel'
+
+                # MOVE TO VALID PLAYLIST STATION.M3U AND PRESS ENTER -> LOADS INTO RADIO MODE AND CLOSES PICKER
+                $Core.EnqueueSyntheticKey([ConsoleKeyInfo]::new([Char]0, [ConsoleKey]::DownArrow, $false, $false, $false))
+                $Core.EnqueueSyntheticKey([ConsoleKeyInfo]::new([Char]13, [ConsoleKey]::Enter, $false, $false, $false))
+                $Core.Logic(0.033)
+                Assert-Equal $Core.AppState.CurrentState 'PBStateRadioPlayer' 'Valid playlist must return to PBStateRadioPlayer with tracks loaded'
+                Assert-Equal $Core.RadioService.Playlist.Tracks.Count 2 'Radio playlist must hold 2 tracks'
+                Assert-Equal $Core.RadioService.Playlist.RepeatMode ([RepeatMode]::Playlist) 'Loaded Radio playlist must preserve Repeat All default'
+                Assert-Equal $Core.RadioPlaylistPanel.PlaylistList.Items.Count 2 'RadioPlaylistPanel must refresh with 2 loaded tracks'
+            } Finally {
+                Pop-Location
+            }
 
             # 3. E AND V ARE DISABLED IN RADIO MODE; PLAYBACK WORKS OFF-AIR
             $Core.EnqueueSyntheticKey([ConsoleKeyInfo]::new([Char]'e', [ConsoleKey]::E, $false, $false, $false))
