@@ -50,7 +50,7 @@ PSBoombox will let you boom that box, all in the terminal. Inspired by [MOC](htt
 | **Terminal Emulator** | VT/ANSI terminal with **24-bit TrueColor (256-color fallback)** and **Unicode** glyph support. Tested with `Cascadia Code`, `Consolas`, and `GeistMono Nerd Font` fonts. RMV with other fonts; I can't test everything. Headless terminals in Linux have been tested and work as well, obviously with diminished character fidelity in certain cases. |
 | **Terminal Size** | Minimum **80 × 24** cells. Layout scales with your buffer size. |
 | **Audio Output** | Speakers. Your mouth isn't acceptable. |
-| **Optional Dependencies** | [`BurntToast`](https://github.com/Windos/BurntToast) (`v1.1.0`) for Windows Toast Notifications *(optional, Windows only — dynamically detected if installed)*; `notify-send` (`libnotify`) for Linux desktop notifications; `osascript` for macOS notifications. |
+| **Optional Dependencies** | [`BurntToast`](https://github.com/Windos/BurntToast) (`v1.1.0`) for Windows Toast Notifications *(optional, Windows only — dynamically detected if installed)*; `notify-send` (`libnotify`) for Linux desktop notifications; optional [`terminal-notifier`](https://github.com/julienXX/terminal-notifier) (`brew install terminal-notifier`), built-in terminal OSC (Kitty/Ghostty/WezTerm/iTerm2), or `osascript` for macOS notifications. |
 | **Required Dependencies** | [`Sixel`](https://www.powershellgallery.com/packages/Sixel) (`v0.7.1`) for Fullscreen Podcast Album Artwork rendering *(installed automatically via `Install-Module PSBoombox`)*; **`ffmpeg`** on **macOS** and **Linux** for audio decoding and Radio AAC-ADTS encoding *(not required on Windows)*. |
 
 ### Known Good Operating Systems
@@ -111,7 +111,7 @@ Mac users will need to install `ffmpeg` via [Homebrew](https://brew.sh/):
   </picture>
 </p>
 
-Installation the PSBoombox Module from the PowerShell Gallery will automatically install the `Sixel` module. PSBoombox will use `CoreAudio` and `ffmpeg` for audio playback/streaming.
+Installation the PSBoombox Module from the PowerShell Gallery will automatically install the `Sixel` module. PSBoombox will use `CoreAudio` and `ffmpeg` for audio playback/streaming. For macOS desktop notifications without needing Apple Script Editor permissions, PSBoombox automatically uses optional `terminal-notifier` (`brew install terminal-notifier`) or native terminal OSC notifications in Kitty, Ghostty, WezTerm, or iTerm2.
 
 #### Linux - Debian/Ubuntu (`apt`)
 
@@ -400,7 +400,7 @@ Press `3` from Local Media Mode, Podcast Mode, or Radio Mode to open the tabbed 
   </picture>
 </p>
 
-- **Enable desktop notifications**: Turns desktop "Now Playing" notifications on or off (uses optional `BurntToast` on Windows, `osascript` on macOS, or `notify-send` on Linux; defaults to **off**).
+- **Enable desktop notifications**: Turns desktop "Now Playing" notifications on or off (uses optional `BurntToast` on Windows, `terminal-notifier` / terminal OSC / `osascript` on macOS, or `notify-send` on Linux; defaults to **off**).
 - **Prompt before quitting**: Intercepts quit requests (`Q`, or `Esc` on the main/Podcast/Radio screens) with a confirmation dialog (defaults to **on**). Focusing defaults to **`[ Cancel ]`** to prevent accidental exits:
 
 <p align="center">
@@ -514,7 +514,7 @@ Press `2` from Podcast Mode (second step of the 3-way `Local Media → Podcast �
 PSBoombox supports cross-platform "Now Playing" desktop notifications using per-OS native mechanisms:
 
 - **Windows**: Uses optional [**Burnt Toast**](https://github.com/Windos/BurntToast) (`v1.1.0`), dynamically discovered if already installed or loaded in your session (PSBoombox does not auto-download modules in the background).
-- **macOS**: Uses built-in `/usr/bin/osascript` notifications (no additional packages required).
+- **macOS**: Uses an automatic 3-tier priority chain: optional `terminal-notifier` (`brew install terminal-notifier`, which sends silent banners even when focused and clears old notifications on stop/quit), built-in terminal OSC notifications (`OSC 99` silent on Kitty, `OSC 777` on Ghostty/WezTerm, `OSC 9` on iTerm2 — zero extra setup or Script Editor permissions needed, triggered when the terminal is unfocused), and `/usr/bin/osascript` as a last-resort fallback.
 - **Linux**: Uses `notify-send` (`libnotify`) when present on `PATH`.
 
 In PSBoombox, you can enable or disable desktop notifications inside the **Options** menu (`3` → **General** tab → `Enable desktop notifications` → **Save**). It defaults to **off** on first launch, and once saved, your preference is persisted in `config.json` and restored automatically on future runs. If notifications were previously saved as enabled while `BurntToast` (Windows) or `notify-send` (Linux) is missing, PSBoombox alerts you once on startup and lets you quit or continue with the setting turned off.
@@ -542,7 +542,7 @@ A few notes on notification behavior:
 
 - PSBoombox updates a single active notification (`Now Playing` with embedded Artist / Album / Track tags) instead of spawning notification spam for each song play.
 - Spamming skip will not spawn multiple notifications, nor will it constantly update the single one. PSBoombox debounces rapid skips before updating.
-- Stopping playback, clearing the playlist, or closing PSBoombox explicitly dismisses/clears active toast notifications on Windows so you don't have to close them yourself.
+- Stopping playback, clearing the playlist, or closing PSBoombox explicitly dismisses/clears active toast notifications on Windows (and macOS when using `terminal-notifier`) so you don't have to close them yourself.
 
 ### Technical Note on Burnt Toast
 

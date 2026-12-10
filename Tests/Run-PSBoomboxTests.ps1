@@ -6746,6 +6746,103 @@ Export-ModuleMember -Function 'New-BurntToastNotification', 'Remove-BTNotificati
             }
         }
     }
+
+    & $InvokeCase -Name 'macOS Notification Provider Priority Chain and OSC Formatting' -Body {
+        # 1. PRIORITY CHAIN RESOLUTION (terminal-notifier > Terminal OSC > osascript)
+        [Hashtable]$TnWin = [MMNotificationService]::ResolveMacOsProvider('/opt/homebrew/bin/terminal-notifier', 'kitty', '1', 'xterm-kitty')
+        Assert-Equal $TnWin.ProviderType 'MacOSTerminalNotifier' 'terminal-notifier must take highest priority on macOS'
+        Assert-Equal $TnWin.ModulePath '/opt/homebrew/bin/terminal-notifier' 'terminal-notifier path mismatch'
+
+        [Hashtable]$KittyRes = [MMNotificationService]::ResolveMacOsProvider('', '', '7', 'xterm-kitty')
+        Assert-Equal $KittyRes.ProviderType 'MacOSOsc' 'Kitty must resolve to MacOSOsc'
+        Assert-Equal $KittyRes.OscProtocol 'OSC99' 'Kitty must select OSC99'
+
+        [Hashtable]$GhosttyRes = [MMNotificationService]::ResolveMacOsProvider('', 'ghostty', '', 'xterm-ghostty')
+        Assert-Equal $GhosttyRes.ProviderType 'MacOSOsc' 'Ghostty must resolve to MacOSOsc'
+        Assert-Equal $GhosttyRes.OscProtocol 'OSC777' 'Ghostty must select OSC777'
+
+        [Hashtable]$WezRes = [MMNotificationService]::ResolveMacOsProvider('', 'WezTerm', '', 'xterm-256color')
+        Assert-Equal $WezRes.ProviderType 'MacOSOsc' 'WezTerm must resolve to MacOSOsc'
+        Assert-Equal $WezRes.OscProtocol 'OSC777' 'WezTerm must select OSC777'
+
+        [Hashtable]$ItermRes = [MMNotificationService]::ResolveMacOsProvider('', 'iTerm.app', '', 'xterm-256color')
+        Assert-Equal $ItermRes.ProviderType 'MacOSOsc' 'iTerm2 must resolve to MacOSOsc'
+        Assert-Equal $ItermRes.OscProtocol 'OSC9' 'iTerm2 must select OSC9'
+
+        [Hashtable]$FallbackRes = [MMNotificationService]::ResolveMacOsProvider('', 'Apple_Terminal', '', 'xterm-256color')
+        Assert-Equal $FallbackRes.ProviderType 'MacOS' 'Unknown/Terminal.app must fall back to osascript (MacOS)'
+        Assert-Equal $FallbackRes.ModulePath '/usr/bin/osascript' 'Fallback module path must be /usr/bin/osascript'
+
+        # 2. OSC PAYLOAD FORMATTING & CONTROL CHARACTER SANITIZATION
+        [String]$DirtySub  = "Artist`e[31m Name`nBand"
+        [String]$DirtyBody = "Song`aTitle`r`nLive"
+        [String]$Sanitized = [MMNotificationService]::SanitizeOscText($DirtySub)
+        Assert-False ($Sanitized.Contains("`e")) 'SanitizeOscText must strip ESC control bytes'
+        Assert-False ($Sanitized.Contains("`n")) 'SanitizeOscText must strip newline control bytes'
+
+        [String]$Seq99 = [MMNotificationService]::BuildMacOsOscSequence('OSC99', 'PSBoombox', $DirtySub, $DirtyBody, 'PSBoombox_NowPlaying')
+        Assert-Equal $Seq99 "`e]99;i=PSBoombox_NowPlaying:d=0:p=title:s=c2lsZW50;PSBoombox`e\`e]99;i=PSBoombox_NowPlaying:d=1:p=body;Artist [31m Name Band - Song Title Live`e\" 'OSC99 payload mismatch'
+        Assert-False ($Seq99.Contains("`a")) 'OSC99 payload must never emit BEL'
+
+        [String]$Seq777 = [MMNotificationService]::BuildMacOsOscSequence('OSC777', 'PSBoombox;Player', 'Now Playing', 'Track One', 'id1')
+        Assert-Equal $Seq777 "`e]777;notify;PSBoombox:Player;Now Playing - Track One`e\" 'OSC777 payload mismatch and semicolon sanitization'
+        Assert-False ($Seq777.Contains("`a")) 'OSC777 payload must never emit BEL'
+
+        [String]$Seq9 = [MMNotificationService]::BuildMacOsOscSequence('OSC9', 'PSBoombox', 'Artist - Album', 'Track Two', 'id1')
+        Assert-Equal $Seq9 "`e]9;PSBoombox: Artist - Album - Track Two`e\" 'OSC9 payload mismatch'
+        Assert-False ($Seq9.Contains("`a")) 'OSC9 payload must never emit BEL'
+
+        # 3. BACKGROUND WORKER DEBOUNCE & DEQUEUE FOR MACOSOSC
+        [MMNotificationService]$MacSvc = [MMNotificationService]::new()
+        $MacSvc.ProviderType           = 'MacOSOsc'
+        $MacSvc.MacOsOscProtocol       = 'OSC99'
+        $MacSvc.DebounceMs             = 60
+        $MacSvc.InitializeWithModulePath('OSC:OSC99', $false)
+
+        [Hashtable]$EnableRes = $MacSvc.SetEnabled($true, '')
+        Assert-True ([Boolean]$EnableRes.Enabled) 'MacOSOsc service must enable cleanly'
+
+        [MMTrackInfo]$T1 = [MMTrackInfo]::new('/tmp/t1.mp3')
+        $T1.MetadataLoaded = $true
+        $T1.Artist         = 'Artist1'
+        $T1.Album          = 'Album1'
+        $T1.Title          = 'FirstSong'
+
+        [MMTrackInfo]$T2 = [MMTrackInfo]::new('/tmp/t2.mp3')
+        $T2.MetadataLoaded = $true
+        $T2.Artist         = 'Artist2'
+        $T2.Album          = 'Album2'
+        $T2.Title          = 'SecondSong'
+
+        [MMTrackInfo]$T3 = [MMTrackInfo]::new('/tmp/t3.mp3')
+        $T3.MetadataLoaded = $true
+        $T3.Artist         = 'Artist3'
+        $T3.Album          = 'Album3'
+        $T3.Title          = 'FinalSong'
+
+        $MacSvc.NotifyTrackChange($T1)
+        $MacSvc.NotifyTrackChange($T2)
+        $MacSvc.NotifyTrackChange($T3)
+
+        [String]$Dequeued  = ''
+        [System.Diagnostics.Stopwatch]$Sw = [System.Diagnostics.Stopwatch]::StartNew()
+        While(($Dequeued.Length -EQ 0) -AND ($Sw.ElapsedMilliseconds -LT 1500)) {
+            [System.Threading.Thread]::Sleep(25)
+            $Dequeued = $MacSvc.DequeuePendingTerminalSequence()
+        }
+
+        Assert-True ($Dequeued.Length -GT 0) 'Debounced MacOSOsc worker must enqueue final OSC sequence'
+        Assert-True ($Dequeued.Contains('Artist3 - Album3 - FinalSong')) 'Coalesced MacOSOsc notification must deliver final track'
+        Assert-False ($Dequeued.Contains('FirstSong')) 'Coalesced MacOSOsc notification must drop superseded first track'
+        Assert-Equal ($MacSvc.DequeuePendingTerminalSequence()) '' 'Second DequeuePendingTerminalSequence call must return empty string'
+
+        $MacSvc.DismissNotification()
+        [System.Threading.Thread]::Sleep(60)
+        Assert-Equal ($MacSvc.DequeuePendingTerminalSequence()) '' 'DismissNotification must leave no pending terminal sequence'
+
+        $MacSvc.Dispose()
+        Assert-True ($null -EQ $MacSvc.WorkerRunspace) 'Dispose must clean up MacOSOsc WorkerRunspace'
+    }
         } Finally {
             [PBConfigService]::ConfigDirectoryOverride                 = ''
             [PBConfigService]::DefaultPodcastDownloadDirectoryOverride = ''

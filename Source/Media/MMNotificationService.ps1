@@ -30,6 +30,7 @@ Class MMNotificationService {
     [Boolean]$IsModuleLoaded
     [String]$LoadedModulePath
     [String]$ProviderType
+    [String]$MacOsOscProtocol
     [Boolean]$IsEnabled
     [Boolean]$IsHeadless
     [Boolean]$IsInitialized
@@ -63,6 +64,7 @@ Class MMNotificationService {
         $this.IsModuleLoaded           = $false
         $this.LoadedModulePath         = ''
         $this.ProviderType             = 'None'
+        $this.MacOsOscProtocol         = ''
         $this.IsEnabled                = $false
         $this.IsHeadless               = $false
         $this.IsInitialized            = $false
@@ -79,6 +81,124 @@ Class MMNotificationService {
         $this.WorkerPowerShell         = $null
         $this.WorkerAsyncResult        = $null
         $this.DispatchOverride         = $null
+    }
+
+    Static [String]DetectMacOsOscProtocol(
+        [String]$TermProgram,
+        [String]$KittyWindowId,
+        [String]$TermEnv
+    ) {
+        [String]$TermProg  = ($null -NE $TermProgram) ? $TermProgram.Trim().ToLowerInvariant() : ''
+        [String]$KittyId   = ($null -NE $KittyWindowId) ? $KittyWindowId.Trim() : ''
+        [String]$TermLower = ($null -NE $TermEnv) ? $TermEnv.Trim().ToLowerInvariant() : ''
+
+        If(($KittyId.Length -GT 0) -OR ($TermProg -EQ 'kitty') -OR ($TermLower -LIKE '*kitty*')) {
+            Return 'OSC99'
+        } Elseif(($TermProg -EQ 'ghostty') -OR ($TermLower -LIKE '*ghostty*') -OR ($TermProg -EQ 'wezterm')) {
+            Return 'OSC777'
+        } Elseif($TermProg -EQ 'iterm.app') {
+            Return 'OSC9'
+        }
+
+        Return ''
+    }
+
+    Static [String]SanitizeOscText(
+        [String]$Text
+    ) {
+        If($null -EQ $Text) {
+            Return ''
+        }
+
+        [String]$Cleaned = [Regex]::Replace($Text, '[\x00-\x1F\x7F]+', ' ')
+        $Cleaned         = [Regex]::Replace($Cleaned, '\s{2,}', ' ').Trim()
+
+        Return $Cleaned
+    }
+
+    Static [String]BuildMacOsOscSequence(
+        [String]$Protocol,
+        [String]$Title,
+        [String]$Subtitle,
+        [String]$Body,
+        [String]$UniqueId
+    ) {
+        [String]$CleanTitle    = [MMNotificationService]::SanitizeOscText($Title)
+        [String]$CleanSubtitle = [MMNotificationService]::SanitizeOscText($Subtitle)
+        [String]$CleanBody     = [MMNotificationService]::SanitizeOscText($Body)
+
+        If($CleanTitle.Length -EQ 0) {
+            $CleanTitle = 'PSBoombox'
+        }
+
+        [String]$DisplayBody = ''
+
+        If(($CleanSubtitle.Length -GT 0) -AND ($CleanBody.Length -GT 0)) {
+            If([String]::Equals($CleanSubtitle, $CleanBody, [StringComparison]::OrdinalIgnoreCase) -EQ $true) {
+                $DisplayBody = $CleanBody
+            } Else {
+                $DisplayBody = "$($CleanSubtitle) - $($CleanBody)"
+            }
+        } Elseif($CleanBody.Length -GT 0) {
+            $DisplayBody = $CleanBody
+        } Else {
+            $DisplayBody = $CleanSubtitle
+        }
+
+        [String]$CleanId = [Regex]::Replace((($null -NE $UniqueId) ? $UniqueId : 'PSBoombox'), '[^A-Za-z0-9_\-]', '')
+
+        If($CleanId.Length -EQ 0) {
+            $CleanId = 'PSBoombox'
+        }
+
+        Switch($Protocol) {
+            'OSC99' {
+                Return "`e]99;i=$($CleanId):d=0:p=title:s=c2lsZW50;$($CleanTitle)`e\`e]99;i=$($CleanId):d=1:p=body;$($DisplayBody)`e\"
+            }
+
+            'OSC777' {
+                [String]$SafeTitle = $CleanTitle.Replace(';', ':')
+
+                Return "`e]777;notify;$($SafeTitle);$($DisplayBody)`e\"
+            }
+
+            'OSC9' {
+                Return "`e]9;$($CleanTitle): $($DisplayBody)`e\"
+            }
+        }
+
+        Return ''
+    }
+
+    Static [Hashtable]ResolveMacOsProvider(
+        [String]$TerminalNotifierPath,
+        [String]$TermProgram,
+        [String]$KittyWindowId,
+        [String]$TermEnv
+    ) {
+        If(($null -NE $TerminalNotifierPath) -AND ($TerminalNotifierPath.Trim().Length -GT 0)) {
+            Return @{
+                ProviderType = 'MacOSTerminalNotifier'
+                ModulePath   = $TerminalNotifierPath.Trim()
+                OscProtocol  = ''
+            }
+        }
+
+        [String]$OscProto = [MMNotificationService]::DetectMacOsOscProtocol($TermProgram, $KittyWindowId, $TermEnv)
+
+        If($OscProto.Length -GT 0) {
+            Return @{
+                ProviderType = 'MacOSOsc'
+                ModulePath   = "OSC:$($OscProto)"
+                OscProtocol  = $OscProto
+            }
+        }
+
+        Return @{
+            ProviderType = 'MacOS'
+            ModulePath   = '/usr/bin/osascript'
+            OscProtocol  = ''
+        }
     }
 
     [Void]Initialize(
@@ -112,8 +232,16 @@ Class MMNotificationService {
                     }
                 }
             } Elseif($Global:IsMacOS -EQ $true) {
-                $this.ProviderType = 'MacOS'
-                $ResolvedPath      = '/usr/bin/osascript'
+                [CommandInfo]$TnCmd    = Get-Command -Name 'terminal-notifier' -CommandType Application -ErrorAction SilentlyContinue | Select-Object -First 1
+                [String]$TnPath        = (($null -NE $TnCmd) -AND ($null -NE $TnCmd.Source)) ? [String]$TnCmd.Source : ''
+                [String]$TermProgramEnv = ($null -NE $Env:TERM_PROGRAM) ? [String]$Env:TERM_PROGRAM : ''
+                [String]$KittyIdEnv     = ($null -NE $Env:KITTY_WINDOW_ID) ? [String]$Env:KITTY_WINDOW_ID : ''
+                [String]$TermEnv        = ($null -NE $Env:TERM) ? [String]$Env:TERM : ''
+                [Hashtable]$MacProvider = [MMNotificationService]::ResolveMacOsProvider($TnPath, $TermProgramEnv, $KittyIdEnv, $TermEnv)
+
+                $this.ProviderType     = [String]$MacProvider.ProviderType
+                $this.MacOsOscProtocol = [String]$MacProvider.OscProtocol
+                $ResolvedPath          = [String]$MacProvider.ModulePath
             } Elseif($Global:IsLinux -EQ $true) {
                 [CommandInfo]$NotifyCmd = Get-Command -Name 'notify-send' -CommandType Application -ErrorAction SilentlyContinue | Select-Object -First 1
 
@@ -177,6 +305,8 @@ Class MMNotificationService {
             PendingTrackName        = ''
             PendingLine2            = 'Now Playing'
             PendingLine3            = ''
+            PendingOscSequence      = ''
+            ReadyTerminalSequence   = ''
             PendingSequence         = [Int64]0
             HasPendingOrActiveToast = $false
             HasActiveToast          = $false
@@ -221,7 +351,7 @@ Class MMNotificationService {
 
                     Return
                 }
-            } Elseif(($Provider -EQ 'MacOS') -OR ($Provider -EQ 'Linux')) {
+            } Elseif(($Provider -EQ 'MacOS') -OR ($Provider -EQ 'MacOSTerminalNotifier') -OR ($Provider -EQ 'MacOSOsc') -OR ($Provider -EQ 'Linux')) {
                 $SharedState['WorkerReady'] = $true
             } Else {
                 $SharedState['WorkerFailed'] = $true
@@ -257,12 +387,39 @@ Class MMNotificationService {
                 }
             }
 
+            [ScriptBlock]$RemoveTerminalNotifierToast = {
+                Param(
+                    [String]$TargetId
+                )
+
+                Try {
+                    [System.Diagnostics.ProcessStartInfo]$RemPsi = [System.Diagnostics.ProcessStartInfo]::new()
+                    $RemPsi.FileName               = ($ModPath.Length -GT 0) ? $ModPath : 'terminal-notifier'
+                    $RemPsi.UseShellExecute        = $false
+                    $RemPsi.CreateNoWindow         = $true
+                    $RemPsi.RedirectStandardOutput = $true
+                    $RemPsi.RedirectStandardError  = $true
+                    $null = $RemPsi.ArgumentList.Add('-remove')
+                    $null = $RemPsi.ArgumentList.Add($TargetId)
+
+                    [System.Diagnostics.Process]$RemProc = [System.Diagnostics.Process]::Start($RemPsi)
+
+                    If($null -NE $RemProc) {
+                        $null = $RemProc.WaitForExit(3000)
+                        $RemProc.Dispose()
+                    }
+                } Catch {
+                    # IGNORE TERMINAL-NOTIFIER REMOVAL ERRORS
+                }
+            }
+
             While($true) {
                 [String]$Action    = 'None'
                 [Int64]$Seq        = 0
                 [String]$TrackName = ''
                 [String]$Line2     = 'Now Playing'
                 [String]$Line3     = ''
+                [String]$OscSeq    = ''
 
                 [System.Threading.Monitor]::Enter($SyncLock)
 
@@ -272,6 +429,7 @@ Class MMNotificationService {
                     $TrackName = [String]$SharedState['PendingTrackName']
                     $Line2     = [String]$SharedState['PendingLine2']
                     $Line3     = [String]$SharedState['PendingLine3']
+                    $OscSeq    = [String]$SharedState['PendingOscSequence']
                 } Finally {
                     [System.Threading.Monitor]::Exit($SyncLock)
                 }
@@ -283,9 +441,20 @@ Class MMNotificationService {
                 }
 
                 If($Action -EQ 'Shutdown') {
+                    [System.Threading.Monitor]::Enter($SyncLock)
+
+                    Try {
+                        $SharedState['PendingOscSequence']    = ''
+                        $SharedState['ReadyTerminalSequence'] = ''
+                    } Finally {
+                        [System.Threading.Monitor]::Exit($SyncLock)
+                    }
+
                     If([Boolean]$SharedState['HasActiveToast'] -EQ $true) {
                         If($Provider -EQ 'BurntToast') {
                             & $RemoveActiveToast $UniqueId
+                        } Elseif($Provider -EQ 'MacOSTerminalNotifier') {
+                            & $RemoveTerminalNotifierToast $UniqueId
                         }
 
                         $SharedState['HasActiveToast'] = $false
@@ -298,8 +467,11 @@ Class MMNotificationService {
                     [System.Threading.Monitor]::Enter($SyncLock)
 
                     Try {
+                        $SharedState['ReadyTerminalSequence'] = ''
+
                         If([Int64]$SharedState['PendingSequence'] -EQ $Seq) {
                             $SharedState['PendingAction']           = 'None'
+                            $SharedState['PendingOscSequence']      = ''
                             $SharedState['HasPendingOrActiveToast'] = $false
                         }
                     } Finally {
@@ -309,6 +481,8 @@ Class MMNotificationService {
                     If([Boolean]$SharedState['HasActiveToast'] -EQ $true) {
                         If($Provider -EQ 'BurntToast') {
                             & $RemoveActiveToast $UniqueId
+                        } Elseif($Provider -EQ 'MacOSTerminalNotifier') {
+                            & $RemoveTerminalNotifierToast $UniqueId
                         }
 
                         $SharedState['HasActiveToast'] = $false
@@ -328,6 +502,7 @@ Class MMNotificationService {
                         [String]$CurTrack  = ''
                         [String]$CurLine2  = 'Now Playing'
                         [String]$CurLine3  = ''
+                        [String]$CurOscSeq = ''
 
                         [System.Threading.Monitor]::Enter($SyncLock)
 
@@ -337,6 +512,7 @@ Class MMNotificationService {
                             $CurTrack  = [String]$SharedState['PendingTrackName']
                             $CurLine2  = [String]$SharedState['PendingLine2']
                             $CurLine3  = [String]$SharedState['PendingLine3']
+                            $CurOscSeq = [String]$SharedState['PendingOscSequence']
                         } Finally {
                             [System.Threading.Monitor]::Exit($SyncLock)
                         }
@@ -355,6 +531,7 @@ Class MMNotificationService {
                         $TrackName = $CurTrack
                         $Line2     = $CurLine2
                         $Line3     = $CurLine3
+                        $OscSeq    = $CurOscSeq
                     }
 
                     If($Action -NE 'Notify') {
@@ -398,6 +575,44 @@ Class MMNotificationService {
                             $SharedState['HasActiveToast'] = $true
                         } Catch {
                             # IGNORE TOAST DISPATCH ERRORS
+                        }
+                    } Elseif($Provider -EQ 'MacOSTerminalNotifier') {
+                        Try {
+                            [System.Diagnostics.ProcessStartInfo]$Psi = [System.Diagnostics.ProcessStartInfo]::new()
+                            $Psi.FileName               = ($ModPath.Length -GT 0) ? $ModPath : 'terminal-notifier'
+                            $Psi.UseShellExecute        = $false
+                            $Psi.CreateNoWindow         = $true
+                            $Psi.RedirectStandardOutput = $true
+                            $Psi.RedirectStandardError  = $true
+                            $null = $Psi.ArgumentList.Add('-title')
+                            $null = $Psi.ArgumentList.Add('PSBoombox')
+                            $null = $Psi.ArgumentList.Add('-subtitle')
+                            $null = $Psi.ArgumentList.Add($ResolvedLine2)
+                            $null = $Psi.ArgumentList.Add('-message')
+                            $null = $Psi.ArgumentList.Add($ResolvedLine3)
+                            $null = $Psi.ArgumentList.Add('-group')
+                            $null = $Psi.ArgumentList.Add($UniqueId)
+
+                            [System.Diagnostics.Process]$Proc = [System.Diagnostics.Process]::Start($Psi)
+
+                            If($null -NE $Proc) {
+                                $null = $Proc.WaitForExit(3000)
+                                $Proc.Dispose()
+                                $SharedState['HasActiveToast'] = $true
+                            }
+                        } Catch {
+                            # IGNORE MACOS TERMINAL-NOTIFIER DISPATCH ERRORS
+                        }
+                    } Elseif($Provider -EQ 'MacOSOsc') {
+                        If($OscSeq.Length -GT 0) {
+                            [System.Threading.Monitor]::Enter($SyncLock)
+
+                            Try {
+                                $SharedState['ReadyTerminalSequence'] = $OscSeq
+                                $SharedState['HasActiveToast']        = $true
+                            } Finally {
+                                [System.Threading.Monitor]::Exit($SyncLock)
+                            }
                         }
                     } Elseif($Provider -EQ 'MacOS') {
                         Try {
@@ -590,6 +805,8 @@ Class MMNotificationService {
             Return
         }
 
+        [String]$OscPayload = ($this.ProviderType -EQ 'MacOSOsc') ? [MMNotificationService]::BuildMacOsOscSequence($this.MacOsOscProtocol, 'PSBoombox', $Line2, $Line3, [MMNotificationService]::UniqueIdentifier) : ''
+
         [Monitor]::Enter($this.SyncLock)
 
         Try {
@@ -597,6 +814,7 @@ Class MMNotificationService {
             $this.SharedState['PendingTrackName']        = $Line3
             $this.SharedState['PendingLine2']            = $Line2
             $this.SharedState['PendingLine3']            = $Line3
+            $this.SharedState['PendingOscSequence']      = $OscPayload
             $this.SharedState['PendingSequence']         = ([Int64]$this.SharedState['PendingSequence']) + 1
             $this.SharedState['HasPendingOrActiveToast'] = $true
         } Finally {
@@ -604,6 +822,28 @@ Class MMNotificationService {
         }
 
         $null = $this.WakeEvent.Set()
+    }
+
+    [String]DequeuePendingTerminalSequence() {
+        If(($this.ProviderType -NE 'MacOSOsc') -OR ($null -EQ $this.SharedState) -OR ($this.IsDisposed -EQ $true)) {
+            Return ''
+        }
+
+        [String]$PendingSeq = ''
+
+        [Monitor]::Enter($this.SyncLock)
+
+        Try {
+            $PendingSeq = [String]$this.SharedState['ReadyTerminalSequence']
+
+            If(($null -NE $PendingSeq) -AND ($PendingSeq.Length -GT 0)) {
+                $this.SharedState['ReadyTerminalSequence'] = ''
+            }
+        } Finally {
+            [Monitor]::Exit($this.SyncLock)
+        }
+
+        Return ($null -NE $PendingSeq) ? $PendingSeq : ''
     }
 
     [Void]DismissNotification() {

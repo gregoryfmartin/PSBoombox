@@ -308,6 +308,14 @@ Class BoomboxCore : AppCore {
     ) {
         $this.CheckAndHandleViewportResize($Context)
 
+        If(($Global:IsMacOS -EQ $true) -AND ($null -NE $this.NotificationService) -AND ([Console]::IsOutputRedirected -EQ $false)) {
+            [String]$PendingOsc = $this.NotificationService.DequeuePendingTerminalSequence()
+
+            If($PendingOsc.Length -GT 0) {
+                Write-Host $PendingOsc -NoNewline
+            }
+        }
+
         If($null -NE $this.RadioService) {
             [Double]$Dt = ($null -NE $Context -AND $null -NE $Context.References[[SMState]::ContextDeltaTime]) ? [Double]$Context.References[[SMState]::ContextDeltaTime] : 0.0
             $this.RadioService.Poll($Dt)
