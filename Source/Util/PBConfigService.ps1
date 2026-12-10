@@ -70,6 +70,10 @@ Class PBConfigService {
     [String]$RadioMountPath
     [String]$RadioStationName
     [Boolean]$RadioEnableWebPlayer
+    [Boolean]$VisualizersEnableSpring
+    [Boolean]$VisualizersEnableSummer
+    [Boolean]$VisualizersEnableFall
+    [Boolean]$VisualizersEnableChristmas
 
     PBConfigService() {
         $this.Initialize('')
@@ -130,6 +134,10 @@ Class PBConfigService {
         $this.RadioMountPath                = [PBConfigService]::DefaultRadioMountPath
         $this.RadioStationName              = [PBConfigService]::DefaultRadioStationName
         $this.RadioEnableWebPlayer          = $true
+        $this.VisualizersEnableSpring       = $false
+        $this.VisualizersEnableSummer       = $false
+        $this.VisualizersEnableFall         = $false
+        $this.VisualizersEnableChristmas    = $false
     }
 
     [String]GetDefaultPodcastDownloadDirectory() {
@@ -333,6 +341,46 @@ Class PBConfigService {
             }
         } Catch {
             # KEEP DEFAULT SHOW DOTFILES ON MALFORMED VALUE
+        }
+    }
+
+    [Void]ApplyVisualizersObject(
+        [Object]$VizObj
+    ) {
+        If($null -EQ $VizObj) {
+            Return
+        }
+
+        Try {
+            If(($null -NE $VizObj.PSObject.Properties['EnableSpring']) -AND ($VizObj.EnableSpring -IS [Boolean])) {
+                $this.VisualizersEnableSpring = [Boolean]$VizObj.EnableSpring
+            }
+        } Catch {
+            # KEEP DEFAULT SPRING VISUALIZER ENABLED ON MALFORMED VALUE
+        }
+
+        Try {
+            If(($null -NE $VizObj.PSObject.Properties['EnableSummer']) -AND ($VizObj.EnableSummer -IS [Boolean])) {
+                $this.VisualizersEnableSummer = [Boolean]$VizObj.EnableSummer
+            }
+        } Catch {
+            # KEEP DEFAULT SUMMER VISUALIZER ENABLED ON MALFORMED VALUE
+        }
+
+        Try {
+            If(($null -NE $VizObj.PSObject.Properties['EnableFall']) -AND ($VizObj.EnableFall -IS [Boolean])) {
+                $this.VisualizersEnableFall = [Boolean]$VizObj.EnableFall
+            }
+        } Catch {
+            # KEEP DEFAULT FALL VISUALIZER ENABLED ON MALFORMED VALUE
+        }
+
+        Try {
+            If(($null -NE $VizObj.PSObject.Properties['EnableChristmas']) -AND ($VizObj.EnableChristmas -IS [Boolean])) {
+                $this.VisualizersEnableChristmas = [Boolean]$VizObj.EnableChristmas
+            }
+        } Catch {
+            # KEEP DEFAULT CHRISTMAS VISUALIZER ENABLED ON MALFORMED VALUE
         }
     }
 
@@ -727,6 +775,10 @@ Class PBConfigService {
             If($null -NE $Parsed.PSObject.Properties['RadioEqualizer']) {
                 $this.ApplyRadioEqualizerObject($Parsed.RadioEqualizer)
             }
+
+            If($null -NE $Parsed.PSObject.Properties['Visualizers']) {
+                $this.ApplyVisualizersObject($Parsed.Visualizers)
+            }
         } Catch {
             $this.LastError = "Failed to parse config settings: $($_.Exception.Message)"
             $this.ResetDefaults()
@@ -805,6 +857,18 @@ Class PBConfigService {
         [Boolean]$Enabled
     ) {
         $this.GeneralShowDotfiles = $Enabled
+    }
+
+    [Void]SetVisualizersSection(
+        [Boolean]$EnableSpring,
+        [Boolean]$EnableSummer,
+        [Boolean]$EnableFall,
+        [Boolean]$EnableChristmas
+    ) {
+        $this.VisualizersEnableSpring    = $EnableSpring
+        $this.VisualizersEnableSummer    = $EnableSummer
+        $this.VisualizersEnableFall      = $EnableFall
+        $this.VisualizersEnableChristmas = $EnableChristmas
     }
 
     [Void]SetBurntToastEnabled(
@@ -956,6 +1020,12 @@ Class PBConfigService {
                     PreampDb     = $this.RadioEqualizerPreampDb
                     Bands        = @($this.RadioEqualizerBands)
                     UserPresets  = @($this.RadioEqualizerUserPresets)
+                }
+                Visualizers    = [Ordered]@{
+                    EnableSpring    = $this.VisualizersEnableSpring
+                    EnableSummer    = $this.VisualizersEnableSummer
+                    EnableFall      = $this.VisualizersEnableFall
+                    EnableChristmas = $this.VisualizersEnableChristmas
                 }
             }
 

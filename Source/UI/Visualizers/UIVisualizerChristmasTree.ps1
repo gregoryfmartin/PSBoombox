@@ -19,7 +19,7 @@ Class UIVisualizerChristmasTree : UIVisualizerBase {
     [Object]$NativeRenderer
     [Int[]]$PackedPalette
 
-    UIVisualizerChristmasTree() : base('Christmas Tree') {
+    UIVisualizerChristmasTree() : base('Christmas Tree', 'Christmas') {
         $this.NativeRenderer = [MMEqualizerEngineNative]::CreateVisualizerRenderer()
 
         $this.RefreshPalette()

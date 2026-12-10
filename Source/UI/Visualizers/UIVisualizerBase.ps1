@@ -16,15 +16,26 @@ Set-StrictMode -Version Latest
 
 Class UIVisualizerBase {
     [String]$Name
+    [String]$Category
 
     UIVisualizerBase() {
-        $this.Name = 'Visualizer'
+        $this.Name     = 'Visualizer'
+        $this.Category = 'Default'
     }
 
     UIVisualizerBase(
         [String]$Name
     ) {
-        $this.Name = ($null -EQ $Name) ? 'Visualizer' : $Name
+        $this.Name     = ($null -EQ $Name) ? 'Visualizer' : $Name
+        $this.Category = 'Default'
+    }
+
+    UIVisualizerBase(
+        [String]$Name,
+        [String]$Category
+    ) {
+        $this.Name     = ($null -EQ $Name) ? 'Visualizer' : $Name
+        $this.Category = (($null -NE $Category) -AND ($Category.Trim().Length -GT 0)) ? $Category.Trim() : 'Default'
     }
 
     [Void]Reset() {}

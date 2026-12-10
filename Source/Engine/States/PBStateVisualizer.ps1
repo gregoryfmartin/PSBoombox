@@ -53,6 +53,7 @@ Class PBStateVisualizer : SMState {
 
             $Core.VisualizerCanvas.InvalidateAll()
             $Core.SetTargetFps(60)
+            $Core.EnsureActiveVisualizerEnabled()
 
             [UIVisualizerBase]$ActiveViz = $Core.GetActiveVisualizer()
 

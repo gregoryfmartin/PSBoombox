@@ -19,7 +19,7 @@ Class UIVisualizerFireplace : UIVisualizerBase {
     [Object]$NativeRenderer
     [Int[]]$PackedPalette
 
-    UIVisualizerFireplace() : base('Cozy Fireplace') {
+    UIVisualizerFireplace() : base('Cozy Fireplace', 'Christmas') {
         $this.NativeRenderer = [MMEqualizerEngineNative]::CreateVisualizerRenderer()
 
         $this.RefreshPalette()

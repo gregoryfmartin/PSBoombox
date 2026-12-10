@@ -441,6 +441,12 @@ Class BoomboxCore : AppCore {
         $this.Visualizers.Add([UIVisualizerOscilloscope]::new())
         $this.Visualizers.Add([UIVisualizerRadialPulse]::new())
         $this.Visualizers.Add([UIVisualizerWaterfall]::new())
+        $this.Visualizers.Add([UIVisualizerSpringMeadow]::new())
+        $this.Visualizers.Add([UIVisualizerFlowerGarden]::new())
+        $this.Visualizers.Add([UIVisualizerBeachVolleyball]::new())
+        $this.Visualizers.Add([UIVisualizerOceanWaves]::new())
+        $this.Visualizers.Add([UIVisualizerAutumnPath]::new())
+        $this.Visualizers.Add([UIVisualizerAutumnBikeRide]::new())
         $this.Visualizers.Add([UIVisualizerChristmasTree]::new())
         $this.Visualizers.Add([UIVisualizerWinterCabin]::new())
         $this.Visualizers.Add([UIVisualizerFireplace]::new())
@@ -1809,6 +1815,17 @@ Class BoomboxCore : AppCore {
             )
         }
 
+        If($Draft.ContainsKey('VisualizersEnableSpring') -EQ $true) {
+            $this.ConfigService.SetVisualizersSection(
+                [Boolean]$Draft.VisualizersEnableSpring,
+                [Boolean]$Draft.VisualizersEnableSummer,
+                [Boolean]$Draft.VisualizersEnableFall,
+                [Boolean]$Draft.VisualizersEnableChristmas
+            )
+        }
+
+        $this.EnsureActiveVisualizerEnabled()
+
         $null = $this.ConfigService.Save()
 
         [Boolean]$RadioRestartNeeded = $false
@@ -2178,6 +2195,60 @@ Class BoomboxCore : AppCore {
         $this.FooterPanel.SetStatus('Cleared playlist')
     }
 
+    [Boolean]IsVisualizerEnabled(
+        [UIVisualizerBase]$Visualizer
+    ) {
+        If($null -EQ $Visualizer) {
+            Return $false
+        }
+
+        [String]$Cat = ($null -NE $Visualizer.Category) ? $Visualizer.Category : 'Default'
+
+        Switch($Cat) {
+            'Spring'    { Return ($this.ConfigService.VisualizersEnableSpring -EQ $true) }
+            'Summer'    { Return ($this.ConfigService.VisualizersEnableSummer -EQ $true) }
+            'Fall'      { Return ($this.ConfigService.VisualizersEnableFall -EQ $true) }
+            'Christmas' { Return ($this.ConfigService.VisualizersEnableChristmas -EQ $true) }
+            Default     { Return $true }
+        }
+
+        Return $true
+    }
+
+    [List[UIVisualizerBase]]GetEnabledVisualizers() {
+        [List[UIVisualizerBase]]$Enabled = [List[UIVisualizerBase]]::new()
+
+        Foreach($Viz in $this.Visualizers) {
+            If($this.IsVisualizerEnabled($Viz) -EQ $true) {
+                $Enabled.Add($Viz)
+            }
+        }
+
+        Return $Enabled
+    }
+
+    [Void]EnsureActiveVisualizerEnabled() {
+        If($this.Visualizers.Count -EQ 0) {
+            Return
+        }
+
+        [UIVisualizerBase]$Current = $this.GetActiveVisualizer()
+
+        If(($null -NE $Current) -AND ($this.IsVisualizerEnabled($Current) -EQ $true)) {
+            Return
+        }
+
+        For([Int]$Idx = 0; $Idx -LT $this.Visualizers.Count; $Idx++) {
+            If($this.IsVisualizerEnabled($this.Visualizers[$Idx]) -EQ $true) {
+                $this.ActiveVisualizerIndex = $Idx
+
+                Return
+            }
+        }
+
+        $this.ActiveVisualizerIndex = 0
+    }
+
     [UIVisualizerBase]GetActiveVisualizer() {
         If(($this.Visualizers.Count -EQ 0) -OR ($this.ActiveVisualizerIndex -LT 0) -OR ($this.ActiveVisualizerIndex -GE $this.Visualizers.Count)) {
             Return $null
@@ -2191,7 +2262,17 @@ Class BoomboxCore : AppCore {
             Return
         }
 
-        $this.ActiveVisualizerIndex = ($this.ActiveVisualizerIndex + 1) % $this.Visualizers.Count
+        [Int]$Total = $this.Visualizers.Count
+
+        For([Int]$Step = 1; $Step -LE $Total; $Step++) {
+            [Int]$CandidateIdx = ($this.ActiveVisualizerIndex + $Step) % $Total
+
+            If($this.IsVisualizerEnabled($this.Visualizers[$CandidateIdx]) -EQ $true) {
+                $this.ActiveVisualizerIndex = $CandidateIdx
+
+                Break
+            }
+        }
 
         $this.VisualizerCanvas.InvalidateAll()
 

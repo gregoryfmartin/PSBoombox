@@ -19,7 +19,7 @@ Class UIVisualizerRudolph : UIVisualizerBase {
     [Object]$NativeRenderer
     [Int[]]$PackedPalette
 
-    UIVisualizerRudolph() : base('Rudolph') {
+    UIVisualizerRudolph() : base('Rudolph', 'Christmas') {
         $this.NativeRenderer = [MMEqualizerEngineNative]::CreateVisualizerRenderer()
 
         $this.RefreshPalette()

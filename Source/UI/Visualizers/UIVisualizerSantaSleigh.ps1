@@ -19,7 +19,7 @@ Class UIVisualizerSantaSleigh : UIVisualizerBase {
     [Object]$NativeRenderer
     [Int[]]$PackedPalette
 
-    UIVisualizerSantaSleigh() : base('Santa''s Sleigh') {
+    UIVisualizerSantaSleigh() : base('Santa''s Sleigh', 'Christmas') {
         $this.NativeRenderer = [MMEqualizerEngineNative]::CreateVisualizerRenderer()
 
         $this.RefreshPalette()

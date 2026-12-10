@@ -387,9 +387,47 @@ namespace PSBoombox {
             }
             _wfHeadRow = 0;
             ResetHolidayState();
+            ResetSeasonalState();
         }
 
         partial void ResetHolidayState();
+
+        partial void ResetSeasonalState();
+
+        private static void SetSceneCell(NativeVisualizerCanvas canvas, int row, int col, char glyph, int fgRgb, int bgRgb) {
+            if (UseAsciiFallback) {
+                switch (glyph) {
+                    case '\u2588': glyph = (fgRgb == bgRgb) ? ' ' : '#'; break;
+                    case '\u2593': glyph = '@'; break;
+                    case '\u2592': glyph = '='; break;
+                    case '\u2591': glyph = ':'; break;
+                    case '\u2584': glyph = '_'; break;
+                    case '\u2580': glyph = '^'; break;
+                    case '\u2500': glyph = '-'; break;
+                    case '\u2502': glyph = '|'; break;
+                    case '\u2605': glyph = '*'; break;
+                    case '\u2726': glyph = '+'; break;
+                    case '\u2736': glyph = '*'; break;
+                    case '\u25CF': glyph = 'o'; break;
+                    case '\u25CB': glyph = 'o'; break;
+                    case '\u25CE': glyph = 'O'; break;
+                    case '\u2022': glyph = '*'; break;
+                    case '\u00B7': glyph = '.'; break;
+                    case '\u273F': glyph = '*'; break;
+                    case '\u2740': glyph = '*'; break;
+                    case '\u2741': glyph = '*'; break;
+                    case '\u2248': glyph = '~'; break;
+                    case '\u2571': glyph = '/'; break;
+                    case '\u2572': glyph = '\\'; break;
+                    default:
+                        if (glyph > '\u007F') {
+                            glyph = '*';
+                        }
+                        break;
+                }
+            }
+            canvas.SetCell(row, col, glyph, fgRgb, bgRgb);
+        }
 
         private static int PickPalette(int[] palette, double normalizedValue) {
             if (palette == null || palette.Length == 0) {

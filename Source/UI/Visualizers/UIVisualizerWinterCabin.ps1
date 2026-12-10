@@ -19,7 +19,7 @@ Class UIVisualizerWinterCabin : UIVisualizerBase {
     [Object]$NativeRenderer
     [Int[]]$PackedPalette
 
-    UIVisualizerWinterCabin() : base('Winter Cabin') {
+    UIVisualizerWinterCabin() : base('Winter Cabin', 'Christmas') {
         $this.NativeRenderer = [MMEqualizerEngineNative]::CreateVisualizerRenderer()
 
         $this.RefreshPalette()

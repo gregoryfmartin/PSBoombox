@@ -49,6 +49,14 @@ Class UIOptionsModal : UITabContainer {
     [UITextInput]$RadioStationInput
     [Int]$SelectedRadioBitrateKbps
 
+    [UIPanel]$VisualizersPanel
+    [UILabel]$VisualizersIntroLabel
+    [UICheckbox]$VizSpringCheckbox
+    [UICheckbox]$VizSummerCheckbox
+    [UICheckbox]$VizFallCheckbox
+    [UICheckbox]$VizChristmasCheckbox
+    [UILabel]$VisualizersHintLabel
+
     [UILabel]$ErrorLabel
     [UIButton]$SaveButton
     [UIButton]$CancelButton
@@ -335,9 +343,48 @@ Class UIOptionsModal : UITabContainer {
         $this.RadioPanel.UiElementListing[13] = $this.RadioMountLabel
         $this.RadioPanel.UiElementListing[14] = $this.RadioStationLabel
 
+        # TAB 3: VISUALIZERS
+        $this.VisualizersPanel      = [UIPanel]::new()
+        $this.VisualizersIntroLabel = [UILabel]::new(
+            'Enable seasonal visualizer sets (defaults always stay on):',
+            [ATCoordinates]::new(($TopRow + 2), $ContentCol),
+            [ColorLibrary]::TextActiveColor,
+            $InnerWidth
+        )
+        $this.VizSpringCheckbox = [UICheckbox]::new(
+            'Spring (Spring Meadow, Flower Garden)',
+            [ATCoordinates]::new(($TopRow + 4), $ContentCol)
+        )
+        $this.VizSummerCheckbox = [UICheckbox]::new(
+            'Summer (Beach Volleyball, Ocean Waves)',
+            [ATCoordinates]::new(($TopRow + 5), $ContentCol)
+        )
+        $this.VizFallCheckbox = [UICheckbox]::new(
+            'Fall (Autumn Path, Autumn Bike Ride)',
+            [ATCoordinates]::new(($TopRow + 6), $ContentCol)
+        )
+        $this.VizChristmasCheckbox = [UICheckbox]::new(
+            'Christmas (Tree, Cabin, Fireplace, Rudolph, Sleigh)',
+            [ATCoordinates]::new(($TopRow + 7), $ContentCol)
+        )
+        $this.VisualizersHintLabel = [UILabel]::new(
+            'Press Tab in Visualizer Mode to cycle enabled visualizers.',
+            [ATCoordinates]::new(($TopRow + 9), $ContentCol),
+            [ColorLibrary]::BoomboxFooterHint,
+            $InnerWidth
+        )
+
+        $this.VisualizersPanel.UiElementListing[0]  = $this.VizSpringCheckbox
+        $this.VisualizersPanel.UiElementListing[1]  = $this.VizSummerCheckbox
+        $this.VisualizersPanel.UiElementListing[2]  = $this.VizFallCheckbox
+        $this.VisualizersPanel.UiElementListing[3]  = $this.VizChristmasCheckbox
+        $this.VisualizersPanel.UiElementListing[10] = $this.VisualizersIntroLabel
+        $this.VisualizersPanel.UiElementListing[11] = $this.VisualizersHintLabel
+
         $null = $this.AddTab('General', $this.GeneralPanel)
         $null = $this.AddTab('Podcasts', $this.PodcastsPanel)
         $null = $this.AddTab('Radio', $this.RadioPanel)
+        $null = $this.AddTab('Visualizers', $this.VisualizersPanel)
 
         # SHARED BOTTOM CONTROLS
         $this.ErrorLabel = [UILabel]::new(
@@ -511,6 +558,13 @@ Class UIOptionsModal : UITabContainer {
         $this.RadioStationLabel.SetLayout([ATCoordinates]::new(($TopRow + 9), $ContentCol), 15)
         $this.RadioStationInput.SetLayout([ATCoordinates]::new(($TopRow + 9), $RadioFieldCol), $RadioInputWidth)
 
+        $this.VisualizersIntroLabel.SetLayout([ATCoordinates]::new(($TopRow + 2), $ContentCol), $InnerWidth)
+        $this.VizSpringCheckbox.SetCoordinates([ATCoordinates]::new(($TopRow + 4), $ContentCol))
+        $this.VizSummerCheckbox.SetCoordinates([ATCoordinates]::new(($TopRow + 5), $ContentCol))
+        $this.VizFallCheckbox.SetCoordinates([ATCoordinates]::new(($TopRow + 6), $ContentCol))
+        $this.VizChristmasCheckbox.SetCoordinates([ATCoordinates]::new(($TopRow + 7), $ContentCol))
+        $this.VisualizersHintLabel.SetLayout([ATCoordinates]::new(($TopRow + 9), $ContentCol), $InnerWidth)
+
         $this.ErrorLabel.SetLayout([ATCoordinates]::new(($TopRow + 11), $ContentCol), $InnerWidth)
         $this.SaveButton.SetCoordinates([ATCoordinates]::new(($TopRow + 13), $ContentCol))
         $this.CancelButton.SetCoordinates([ATCoordinates]::new(($TopRow + 13), ($ContentCol + 10)))
@@ -582,6 +636,10 @@ Class UIOptionsModal : UITabContainer {
             RadioMaxListeners        = $this.RadioMaxListenersSpinner.CurrentValue
             RadioMountPath           = $this.RadioMountInput.Text
             RadioStationName         = $this.RadioStationInput.Text
+            VisualizersEnableSpring    = $this.VizSpringCheckbox.IsChecked()
+            VisualizersEnableSummer    = $this.VizSummerCheckbox.IsChecked()
+            VisualizersEnableFall      = $this.VizFallCheckbox.IsChecked()
+            VisualizersEnableChristmas = $this.VizChristmasCheckbox.IsChecked()
         }
     }
 
@@ -666,6 +724,10 @@ Class UIOptionsModal : UITabContainer {
         [Int]$RadioMax         = ($null -NE $ConfigService) ? $ConfigService.RadioMaxListeners : [PBConfigService]::DefaultRadioMaxListeners
         [String]$RadioMount    = ($null -NE $ConfigService) ? $ConfigService.RadioMountPath : [PBConfigService]::DefaultRadioMountPath
         [String]$RadioStation  = ($null -NE $ConfigService) ? $ConfigService.RadioStationName : [PBConfigService]::DefaultRadioStationName
+        [Boolean]$VizSpring    = ($null -NE $ConfigService) ? $ConfigService.VisualizersEnableSpring : $false
+        [Boolean]$VizSummer    = ($null -NE $ConfigService) ? $ConfigService.VisualizersEnableSummer : $false
+        [Boolean]$VizFall      = ($null -NE $ConfigService) ? $ConfigService.VisualizersEnableFall : $false
+        [Boolean]$VizChristmas = ($null -NE $ConfigService) ? $ConfigService.VisualizersEnableChristmas : $false
 
         $this.DefaultDownloadPathDisplay = $DefaultDir
 
@@ -686,6 +748,10 @@ Class UIOptionsModal : UITabContainer {
         $this.RadioMaxListenersSpinner.SetBaseValue($RadioMax)
         $this.RadioMountInput.SetTextAndMoveEnd($RadioMount)
         $this.RadioStationInput.SetTextAndMoveEnd($RadioStation)
+        $this.VizSpringCheckbox.SetChecked($VizSpring)
+        $this.VizSummerCheckbox.SetChecked($VizSummer)
+        $this.VizFallCheckbox.SetChecked($VizFall)
+        $this.VizChristmasCheckbox.SetChecked($VizChristmas)
         $this.SetError('')
 
         $this.SelectTab(0, $Context)
@@ -749,6 +815,10 @@ Class UIOptionsModal : UITabContainer {
 
         If($this.ActivePageIndex -EQ 2) {
             Return @('TabGroup', 'TabControl:0', 'TabControl:1', 'TabControl:2', 'TabControl:3', 'TabControl:4', 'TabControl:5', 'TabControl:6', 'Save', 'Cancel')
+        }
+
+        If($this.ActivePageIndex -EQ 3) {
+            Return @('TabGroup', 'TabControl:0', 'TabControl:1', 'TabControl:2', 'TabControl:3', 'Save', 'Cancel')
         }
 
         Return @('TabGroup', 'TabControl:0', 'TabControl:2', 'TabControl:4', 'Save', 'Cancel')
@@ -910,6 +980,8 @@ Class UIOptionsModal : UITabContainer {
         $this.RadioMaxLabel.SetActiveColor([ColorLibrary]::TextActiveColor)
         $this.RadioMountLabel.SetActiveColor([ColorLibrary]::TextActiveColor)
         $this.RadioStationLabel.SetActiveColor([ColorLibrary]::TextActiveColor)
+        $this.VisualizersIntroLabel.SetActiveColor([ColorLibrary]::TextActiveColor)
+        $this.VisualizersHintLabel.SetActiveColor([ColorLibrary]::BoomboxFooterHint)
         $this.RelocateHeaderLabel.SetActiveColor([ColorLibrary]::BoomboxWarningTitle)
         $this.RelocateLine1Label.SetActiveColor([ColorLibrary]::TextActiveColor)
         $this.RelocateLine2Label.SetActiveColor([ColorLibrary]::BoomboxFooterHint)
@@ -925,6 +997,7 @@ Class UIOptionsModal : UITabContainer {
         $this.GeneralPanel.SetAllElementsDirty()
         $this.PodcastsPanel.SetAllElementsDirty()
         $this.RadioPanel.SetAllElementsDirty()
+        $this.VisualizersPanel.SetAllElementsDirty()
         $this.SetAllDirty()
     }
 

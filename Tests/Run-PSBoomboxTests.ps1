@@ -688,13 +688,14 @@ If($null -NE $ModuleScope) {
             Assert-False ($Core.VisualizerTrackLabel.UserData.Contains('Spectrum')) 'Track label must not include visualizer name'
             Assert-False ($Core.VisualizerTrackLabel.UserData.Contains('00:00')) 'Track label must not include elapsed time'
 
-            # FORWARD-ONLY TAB CYCLING (0 -> 1 -> ... -> 9 -> 0), SHIFT+TAB IGNORED
-            Assert-Equal $Core.Visualizers.Count 10 'Must initialize 10 visualizers'
+            # FORWARD-ONLY TAB CYCLING ACROSS DEFAULT ENABLED SET (0 -> 1 -> 2 -> 3 -> 4 -> 0), SHIFT+TAB IGNORED
+            Assert-Equal $Core.Visualizers.Count 16 'Must initialize 16 visualizers'
+            Assert-Equal $Core.GetEnabledVisualizers().Count 5 'By default only 5 starter visualizers are enabled'
             Assert-Equal $Core.ActiveVisualizerIndex 0 'Visualizer starts at index 0'
-            For([Int]$Step = 1; $Step -LE 10; $Step++) {
+            For([Int]$Step = 1; $Step -LE 5; $Step++) {
                 $Core.EnqueueSyntheticKey([ConsoleKeyInfo]::new([Char]0, [ConsoleKey]::Tab, $false, $false, $false))
                 $Core.Logic(0.033)
-                [Int]$ExpectedIdx = $Step % 10
+                [Int]$ExpectedIdx = $Step % 5
                 Assert-Equal $Core.ActiveVisualizerIndex $ExpectedIdx "Tab step $($Step) should advance forward to $($ExpectedIdx)"
             }
             $Core.EnqueueSyntheticKey([ConsoleKeyInfo]::new([Char]0, [ConsoleKey]::Tab, $true, $false, $false))
@@ -786,6 +787,12 @@ If($null -NE $ModuleScope) {
             [UIVisualizerOscilloscope]::new(),
             [UIVisualizerRadialPulse]::new(),
             [UIVisualizerWaterfall]::new(),
+            [UIVisualizerSpringMeadow]::new(),
+            [UIVisualizerFlowerGarden]::new(),
+            [UIVisualizerBeachVolleyball]::new(),
+            [UIVisualizerOceanWaves]::new(),
+            [UIVisualizerAutumnPath]::new(),
+            [UIVisualizerAutumnBikeRide]::new(),
             [UIVisualizerChristmasTree]::new(),
             [UIVisualizerWinterCabin]::new(),
             [UIVisualizerFireplace]::new(),
@@ -821,7 +828,7 @@ If($null -NE $ModuleScope) {
                 }
             }
 
-            If((-NOT ($Viz -IS [UIVisualizerRadialPulse])) -AND (-NOT ($Viz -IS [UIVisualizerChristmasTree])) -AND (-NOT ($Viz -IS [UIVisualizerWinterCabin])) -AND (-NOT ($Viz -IS [UIVisualizerFireplace])) -AND (-NOT ($Viz -IS [UIVisualizerRudolph])) -AND (-NOT ($Viz -IS [UIVisualizerSantaSleigh]))) {
+            If((-NOT ($Viz -IS [UIVisualizerRadialPulse])) -AND (-NOT ($Viz -IS [UIVisualizerSpringMeadow])) -AND (-NOT ($Viz -IS [UIVisualizerFlowerGarden])) -AND (-NOT ($Viz -IS [UIVisualizerBeachVolleyball])) -AND (-NOT ($Viz -IS [UIVisualizerOceanWaves])) -AND (-NOT ($Viz -IS [UIVisualizerAutumnPath])) -AND (-NOT ($Viz -IS [UIVisualizerAutumnBikeRide])) -AND (-NOT ($Viz -IS [UIVisualizerChristmasTree])) -AND (-NOT ($Viz -IS [UIVisualizerWinterCabin])) -AND (-NOT ($Viz -IS [UIVisualizerFireplace])) -AND (-NOT ($Viz -IS [UIVisualizerRudolph])) -AND (-NOT ($Viz -IS [UIVisualizerSantaSleigh]))) {
                 $Viz.RenderFrame($Canvas, $StaticSpec, $StaticWave, $StaticMetrics, 0.0167)
                 [String]$SecondAnsi = $Canvas.BuildFrameAnsi($true, '')
                 Assert-Equal $SecondAnsi.Length 0 "$($Viz.Name) unchanged frame must emit 0 diff bytes"
@@ -1302,11 +1309,11 @@ If($null -NE $ModuleScope) {
         Try {
             New-TestWavFile -FilePath (Join-Path $MediaTempDir 'palette_song.wav') -DurationMs 800
 
-            # 1. EMBEDDED GOGH JSON CATALOG (PSBOOMBOX DEFAULT + 11 DARK + 11 LIGHT)
+            # 1. EMBEDDED GOGH JSON CATALOG (PSBOOMBOX DEFAULT + 14 DARK + 14 LIGHT)
             [UIThemeService]$Svc = [UIThemeService]::new($ThemeCfgDir)
-            Assert-Equal $Svc.AllThemes.Count 23 'Embedded Themes.json must define 23 themes'
-            Assert-Equal $Svc.DarkThemes.Count 12 'Dark tab must have PSBoombox Default + 11 Dark themes'
-            Assert-Equal $Svc.LightThemes.Count 11 'Light tab must have 11 Light themes'
+            Assert-Equal $Svc.AllThemes.Count 29 'Embedded Themes.json must define 29 themes'
+            Assert-Equal $Svc.DarkThemes.Count 15 'Dark tab must have PSBoombox Default + 14 Dark themes'
+            Assert-Equal $Svc.LightThemes.Count 14 'Light tab must have 14 Light themes'
             Assert-Equal $Svc.DarkThemes[0].Name 'PSBoombox Default' 'First Dark theme must be PSBoombox Default'
 
             $Svc.Load()
@@ -5195,6 +5202,8 @@ Export-ModuleMember -Function 'New-BurntToastNotification', 'Remove-BTNotificati
                 For([Int]$Step = 0; $Step -LT 8; $Step++) { $NavCore.OptionsModal.StepNormalFocus(1, $NavCtx) }
                 $NavCore.OptionsModal.SelectTab(2, $NavCtx)
                 For([Int]$Step = 0; $Step -LT 12; $Step++) { $NavCore.OptionsModal.StepNormalFocus(1, $NavCtx) }
+                $NavCore.OptionsModal.SelectTab(3, $NavCtx)
+                For([Int]$Step = 0; $Step -LT 8; $Step++) { $NavCore.OptionsModal.StepNormalFocus(1, $NavCtx) }
                 $NavCore.TriggerCloseModal('CloseOptions', $NavCtx)
                 $NavCore.Logic(0.016)
 
@@ -6307,6 +6316,24 @@ Export-ModuleMember -Function 'New-BurntToastNotification', 'Remove-BTNotificati
             $Canvas.ClearFrame()
             $Renderer.RenderSantaSleigh($Canvas, $Spec, $Metrics, 0.016, $Palette)
             & $AssertCanvasAscii 'RenderSantaSleigh'
+            $Canvas.ClearFrame()
+            $Renderer.RenderSpringMeadow($Canvas, $Spec, $Metrics, 0.016, $Palette)
+            & $AssertCanvasAscii 'RenderSpringMeadow'
+            $Canvas.ClearFrame()
+            $Renderer.RenderFlowerGarden($Canvas, $Spec, $Metrics, 0.016, $Palette)
+            & $AssertCanvasAscii 'RenderFlowerGarden'
+            $Canvas.ClearFrame()
+            $Renderer.RenderBeachVolleyball($Canvas, $Spec, $Metrics, 0.016, $Palette)
+            & $AssertCanvasAscii 'RenderBeachVolleyball'
+            $Canvas.ClearFrame()
+            $Renderer.RenderOceanWaves($Canvas, $Spec, $Metrics, 0.016, $Palette)
+            & $AssertCanvasAscii 'RenderOceanWaves'
+            $Canvas.ClearFrame()
+            $Renderer.RenderAutumnPath($Canvas, $Spec, $Metrics, 0.016, $Palette)
+            & $AssertCanvasAscii 'RenderAutumnPath'
+            $Canvas.ClearFrame()
+            $Renderer.RenderAutumnBikeRide($Canvas, $Spec, $Metrics, 0.016, $Palette)
+            & $AssertCanvasAscii 'RenderAutumnBikeRide'
 
             $AsciiCore.Cleanup()
         } Finally {
@@ -6497,6 +6524,225 @@ Export-ModuleMember -Function 'New-BurntToastNotification', 'Remove-BTNotificati
             [ColorLibrary]::ResetSemanticDefaults()
             If([Directory]::Exists($HolCfgDir) -EQ $true) {
                 Remove-Item -Path $HolCfgDir -Recurse -Force -ErrorAction SilentlyContinue
+            }
+        }
+    }
+
+    & $InvokeCase -Name 'Seasonal Visualizers, Themes, Config Persistence, and Tab Filtering' -Body {
+        [String]$SeasonRoot   = Join-Path ([Path]::GetTempPath()) "PSBoombox_Seasonal_$([Guid]::NewGuid().ToString('N'))"
+        [String]$SeasonCfg    = Join-Path $SeasonRoot 'cfg'
+        [String]$SeasonMedia  = Join-Path $SeasonRoot 'media'
+        [String]$PrevCfgOv    = [PBConfigService]::ConfigDirectoryOverride
+        $null = [Directory]::CreateDirectory($SeasonCfg)
+        $null = [Directory]::CreateDirectory($SeasonMedia)
+        [PBConfigService]::ConfigDirectoryOverride = $SeasonCfg
+
+        Try {
+            New-TestWavFile -FilePath (Join-Path $SeasonMedia 'season_track.wav') -DurationMs 800
+
+            # 1. VERIFY ALL 6 NEW SEASONAL THEMES + VARIANTS + PALETTE COUNTS
+            [PBConfigService]$Cfg    = [PBConfigService]::new($SeasonCfg)
+            [UIThemeService]$ThemeSvc = [UIThemeService]::new($Cfg)
+
+            Foreach($ExpectedTheme in @(
+                @{ Name = 'Spring Night'; Variant = 'dark' },
+                @{ Name = 'Spring Day';   Variant = 'light' },
+                @{ Name = 'Summer Night'; Variant = 'dark' },
+                @{ Name = 'Summer Day';   Variant = 'light' },
+                @{ Name = 'Fall Night';   Variant = 'dark' },
+                @{ Name = 'Fall Day';     Variant = 'light' }
+            )) {
+                [UIThemeDefinition]$Def = $ThemeSvc.FindBuiltInTheme($ExpectedTheme.Name)
+                Assert-True ($null -NE $Def) "Theme $($ExpectedTheme.Name) must exist in Themes.json"
+                Assert-Equal $Def.Variant $ExpectedTheme.Variant "Theme $($ExpectedTheme.Name) variant mismatch"
+                $ThemeSvc.ApplyTheme($Def, $false)
+            }
+
+            Assert-Equal ([ColorLibrary]::BoomboxVizSpringMeadowPalette.Count) 14 'BoomboxVizSpringMeadowPalette must have 14 entries'
+            Assert-Equal ([ColorLibrary]::BoomboxVizFlowerGardenPalette.Count) 14 'BoomboxVizFlowerGardenPalette must have 14 entries'
+            Assert-Equal ([ColorLibrary]::BoomboxVizVolleyballPalette.Count) 14 'BoomboxVizVolleyballPalette must have 14 entries'
+            Assert-Equal ([ColorLibrary]::BoomboxVizOceanWavesPalette.Count) 14 'BoomboxVizOceanWavesPalette must have 14 entries'
+            Assert-Equal ([ColorLibrary]::BoomboxVizAutumnPathPalette.Count) 14 'BoomboxVizAutumnPathPalette must have 14 entries'
+            Assert-Equal ([ColorLibrary]::BoomboxVizAutumnBikePalette.Count) 14 'BoomboxVizAutumnBikePalette must have 14 entries'
+
+            # 2. VERIFY RENDERING & TELEMETRY REACTIVITY FOR ALL 6 SEASONAL VISUALIZERS
+            [UIVisualizerSpringMeadow]$SpringMeadow = [UIVisualizerSpringMeadow]::new()
+            [UIVisualizerFlowerGarden]$FlowerGarden = [UIVisualizerFlowerGarden]::new()
+            [UIVisualizerBeachVolleyball]$Volley   = [UIVisualizerBeachVolleyball]::new()
+            [UIVisualizerOceanWaves]$Ocean          = [UIVisualizerOceanWaves]::new()
+            [UIVisualizerAutumnPath]$AutumnPath     = [UIVisualizerAutumnPath]::new()
+            [UIVisualizerAutumnBikeRide]$BikeRide   = [UIVisualizerAutumnBikeRide]::new()
+
+            Assert-Equal $SpringMeadow.Category 'Spring' 'Spring Meadow category mismatch'
+            Assert-Equal $FlowerGarden.Category 'Spring' 'Flower Garden category mismatch'
+            Assert-Equal $Volley.Category 'Summer' 'Beach Volleyball category mismatch'
+            Assert-Equal $Ocean.Category 'Summer' 'Ocean Waves category mismatch'
+            Assert-Equal $AutumnPath.Category 'Fall' 'Autumn Path category mismatch'
+            Assert-Equal $BikeRide.Category 'Fall' 'Autumn Bike Ride category mismatch'
+
+            [UIVisualizerBase[]]$SeasonalList = @($SpringMeadow, $FlowerGarden, $Volley, $Ocean, $AutumnPath, $BikeRide)
+            [Single[]]$Spec = [Single[]]::new(160)
+            For([Int]$I = 0; $I -LT 160; $I++) {
+                $Spec[$I] = [Single]0.72
+            }
+            [Single[]]$Wave          = [Single[]]::new(320)
+            [Single[]]$ZeroMetrics   = [Single[]]@([Single]0.0, [Single]0.0, [Single]0.0, [Single]0.0, [Single]0.0)
+            [Single[]]$HotMetrics    = [Single[]]@([Single]0.6, [Single]0.6, [Single]0.95, [Single]0.90, [Single]0.95)
+
+            Foreach($SViz in $SeasonalList) {
+                $SViz.RefreshPalette()
+                Foreach($Dims in @(@(80, 24), @(160, 48))) {
+                    [UIVisualizerCanvas]$Canvas = [UIVisualizerCanvas]::new($Dims[0], $Dims[1], 1, 1)
+                    $SViz.Reset()
+                    $Canvas.InvalidateAll()
+                    $SViz.RenderFrame($Canvas, $Spec, $Wave, $HotMetrics, 0.0167)
+                    [String]$Ansi = $Canvas.BuildFrameAnsi($true, '')
+                    Assert-True ($Ansi.Contains("`e[?2026h") -AND $Ansi.Contains("`e[?2026l")) "$($SViz.Name) at $($Dims[0])x$($Dims[1]) must wrap in sync markers"
+                    [String]$Plain = [Regex]::Replace($Ansi, '\x1b\[[0-9;?]*[A-Za-z]', '')
+                    Assert-False ($Plain.Contains('?')) "$($SViz.Name) at $($Dims[0])x$($Dims[1]) must not emit replacement question marks"
+                }
+            }
+
+            [UIVisualizerCanvas]$TestCanvas = [UIVisualizerCanvas]::new(120, 36, 1, 1)
+
+            # SPRING MEADOW: TREBLE -> PETAL COUNT, BASS -> WIND
+            $SpringMeadow.Reset()
+            For([Int]$F = 0; $F -LT 15; $F++) { $SpringMeadow.RenderFrame($TestCanvas, $Spec, $Wave, $ZeroMetrics, 0.033) }
+            [Int]$LowPetals   = [Int]$SpringMeadow.NativeRenderer.LastActivePetalCount
+            [Double]$LowWindS = [Double]$SpringMeadow.NativeRenderer.LastSpringWindVelocity
+            For([Int]$F = 0; $F -LT 25; $F++) { $SpringMeadow.RenderFrame($TestCanvas, $Spec, $Wave, $HotMetrics, 0.033) }
+            [Int]$HighPetals  = [Int]$SpringMeadow.NativeRenderer.LastActivePetalCount
+            [Double]$HiWindS  = [Double]$SpringMeadow.NativeRenderer.LastSpringWindVelocity
+            Assert-True ($HighPetals -GT $LowPetals) "Spring Meadow high-treble petals ($($HighPetals)) must exceed calm ($($LowPetals))"
+            Assert-True ($HiWindS -GT ($LowWindS + 3.0)) "Spring Meadow bass wind ($($HiWindS)) must exceed calm ($($LowWindS))"
+
+            # FLOWER GARDEN: BASS+MID DANCE ENERGY
+            $FlowerGarden.Reset()
+            For([Int]$F = 0; $F -LT 15; $F++) { $FlowerGarden.RenderFrame($TestCanvas, $Spec, $Wave, $ZeroMetrics, 0.033) }
+            [Double]$LowDance = [Double]$FlowerGarden.NativeRenderer.LastGardenDanceEnergy
+            For([Int]$F = 0; $F -LT 25; $F++) { $FlowerGarden.RenderFrame($TestCanvas, $Spec, $Wave, $HotMetrics, 0.033) }
+            [Double]$HiDance  = [Double]$FlowerGarden.NativeRenderer.LastGardenDanceEnergy
+            Assert-True ($HiDance -GT ($LowDance + 0.4)) "Flower Garden dance energy ($($HiDance)) must intensify with bass+mid ($($LowDance))"
+
+            # BEACH VOLLEYBALL: SUNSET GLOW + BALL MOVEMENT
+            $Volley.Reset()
+            For([Int]$F = 0; $F -LT 15; $F++) { $Volley.RenderFrame($TestCanvas, $Spec, $Wave, $ZeroMetrics, 0.033) }
+            [Double]$StartBallX = [Double]$Volley.NativeRenderer.LastVolleyballX
+            [Double]$LowGlow    = [Double]$Volley.NativeRenderer.LastSunsetGlow
+            For([Int]$F = 0; $F -LT 25; $F++) { $Volley.RenderFrame($TestCanvas, $Spec, $Wave, $HotMetrics, 0.033) }
+            [Double]$EndBallX   = [Double]$Volley.NativeRenderer.LastVolleyballX
+            [Double]$HiGlow     = [Double]$Volley.NativeRenderer.LastSunsetGlow
+            Assert-True ([Math]::Abs($EndBallX - $StartBallX) -GT 5.0) "Volleyball must arc across court ($($StartBallX) -> $($EndBallX))"
+            Assert-True ($HiGlow -GT $LowGlow) "Sunset glow ($($HiGlow)) must respond to music ($($LowGlow))"
+
+            # OCEAN WAVES: SURGE INTENSIFIES WITH BASS
+            $Ocean.Reset()
+            For([Int]$F = 0; $F -LT 15; $F++) { $Ocean.RenderFrame($TestCanvas, $Spec, $Wave, $ZeroMetrics, 0.033) }
+            [Double]$LowSurge = [Double]$Ocean.NativeRenderer.LastWaveSurge
+            For([Int]$F = 0; $F -LT 25; $F++) { $Ocean.RenderFrame($TestCanvas, $Spec, $Wave, $HotMetrics, 0.033) }
+            [Double]$HiSurge  = [Double]$Ocean.NativeRenderer.LastWaveSurge
+            Assert-True ($HiSurge -GT $LowSurge) "Ocean wave surge ($($HiSurge)) must increase on bass ($($LowSurge))"
+
+            # AUTUMN PATH: TREBLE -> FALLING LEAVES, BASS -> WIND
+            $AutumnPath.Reset()
+            For([Int]$F = 0; $F -LT 15; $F++) { $AutumnPath.RenderFrame($TestCanvas, $Spec, $Wave, $ZeroMetrics, 0.033) }
+            [Int]$LowFallLeaves = [Int]$AutumnPath.NativeRenderer.LastActiveFallLeafCount
+            [Double]$LowFallWnd = [Double]$AutumnPath.NativeRenderer.LastFallWindVelocity
+            For([Int]$F = 0; $F -LT 25; $F++) { $AutumnPath.RenderFrame($TestCanvas, $Spec, $Wave, $HotMetrics, 0.033) }
+            [Int]$HiFallLeaves  = [Int]$AutumnPath.NativeRenderer.LastActiveFallLeafCount
+            [Double]$HiFallWnd  = [Double]$AutumnPath.NativeRenderer.LastFallWindVelocity
+            Assert-True ($HiFallLeaves -GT $LowFallLeaves) "Autumn Path leaf count ($($HiFallLeaves)) must increase with treble ($($LowFallLeaves))"
+            Assert-True ($HiFallWnd -GT ($LowFallWnd + 3.0)) "Autumn Path wind ($($HiFallWnd)) must increase with bass ($($LowFallWnd))"
+
+            # AUTUMN BIKE RIDE: CONTINUOUS SCROLL + TREBLE LEAVES
+            $BikeRide.Reset()
+            $BikeRide.RenderFrame($TestCanvas, $Spec, $Wave, $ZeroMetrics, 0.033)
+            [Double]$ScrollA = [Double]$BikeRide.NativeRenderer.LastBikeScrollOffset
+            For([Int]$F = 0; $F -LT 25; $F++) { $BikeRide.RenderFrame($TestCanvas, $Spec, $Wave, $HotMetrics, 0.033) }
+            [Double]$ScrollB = [Double]$BikeRide.NativeRenderer.LastBikeScrollOffset
+            Assert-True ($ScrollB -GT ($ScrollA + 5.0)) "Bike Ride street scroll ($($ScrollA) -> $($ScrollB)) must advance"
+            Assert-True ($BikeRide.NativeRenderer.LastBikeLeafCount -GT 40) 'High treble must elevate Autumn Bike Ride leaf count'
+
+            # 3. CONFIG PERSISTENCE DEFAULTS ($false) & SAVE/RELOAD
+            Assert-False $Cfg.VisualizersEnableSpring 'VisualizersEnableSpring must default to $false'
+            Assert-False $Cfg.VisualizersEnableSummer 'VisualizersEnableSummer must default to $false'
+            Assert-False $Cfg.VisualizersEnableFall 'VisualizersEnableFall must default to $false'
+            Assert-False $Cfg.VisualizersEnableChristmas 'VisualizersEnableChristmas must default to $false'
+
+            # 4. OPTIONS MODAL VISUALIZERS TAB & ENABLED-ONLY TAB CYCLING
+            [BoomboxCore]$Core = [BoomboxCore]::new($SeasonMedia, '')
+            $Core.InitializeStates()
+            $Core.Logic(0.016)
+            Assert-Equal $Core.OptionsModal.TabGroup.Tabs.Count 4 'OptionsModal must have 4 tabs including Visualizers'
+            Assert-Equal $Core.GetEnabledVisualizers().Count 5 'Initially only 5 Default visualizers are enabled'
+
+            [Context]$OptCtx = [Context]::new(@{ [SMState]::ContextBoomboxCore = $Core })
+            $Core.AppState.Trigger('OpenOptions', $OptCtx)
+            $Core.Logic(0.016)
+
+            Assert-False ($Core.OptionsModal.VizSpringCheckbox.IsChecked()) 'VizSpringCheckbox must start unchecked'
+            Assert-False ($Core.OptionsModal.VizSummerCheckbox.IsChecked()) 'VizSummerCheckbox must start unchecked'
+            Assert-False ($Core.OptionsModal.VizFallCheckbox.IsChecked()) 'VizFallCheckbox must start unchecked'
+            Assert-False ($Core.OptionsModal.VizChristmasCheckbox.IsChecked()) 'VizChristmasCheckbox must start unchecked'
+
+            # ENABLE SPRING ONLY -> 5 DEFAULT + 2 SPRING = 7 ENABLED
+            $Core.OptionsModal.SelectTab(3, $OptCtx)
+            $Core.OptionsModal.VizSpringCheckbox.SetChecked($true)
+            $Core.OptionsModal.RequestSave($OptCtx)
+
+            Assert-True $Core.ConfigService.VisualizersEnableSpring 'Spring toggle must save as enabled'
+            Assert-Equal $Core.GetEnabledVisualizers().Count 7 'Spring enabled must expose 7 visualizers (5 Default + 2 Spring)'
+
+            [PBConfigService]$Reloaded = [PBConfigService]::new($SeasonCfg)
+            $Reloaded.Load()
+            Assert-True $Reloaded.VisualizersEnableSpring 'Reloaded config must preserve VisualizersEnableSpring'
+            Assert-False $Reloaded.VisualizersEnableSummer 'Reloaded config must preserve VisualizersEnableSummer = $false'
+
+            # CYCLE FORWARD 7 TIMES -> MUST ONLY VISIT INDICES 0..6 AND WRAP TO 0
+            $Core.ActiveVisualizerIndex = 0
+            [Int[]]$VisitedSpring = @()
+            For([Int]$C = 0; $C -LT 7; $C++) {
+                $Core.CycleVisualizerForward()
+                $VisitedSpring += $Core.ActiveVisualizerIndex
+            }
+            Assert-Equal ($VisitedSpring -join ',') '1,2,3,4,5,6,0' 'Tab cycling with Spring enabled must visit only 1..6 and wrap to 0'
+
+            # ACTIVATE CHRISTMAS ONLY -> 5 DEFAULT + 5 CHRISTMAS = 10 ENABLED
+            $Core.ActiveVisualizerIndex = 5 # CURRENTLY SPRING MEADOW
+            $Core.AppState.Trigger('OpenOptions', $OptCtx)
+            $Core.Logic(0.016)
+            $Core.OptionsModal.SelectTab(3, $OptCtx)
+            $Core.OptionsModal.VizSpringCheckbox.SetChecked($false)
+            $Core.OptionsModal.VizChristmasCheckbox.SetChecked($true)
+            $Core.OptionsModal.RequestSave($OptCtx)
+
+            Assert-Equal $Core.GetEnabledVisualizers().Count 10 'Christmas-only must expose 10 visualizers (5 Default + 5 Christmas)'
+            Assert-Equal $Core.ActiveVisualizerIndex 0 'Disabling previously active Spring set must clamp ActiveVisualizerIndex to enabled default 0'
+
+            [Int[]]$VisitedXmas = @()
+            For([Int]$C = 0; $C -LT 10; $C++) {
+                $Core.CycleVisualizerForward()
+                $VisitedXmas += $Core.ActiveVisualizerIndex
+            }
+            Assert-Equal ($VisitedXmas -join ',') '1,2,3,4,11,12,13,14,15,0' 'Tab cycling with Christmas-only enabled must skip indices 5..10'
+
+            # ENABLE ALL -> 16 ENABLED
+            $Core.AppState.Trigger('OpenOptions', $OptCtx)
+            $Core.Logic(0.016)
+            $Core.OptionsModal.SelectTab(3, $OptCtx)
+            $Core.OptionsModal.VizSpringCheckbox.SetChecked($true)
+            $Core.OptionsModal.VizSummerCheckbox.SetChecked($true)
+            $Core.OptionsModal.VizFallCheckbox.SetChecked($true)
+            $Core.OptionsModal.VizChristmasCheckbox.SetChecked($true)
+            $Core.OptionsModal.RequestSave($OptCtx)
+            Assert-Equal $Core.GetEnabledVisualizers().Count 16 'Enabling all seasonal sets must expose all 16 visualizers'
+
+            $Core.Cleanup()
+        } Finally {
+            [PBConfigService]::ConfigDirectoryOverride = $PrevCfgOv
+            [ColorLibrary]::ResetSemanticDefaults()
+            If([Directory]::Exists($SeasonRoot) -EQ $true) {
+                Remove-Item -Path $SeasonRoot -Recurse -Force -ErrorAction SilentlyContinue
             }
         }
     }

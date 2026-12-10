@@ -551,7 +551,7 @@ Class ColorLibrary {
         [TrueColor]::new([ColorLibrary]::White),
         [TrueColor]::new(0x228B4E)
     )
-    Static [TrueColor[]]$BoomboxVizSleighPalette     = @(
+    Static [TrueColor[]]$BoomboxVizSleighPalette       = @(
         [TrueColor]::new(0x060D21),
         [TrueColor]::new(0x0F1E42),
         [TrueColor]::new(0x1F3A68),
@@ -564,6 +564,102 @@ Class ColorLibrary {
         [TrueColor]::new(0x7DD3FC),
         [TrueColor]::new(0xFF2A3B),
         [TrueColor]::new(0x10253A)
+    )
+    Static [TrueColor[]]$BoomboxVizSpringMeadowPalette = @(
+        [TrueColor]::new(0x2B78C5),
+        [TrueColor]::new(0x87CEFA),
+        [TrueColor]::new(0xFFF4B0),
+        [TrueColor]::new(0xFFFFFF),
+        [TrueColor]::new(0x2E8B57),
+        [TrueColor]::new(0x1E6B3A),
+        [TrueColor]::new(0x3CB371),
+        [TrueColor]::new(0x228B22),
+        [TrueColor]::new(0xFF7EB6),
+        [TrueColor]::new(0xFFD93D),
+        [TrueColor]::new(0xC39BD3),
+        [TrueColor]::new(0xFF6B6B),
+        [TrueColor]::new(0xFFFDF7),
+        [TrueColor]::new(0xF4D03F)
+    )
+    Static [TrueColor[]]$BoomboxVizFlowerGardenPalette = @(
+        [TrueColor]::new(0x4AA3DF),
+        [TrueColor]::new(0x8D6E63),
+        [TrueColor]::new(0xBCAAA4),
+        [TrueColor]::new(0x3E2723),
+        [TrueColor]::new(0x1B5E20),
+        [TrueColor]::new(0x43A047),
+        [TrueColor]::new(0x2E7D32),
+        [TrueColor]::new(0xFFD600),
+        [TrueColor]::new(0x5D4037),
+        [TrueColor]::new(0xE53935),
+        [TrueColor]::new(0xF06292),
+        [TrueColor]::new(0xAB47BC),
+        [TrueColor]::new(0xFFFFFF),
+        [TrueColor]::new(0xFFF176)
+    )
+    Static [TrueColor[]]$BoomboxVizVolleyballPalette   = @(
+        [TrueColor]::new(0x2C225A),
+        [TrueColor]::new(0xD95B5B),
+        [TrueColor]::new(0xFFB36B),
+        [TrueColor]::new(0xFFF5C0),
+        [TrueColor]::new(0xFF8C42),
+        [TrueColor]::new(0x134E6F),
+        [TrueColor]::new(0xFFCA7A),
+        [TrueColor]::new(0xB97A45),
+        [TrueColor]::new(0xE6B87D),
+        [TrueColor]::new(0x140E1A),
+        [TrueColor]::new(0xFF924C),
+        [TrueColor]::new(0x2B2533),
+        [TrueColor]::new(0xF2E6D8),
+        [TrueColor]::new(0xFFFDF5)
+    )
+    Static [TrueColor[]]$BoomboxVizOceanWavesPalette   = @(
+        [TrueColor]::new(0xF0D5A0),
+        [TrueColor]::new(0xD4B47C),
+        [TrueColor]::new(0x9E7B4F),
+        [TrueColor]::new(0x0A4F70),
+        [TrueColor]::new(0x1282A2),
+        [TrueColor]::new(0x38C6BD),
+        [TrueColor]::new(0xF7FCFF),
+        [TrueColor]::new(0xA8ECE7),
+        [TrueColor]::new(0xFFD52E),
+        [TrueColor]::new(0xD9A404),
+        [TrueColor]::new(0x1D6FD8),
+        [TrueColor]::new(0x5CA8FF),
+        [TrueColor]::new(0xF4A28C),
+        [TrueColor]::new(0xFFFFFF)
+    )
+    Static [TrueColor[]]$BoomboxVizAutumnPathPalette   = @(
+        [TrueColor]::new(0x5E4B56),
+        [TrueColor]::new(0xE8B878),
+        [TrueColor]::new(0x3B2314),
+        [TrueColor]::new(0x6B4226),
+        [TrueColor]::new(0xA9744F),
+        [TrueColor]::new(0x5C3A21),
+        [TrueColor]::new(0xC0392B),
+        [TrueColor]::new(0xD35400),
+        [TrueColor]::new(0xE67E22),
+        [TrueColor]::new(0xF1C40F),
+        [TrueColor]::new(0x8E3B2E),
+        [TrueColor]::new(0x556B2F),
+        [TrueColor]::new(0xFFAE42),
+        [TrueColor]::new(0xFFF3C4)
+    )
+    Static [TrueColor[]]$BoomboxVizAutumnBikePalette   = @(
+        [TrueColor]::new(0x3D5A80),
+        [TrueColor]::new(0xE09F3E),
+        [TrueColor]::new(0xD95D39),
+        [TrueColor]::new(0xFFF0A6),
+        [TrueColor]::new(0x1E1B24),
+        [TrueColor]::new(0x2E2633),
+        [TrueColor]::new(0xFFD166),
+        [TrueColor]::new(0x26282E),
+        [TrueColor]::new(0xE9B44C),
+        [TrueColor]::new(0x575B66),
+        [TrueColor]::new(0x0E0D12),
+        [TrueColor]::new(0xFFB703),
+        [TrueColor]::new(0xD62828),
+        [TrueColor]::new(0xF77F00)
     )
 
     Static [Void]ResetSemanticDefaults() {
@@ -776,6 +872,96 @@ Class ColorLibrary {
         [ColorLibrary]::BoomboxVizSleighPalette[9].CopyFrom([TrueColor]::new(0x7DD3FC))
         [ColorLibrary]::BoomboxVizSleighPalette[10].CopyFrom([TrueColor]::new(0xFF2A3B))
         [ColorLibrary]::BoomboxVizSleighPalette[11].CopyFrom([TrueColor]::new(0x10253A))
+
+        [ColorLibrary]::BoomboxVizSpringMeadowPalette[0].CopyFrom([TrueColor]::new(0x2B78C5))
+        [ColorLibrary]::BoomboxVizSpringMeadowPalette[1].CopyFrom([TrueColor]::new(0x87CEFA))
+        [ColorLibrary]::BoomboxVizSpringMeadowPalette[2].CopyFrom([TrueColor]::new(0xFFF4B0))
+        [ColorLibrary]::BoomboxVizSpringMeadowPalette[3].CopyFrom([TrueColor]::new(0xFFFFFF))
+        [ColorLibrary]::BoomboxVizSpringMeadowPalette[4].CopyFrom([TrueColor]::new(0x2E8B57))
+        [ColorLibrary]::BoomboxVizSpringMeadowPalette[5].CopyFrom([TrueColor]::new(0x1E6B3A))
+        [ColorLibrary]::BoomboxVizSpringMeadowPalette[6].CopyFrom([TrueColor]::new(0x3CB371))
+        [ColorLibrary]::BoomboxVizSpringMeadowPalette[7].CopyFrom([TrueColor]::new(0x228B22))
+        [ColorLibrary]::BoomboxVizSpringMeadowPalette[8].CopyFrom([TrueColor]::new(0xFF7EB6))
+        [ColorLibrary]::BoomboxVizSpringMeadowPalette[9].CopyFrom([TrueColor]::new(0xFFD93D))
+        [ColorLibrary]::BoomboxVizSpringMeadowPalette[10].CopyFrom([TrueColor]::new(0xC39BD3))
+        [ColorLibrary]::BoomboxVizSpringMeadowPalette[11].CopyFrom([TrueColor]::new(0xFF6B6B))
+        [ColorLibrary]::BoomboxVizSpringMeadowPalette[12].CopyFrom([TrueColor]::new(0xFFFDF7))
+        [ColorLibrary]::BoomboxVizSpringMeadowPalette[13].CopyFrom([TrueColor]::new(0xF4D03F))
+
+        [ColorLibrary]::BoomboxVizFlowerGardenPalette[0].CopyFrom([TrueColor]::new(0x4AA3DF))
+        [ColorLibrary]::BoomboxVizFlowerGardenPalette[1].CopyFrom([TrueColor]::new(0x8D6E63))
+        [ColorLibrary]::BoomboxVizFlowerGardenPalette[2].CopyFrom([TrueColor]::new(0xBCAAA4))
+        [ColorLibrary]::BoomboxVizFlowerGardenPalette[3].CopyFrom([TrueColor]::new(0x3E2723))
+        [ColorLibrary]::BoomboxVizFlowerGardenPalette[4].CopyFrom([TrueColor]::new(0x1B5E20))
+        [ColorLibrary]::BoomboxVizFlowerGardenPalette[5].CopyFrom([TrueColor]::new(0x43A047))
+        [ColorLibrary]::BoomboxVizFlowerGardenPalette[6].CopyFrom([TrueColor]::new(0x2E7D32))
+        [ColorLibrary]::BoomboxVizFlowerGardenPalette[7].CopyFrom([TrueColor]::new(0xFFD600))
+        [ColorLibrary]::BoomboxVizFlowerGardenPalette[8].CopyFrom([TrueColor]::new(0x5D4037))
+        [ColorLibrary]::BoomboxVizFlowerGardenPalette[9].CopyFrom([TrueColor]::new(0xE53935))
+        [ColorLibrary]::BoomboxVizFlowerGardenPalette[10].CopyFrom([TrueColor]::new(0xF06292))
+        [ColorLibrary]::BoomboxVizFlowerGardenPalette[11].CopyFrom([TrueColor]::new(0xAB47BC))
+        [ColorLibrary]::BoomboxVizFlowerGardenPalette[12].CopyFrom([TrueColor]::new(0xFFFFFF))
+        [ColorLibrary]::BoomboxVizFlowerGardenPalette[13].CopyFrom([TrueColor]::new(0xFFF176))
+
+        [ColorLibrary]::BoomboxVizVolleyballPalette[0].CopyFrom([TrueColor]::new(0x2C225A))
+        [ColorLibrary]::BoomboxVizVolleyballPalette[1].CopyFrom([TrueColor]::new(0xD95B5B))
+        [ColorLibrary]::BoomboxVizVolleyballPalette[2].CopyFrom([TrueColor]::new(0xFFB36B))
+        [ColorLibrary]::BoomboxVizVolleyballPalette[3].CopyFrom([TrueColor]::new(0xFFF5C0))
+        [ColorLibrary]::BoomboxVizVolleyballPalette[4].CopyFrom([TrueColor]::new(0xFF8C42))
+        [ColorLibrary]::BoomboxVizVolleyballPalette[5].CopyFrom([TrueColor]::new(0x134E6F))
+        [ColorLibrary]::BoomboxVizVolleyballPalette[6].CopyFrom([TrueColor]::new(0xFFCA7A))
+        [ColorLibrary]::BoomboxVizVolleyballPalette[7].CopyFrom([TrueColor]::new(0xB97A45))
+        [ColorLibrary]::BoomboxVizVolleyballPalette[8].CopyFrom([TrueColor]::new(0xE6B87D))
+        [ColorLibrary]::BoomboxVizVolleyballPalette[9].CopyFrom([TrueColor]::new(0x140E1A))
+        [ColorLibrary]::BoomboxVizVolleyballPalette[10].CopyFrom([TrueColor]::new(0xFF924C))
+        [ColorLibrary]::BoomboxVizVolleyballPalette[11].CopyFrom([TrueColor]::new(0x2B2533))
+        [ColorLibrary]::BoomboxVizVolleyballPalette[12].CopyFrom([TrueColor]::new(0xF2E6D8))
+        [ColorLibrary]::BoomboxVizVolleyballPalette[13].CopyFrom([TrueColor]::new(0xFFFDF5))
+
+        [ColorLibrary]::BoomboxVizOceanWavesPalette[0].CopyFrom([TrueColor]::new(0xF0D5A0))
+        [ColorLibrary]::BoomboxVizOceanWavesPalette[1].CopyFrom([TrueColor]::new(0xD4B47C))
+        [ColorLibrary]::BoomboxVizOceanWavesPalette[2].CopyFrom([TrueColor]::new(0x9E7B4F))
+        [ColorLibrary]::BoomboxVizOceanWavesPalette[3].CopyFrom([TrueColor]::new(0x0A4F70))
+        [ColorLibrary]::BoomboxVizOceanWavesPalette[4].CopyFrom([TrueColor]::new(0x1282A2))
+        [ColorLibrary]::BoomboxVizOceanWavesPalette[5].CopyFrom([TrueColor]::new(0x38C6BD))
+        [ColorLibrary]::BoomboxVizOceanWavesPalette[6].CopyFrom([TrueColor]::new(0xF7FCFF))
+        [ColorLibrary]::BoomboxVizOceanWavesPalette[7].CopyFrom([TrueColor]::new(0xA8ECE7))
+        [ColorLibrary]::BoomboxVizOceanWavesPalette[8].CopyFrom([TrueColor]::new(0xFFD52E))
+        [ColorLibrary]::BoomboxVizOceanWavesPalette[9].CopyFrom([TrueColor]::new(0xD9A404))
+        [ColorLibrary]::BoomboxVizOceanWavesPalette[10].CopyFrom([TrueColor]::new(0x1D6FD8))
+        [ColorLibrary]::BoomboxVizOceanWavesPalette[11].CopyFrom([TrueColor]::new(0x5CA8FF))
+        [ColorLibrary]::BoomboxVizOceanWavesPalette[12].CopyFrom([TrueColor]::new(0xF4A28C))
+        [ColorLibrary]::BoomboxVizOceanWavesPalette[13].CopyFrom([TrueColor]::new(0xFFFFFF))
+
+        [ColorLibrary]::BoomboxVizAutumnPathPalette[0].CopyFrom([TrueColor]::new(0x5E4B56))
+        [ColorLibrary]::BoomboxVizAutumnPathPalette[1].CopyFrom([TrueColor]::new(0xE8B878))
+        [ColorLibrary]::BoomboxVizAutumnPathPalette[2].CopyFrom([TrueColor]::new(0x3B2314))
+        [ColorLibrary]::BoomboxVizAutumnPathPalette[3].CopyFrom([TrueColor]::new(0x6B4226))
+        [ColorLibrary]::BoomboxVizAutumnPathPalette[4].CopyFrom([TrueColor]::new(0xA9744F))
+        [ColorLibrary]::BoomboxVizAutumnPathPalette[5].CopyFrom([TrueColor]::new(0x5C3A21))
+        [ColorLibrary]::BoomboxVizAutumnPathPalette[6].CopyFrom([TrueColor]::new(0xC0392B))
+        [ColorLibrary]::BoomboxVizAutumnPathPalette[7].CopyFrom([TrueColor]::new(0xD35400))
+        [ColorLibrary]::BoomboxVizAutumnPathPalette[8].CopyFrom([TrueColor]::new(0xE67E22))
+        [ColorLibrary]::BoomboxVizAutumnPathPalette[9].CopyFrom([TrueColor]::new(0xF1C40F))
+        [ColorLibrary]::BoomboxVizAutumnPathPalette[10].CopyFrom([TrueColor]::new(0x8E3B2E))
+        [ColorLibrary]::BoomboxVizAutumnPathPalette[11].CopyFrom([TrueColor]::new(0x556B2F))
+        [ColorLibrary]::BoomboxVizAutumnPathPalette[12].CopyFrom([TrueColor]::new(0xFFAE42))
+        [ColorLibrary]::BoomboxVizAutumnPathPalette[13].CopyFrom([TrueColor]::new(0xFFF3C4))
+
+        [ColorLibrary]::BoomboxVizAutumnBikePalette[0].CopyFrom([TrueColor]::new(0x3D5A80))
+        [ColorLibrary]::BoomboxVizAutumnBikePalette[1].CopyFrom([TrueColor]::new(0xE09F3E))
+        [ColorLibrary]::BoomboxVizAutumnBikePalette[2].CopyFrom([TrueColor]::new(0xD95D39))
+        [ColorLibrary]::BoomboxVizAutumnBikePalette[3].CopyFrom([TrueColor]::new(0xFFF0A6))
+        [ColorLibrary]::BoomboxVizAutumnBikePalette[4].CopyFrom([TrueColor]::new(0x1E1B24))
+        [ColorLibrary]::BoomboxVizAutumnBikePalette[5].CopyFrom([TrueColor]::new(0x2E2633))
+        [ColorLibrary]::BoomboxVizAutumnBikePalette[6].CopyFrom([TrueColor]::new(0xFFD166))
+        [ColorLibrary]::BoomboxVizAutumnBikePalette[7].CopyFrom([TrueColor]::new(0x26282E))
+        [ColorLibrary]::BoomboxVizAutumnBikePalette[8].CopyFrom([TrueColor]::new(0xE9B44C))
+        [ColorLibrary]::BoomboxVizAutumnBikePalette[9].CopyFrom([TrueColor]::new(0x575B66))
+        [ColorLibrary]::BoomboxVizAutumnBikePalette[10].CopyFrom([TrueColor]::new(0x0E0D12))
+        [ColorLibrary]::BoomboxVizAutumnBikePalette[11].CopyFrom([TrueColor]::new(0xFFB703))
+        [ColorLibrary]::BoomboxVizAutumnBikePalette[12].CopyFrom([TrueColor]::new(0xD62828))
+        [ColorLibrary]::BoomboxVizAutumnBikePalette[13].CopyFrom([TrueColor]::new(0xF77F00))
     }
 
     Static [TrueColor]GetRandom() {
