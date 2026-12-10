@@ -3888,7 +3888,7 @@ Export-ModuleMember -Function 'New-BurntToastNotification', 'Remove-BTNotificati
             Assert-True ($Svc.LoadPlaylist($WebM3u)) 'LoadPlaylist must succeed for web player test'
             Assert-True ($Svc.PlayTrackAtIndex(0)) 'PlayTrackAtIndex must succeed for web player test'
 
-            # 1. WITH OPTIONAL PSBOOMBOXWEBPLAYERBG.PNG ABSENT: FALLBACK GRADIENT, /BG.PNG = 404
+            # 1. WITH OPTIONAL PSBOOMBOXWEBPLAYERBG(DARK|LIGHT).PNG ABSENT: FALLBACK GRADIENTS, /BG-*.PNG = 404
             Assert-True ($Svc.StartBroadcast()) "StartBroadcast failed: $($Svc.LastError)"
             [Int]$WPort = [Int]$Svc.NativeEngine.BoundPort
 
@@ -3904,7 +3904,13 @@ Export-ModuleMember -Function 'New-BurntToastNotification', 'Remove-BTNotificati
                 Assert-True ($Html.Contains('id="playBtn"')) 'HTML must include custom skinned Play button'
                 Assert-True ($Html.Contains('id="volSlider"')) 'HTML must include custom skinned Volume slider'
                 Assert-False ($Html.Contains('<audio controls')) 'HTML must NOT use native unskinned <audio controls>'
-                Assert-False ($Html.Contains('class="bg-layer has-bg"')) 'bg-layer must omit has-bg class when PSBoomboxWebPlayerBg.png is absent'
+                Assert-False ($Html.Contains('class="bg-layer has-bg-dark') -OR $Html.Contains('class="bg-layer has-bg-light')) 'bg-layer must omit has-bg-dark and has-bg-light classes when theme backgrounds are absent'
+                Assert-True ($Html.Contains('id="bgLayer" class="bg-layer ">')) 'bg-layer element must render with empty {{BG_CLASS}} when theme backgrounds are absent'
+                Assert-True ($Html.Contains('[data-theme="light"]')) 'HTML must define light theme CSS overrides'
+                Assert-True ($Html.Contains('id="themeToggleBtn"')) 'HTML must include header theme toggle button'
+                Assert-True ($Html.Contains('psb_radio_theme')) 'HTML must persist browser theme choice in localStorage'
+                Assert-True ($Html.Contains('prefers-color-scheme')) 'HTML must detect browser/OS color scheme preference'
+                Assert-True ($Html.Contains('/bg-dark.png') -AND $Html.Contains('/bg-light.png')) 'HTML must reference /bg-dark.png and /bg-light.png routes'
                 Assert-True ($Html.Contains('background: transparent;')) 'body must keep background: transparent so background layer is visible'
                 Assert-True ($Html.Contains('z-index: 0;') -AND $Html.Contains('z-index: 1;') -AND $Html.Contains('z-index: 2;')) 'Background, scrim, and player card must use non-negative z-index stacking'
                 Assert-False ($Html.Contains('z-index: -2') -OR $Html.Contains('z-index: -1')) 'HTML must not use negative z-index layers that opaque body backgrounds can hide'
@@ -3929,6 +3935,8 @@ Export-ModuleMember -Function 'New-BurntToastNotification', 'Remove-BTNotificati
                 Assert-True ([Boolean]$StatusObj.isOnAir) 'status.json must report isOnAir=true'
                 Assert-Equal ([Int]$StatusObj.bitrateKbps) 128 'status.json must return bitrateKbps'
                 Assert-False ([Boolean]$StatusObj.hasBackground) 'status.json must report hasBackground=false when bg missing'
+                Assert-False ([Boolean]$StatusObj.hasBackgroundDark) 'status.json must report hasBackgroundDark=false when dark bg missing'
+                Assert-False ([Boolean]$StatusObj.hasBackgroundLight) 'status.json must report hasBackgroundLight=false when light bg missing'
 
                 [Byte[]]$LogoBytes = $Http.GetByteArrayAsync("http://127.0.0.1:$($WPort)/logo.png").GetAwaiter().GetResult()
                 Assert-True ($LogoBytes.Length -GT 100) '/logo.png must return non-empty PNG'
@@ -3938,45 +3946,63 @@ Export-ModuleMember -Function 'New-BurntToastNotification', 'Remove-BTNotificati
                 Assert-True ($FontBytes.Length -GT 10000) '/fonts/geist-mono.woff2 must return Geist Mono WOFF2 binary'
                 Assert-True (($FontBytes[0] -EQ 0x77) -AND ($FontBytes[1] -EQ 0x4F) -AND ($FontBytes[2] -EQ 0x46) -AND ($FontBytes[3] -EQ 0x32)) '/fonts/geist-mono.woff2 must start with wOF2 magic bytes'
 
-                $BgMissResp = $Http.GetAsync("http://127.0.0.1:$($WPort)/bg.png").GetAwaiter().GetResult()
-                Assert-Equal ([Int]$BgMissResp.StatusCode) 404 '/bg.png must return 404 when PSBoomboxWebPlayerBg.png is absent'
-                $BgMissResp.Dispose()
+                Foreach($MissBgRoute in @('/bg-dark.png', '/bg-light.png', '/bg.png')) {
+                    $BgMissResp = $Http.GetAsync("http://127.0.0.1:$($WPort)$($MissBgRoute)").GetAwaiter().GetResult()
+                    Assert-Equal ([Int]$BgMissResp.StatusCode) 404 "$($MissBgRoute) must return 404 when absent or retired"
+                    $BgMissResp.Dispose()
+                }
 
-                # 2. DROP PSBOOMBOXWEBPLAYERBG.PNG AND RESTART BROADCAST -> SERVES /BG.PNG AND HAS-BG CLASS
-                [String]$RealBgPath    = Join-Path $RealAssets 'PSBoomboxWebPlayerBg.png'
-                [String]$FakeBgPath    = Join-Path $FakeAssets 'PSBoomboxWebPlayerBg.png'
-                [Int]$ExpectedBgLength = 0
-                If([File]::Exists($RealBgPath) -EQ $true) {
-                    [File]::Copy($RealBgPath, $FakeBgPath, $true)
-                    $ExpectedBgLength = [Int]([FileInfo]::new($RealBgPath).Length)
+                # 2. DROP PSBOOMBOXWEBPLAYERBGDARK.PNG + PSBOOMBOXWEBPLAYERBGLIGHT.PNG AND RESTART BROADCAST
+                [String]$RealBgDarkPath    = Join-Path $RealAssets 'PSBoomboxWebPlayerBgDark.png'
+                [String]$RealBgLightPath   = Join-Path $RealAssets 'PSBoomboxWebPlayerBgLight.png'
+                [String]$FakeBgDarkPath    = Join-Path $FakeAssets 'PSBoomboxWebPlayerBgDark.png'
+                [String]$FakeBgLightPath   = Join-Path $FakeAssets 'PSBoomboxWebPlayerBgLight.png'
+                [Int]$ExpectedBgDarkLen    = 0
+                [Int]$ExpectedBgLightLen   = 0
+                [Byte[]]$BgPngStub         = [Convert]::FromBase64String('iVBORw0KGgoAAAANSUhEUgAAAAQAAAAECAYAAACp8Z5+AAAAEUlEQVR4AWPQ6LnzHxmTIQAAWcco8Qy+iM4AAAAASUVORK5CYII=')
+                If([File]::Exists($RealBgDarkPath) -EQ $true) {
+                    [File]::Copy($RealBgDarkPath, $FakeBgDarkPath, $true)
+                    $ExpectedBgDarkLen = [Int]([FileInfo]::new($RealBgDarkPath).Length)
                 } Else {
-                    [Byte[]]$BgPngStub = [Convert]::FromBase64String('iVBORw0KGgoAAAANSUhEUgAAAAQAAAAECAYAAACp8Z5+AAAAEUlEQVR4AWPQ6LnzHxmTIQAAWcco8Qy+iM4AAAAASUVORK5CYII=')
-                    [File]::WriteAllBytes($FakeBgPath, $BgPngStub)
-                    $ExpectedBgLength = $BgPngStub.Length
+                    [File]::WriteAllBytes($FakeBgDarkPath, $BgPngStub)
+                    $ExpectedBgDarkLen = $BgPngStub.Length
+                }
+                If([File]::Exists($RealBgLightPath) -EQ $true) {
+                    [File]::Copy($RealBgLightPath, $FakeBgLightPath, $true)
+                    $ExpectedBgLightLen = [Int]([FileInfo]::new($RealBgLightPath).Length)
+                } Else {
+                    [File]::WriteAllBytes($FakeBgLightPath, $BgPngStub)
+                    $ExpectedBgLightLen = $BgPngStub.Length
                 }
                 $Svc.StopBroadcast()
-                Assert-True ($Svc.StartBroadcast()) 'Restarting broadcast must pick up PSBoomboxWebPlayerBg.png'
+                Assert-True ($Svc.StartBroadcast()) 'Restarting broadcast must pick up dark and light background PNGs'
                 $WPort = [Int]$Svc.NativeEngine.BoundPort
 
                 [String]$HtmlWithBg = $Http.GetStringAsync("http://127.0.0.1:$($WPort)/").GetAwaiter().GetResult()
-                Assert-True ($HtmlWithBg.Contains('class="bg-layer has-bg"')) 'bg-layer must include has-bg when PSBoomboxWebPlayerBg.png exists'
+                Assert-True ($HtmlWithBg.Contains('class="bg-layer has-bg-dark has-bg-light"')) 'bg-layer must include has-bg-dark and has-bg-light when both PNGs exist'
 
                 [String]$JsonWithBg = $Http.GetStringAsync("http://127.0.0.1:$($WPort)/status.json").GetAwaiter().GetResult()
                 [Object]$StatusBg   = $JsonWithBg | ConvertFrom-Json -ErrorAction Stop
-                Assert-True ([Boolean]$StatusBg.hasBackground) 'status.json must report hasBackground=true when bg exists'
+                Assert-True ([Boolean]$StatusBg.hasBackground) 'status.json must report hasBackground=true when theme backgrounds exist'
+                Assert-True ([Boolean]$StatusBg.hasBackgroundDark) 'status.json must report hasBackgroundDark=true when dark bg exists'
+                Assert-True ([Boolean]$StatusBg.hasBackgroundLight) 'status.json must report hasBackgroundLight=true when light bg exists'
 
-                [Byte[]]$BgGot = $Http.GetByteArrayAsync("http://127.0.0.1:$($WPort)/bg.png").GetAwaiter().GetResult()
-                Assert-Equal $BgGot.Length $ExpectedBgLength '/bg.png must serve exact PSBoomboxWebPlayerBg.png bytes'
-                Assert-True (($BgGot[0] -EQ 0x89) -AND ($BgGot[1] -EQ 0x50) -AND ($BgGot[2] -EQ 0x4E) -AND ($BgGot[3] -EQ 0x47)) '/bg.png must have valid PNG magic bytes'
+                [Byte[]]$BgDarkGot = $Http.GetByteArrayAsync("http://127.0.0.1:$($WPort)/bg-dark.png").GetAwaiter().GetResult()
+                Assert-Equal $BgDarkGot.Length $ExpectedBgDarkLen '/bg-dark.png must serve exact PSBoomboxWebPlayerBgDark.png bytes'
+                Assert-True (($BgDarkGot[0] -EQ 0x89) -AND ($BgDarkGot[1] -EQ 0x50) -AND ($BgDarkGot[2] -EQ 0x4E) -AND ($BgDarkGot[3] -EQ 0x47)) '/bg-dark.png must have valid PNG magic bytes'
 
-                # 3. BACKOUT TOGGLE ENABLEWEBPLAYER = FALSE MUST RETURN 404 ON ALL 5 WEB ROUTES
+                [Byte[]]$BgLightGot = $Http.GetByteArrayAsync("http://127.0.0.1:$($WPort)/bg-light.png").GetAwaiter().GetResult()
+                Assert-Equal $BgLightGot.Length $ExpectedBgLightLen '/bg-light.png must serve exact PSBoomboxWebPlayerBgLight.png bytes'
+                Assert-True (($BgLightGot[0] -EQ 0x89) -AND ($BgLightGot[1] -EQ 0x50) -AND ($BgLightGot[2] -EQ 0x4E) -AND ($BgLightGot[3] -EQ 0x47)) '/bg-light.png must have valid PNG magic bytes'
+
+                # 3. BACKOUT TOGGLE ENABLEWEBPLAYER = FALSE MUST RETURN 404 ON ALL 6 WEB ROUTES
                 $Svc.StopBroadcast()
                 $Cfg.SetRadioSection($false, 8877, 128, 5, '/stream', 'PSBoombox Branded FM', $false)
                 $null = $Cfg.Save()
                 Assert-True ($Svc.StartBroadcast()) 'Restarting broadcast with EnableWebPlayer=false must succeed'
                 $WPort = [Int]$Svc.NativeEngine.BoundPort
 
-                Foreach($Route in @('/', '/status.json', '/logo.png', '/bg.png', '/fonts/geist-mono.woff2')) {
+                Foreach($Route in @('/', '/status.json', '/logo.png', '/bg-dark.png', '/bg-light.png', '/fonts/geist-mono.woff2')) {
                     $Resp404 = $Http.GetAsync("http://127.0.0.1:$($WPort)$($Route)").GetAwaiter().GetResult()
                     Assert-Equal ([Int]$Resp404.StatusCode) 404 "Route '$($Route)' must return 404 when EnableWebPlayer is false"
                     $Resp404.Dispose()

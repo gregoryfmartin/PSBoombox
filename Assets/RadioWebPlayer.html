@@ -5,6 +5,19 @@
     <meta name="viewport" content="width=device-width, initial-scale=1">
     <title>{{STATION_NAME}} — PSBoombox Radio</title>
     <link rel="icon" type="image/png" href="/logo.png">
+    <script>
+        (function () {
+            try {
+                var stored = localStorage.getItem("psb_radio_theme");
+                var theme = (stored === "light" || stored === "dark")
+                    ? stored
+                    : ((window.matchMedia && window.matchMedia("(prefers-color-scheme: light)").matches) ? "light" : "dark");
+                document.documentElement.setAttribute("data-theme", theme);
+            } catch (e) {
+                document.documentElement.setAttribute("data-theme", "dark");
+            }
+        })();
+    </script>
     <style>
         @font-face {
             font-family: 'Geist Mono';
@@ -15,10 +28,21 @@
         }
 
         :root {
-            --bg-dark: #10131c;
+            color-scheme: dark;
+            --bg-base: #10131c;
+            --bg-fallback:
+                radial-gradient(circle at 18% 22%, rgba(37, 208, 255, 0.30), transparent 48%),
+                radial-gradient(circle at 82% 78%, rgba(240, 46, 146, 0.30), transparent 50%),
+                radial-gradient(circle at 50% 48%, rgba(123, 91, 242, 0.20), transparent 60%),
+                var(--bg-base);
+            --bg-scrim: linear-gradient(160deg, rgba(12, 15, 24, 0.36) 0%, rgba(16, 19, 28, 0.54) 100%);
             --card-bg: rgba(24, 28, 40, 0.84);
             --card-inner: rgba(16, 19, 28, 0.72);
             --border-subtle: rgba(148, 166, 196, 0.18);
+            --card-shadow:
+                0 22px 54px rgba(0, 0, 0, 0.58),
+                0 0 38px rgba(30, 124, 245, 0.14),
+                inset 0 1px 0 rgba(255, 255, 255, 0.08);
             --text-primary: #eaf4ff;
             --text-secondary: #95a6c6;
             --cyan: #25d0ff;
@@ -26,6 +50,70 @@
             --violet: #7b5bf2;
             --magenta: #f02e92;
             --accent-grad: linear-gradient(90deg, #25d0ff 0%, #1e7cf5 35%, #7b5bf2 68%, #f02e92 100%);
+            --logo-bg: rgba(16, 19, 28, 0.75);
+            --logo-border: rgba(37, 208, 255, 0.28);
+            --logo-shadow: 0 0 18px rgba(37, 208, 255, 0.16);
+            --live-bg: rgba(240, 46, 146, 0.16);
+            --live-border: rgba(240, 46, 146, 0.45);
+            --live-text: #ff7ac0;
+            --live-idle-bg: rgba(148, 166, 196, 0.12);
+            --live-idle-border: rgba(148, 166, 196, 0.25);
+            --muted-border: rgba(240, 46, 146, 0.55);
+            --muted-text: #ff7ac0;
+            --slider-track: rgba(148, 166, 196, 0.22);
+            --slider-thumb-bg: #ffffff;
+            --slider-thumb-border: #25d0ff;
+            --slider-thumb-shadow: 0 0 10px rgba(37, 208, 255, 0.75);
+            --link-color: #25d0ff;
+            --link-hover: #ff7ac0;
+            --viz-idle-bar: rgba(148, 166, 196, 0.25);
+            --toggle-bg: rgba(16, 19, 28, 0.72);
+            --toggle-border: rgba(148, 166, 196, 0.22);
+            --toggle-color: #eaf4ff;
+            --toggle-hover-border: #25d0ff;
+            --toggle-hover-color: #25d0ff;
+        }
+
+        :root[data-theme="light"] {
+            color-scheme: light;
+            --bg-base: #f5f3fa;
+            --bg-fallback:
+                radial-gradient(circle at 18% 22%, rgba(37, 208, 255, 0.20), transparent 50%),
+                radial-gradient(circle at 82% 78%, rgba(240, 46, 146, 0.18), transparent 52%),
+                radial-gradient(circle at 50% 48%, rgba(123, 91, 242, 0.14), transparent 60%),
+                var(--bg-base);
+            --bg-scrim: linear-gradient(160deg, rgba(255, 255, 255, 0.22) 0%, rgba(240, 236, 252, 0.42) 100%);
+            --card-bg: rgba(255, 255, 255, 0.78);
+            --card-inner: rgba(242, 244, 252, 0.78);
+            --border-subtle: rgba(72, 86, 128, 0.16);
+            --card-shadow:
+                0 20px 48px rgba(48, 58, 96, 0.14),
+                0 0 32px rgba(123, 91, 242, 0.10),
+                inset 0 1px 0 rgba(255, 255, 255, 0.92);
+            --text-primary: #182033;
+            --text-secondary: #556480;
+            --logo-bg: rgba(255, 255, 255, 0.88);
+            --logo-border: rgba(30, 124, 245, 0.28);
+            --logo-shadow: 0 4px 14px rgba(30, 124, 245, 0.12);
+            --live-bg: rgba(214, 31, 118, 0.12);
+            --live-border: rgba(214, 31, 118, 0.40);
+            --live-text: #b81667;
+            --live-idle-bg: rgba(72, 86, 128, 0.10);
+            --live-idle-border: rgba(72, 86, 128, 0.22);
+            --muted-border: rgba(214, 31, 118, 0.45);
+            --muted-text: #b81667;
+            --slider-track: rgba(72, 86, 128, 0.18);
+            --slider-thumb-bg: #ffffff;
+            --slider-thumb-border: #1e7cf5;
+            --slider-thumb-shadow: 0 2px 8px rgba(30, 124, 245, 0.35);
+            --link-color: #1668d8;
+            --link-hover: #c41d76;
+            --viz-idle-bar: rgba(72, 86, 128, 0.22);
+            --toggle-bg: rgba(242, 244, 252, 0.85);
+            --toggle-border: rgba(72, 86, 128, 0.20);
+            --toggle-color: #182033;
+            --toggle-hover-border: #1e7cf5;
+            --toggle-hover-color: #1668d8;
         }
 
         * {
@@ -42,7 +130,7 @@
         }
 
         html {
-            background: var(--bg-dark);
+            background: var(--bg-base);
         }
 
         body {
@@ -61,15 +149,20 @@
             inset: 0;
             z-index: 0;
             pointer-events: none;
-            background:
-                radial-gradient(circle at 18% 22%, rgba(37, 208, 255, 0.30), transparent 48%),
-                radial-gradient(circle at 82% 78%, rgba(240, 46, 146, 0.30), transparent 50%),
-                radial-gradient(circle at 50% 48%, rgba(123, 91, 242, 0.20), transparent 60%),
-                var(--bg-dark);
+            background: var(--bg-fallback);
         }
 
-        .bg-layer.has-bg {
-            background-image: url('/bg.png');
+        :root:not([data-theme="light"]) .bg-layer.has-bg-dark {
+            background-image: url('/bg-dark.png');
+            background-size: cover;
+            background-position: center;
+            background-repeat: no-repeat;
+            filter: blur(8px);
+            transform: scale(1.06);
+        }
+
+        :root[data-theme="light"] .bg-layer.has-bg-light {
+            background-image: url('/bg-light.png');
             background-size: cover;
             background-position: center;
             background-repeat: no-repeat;
@@ -82,7 +175,7 @@
             inset: 0;
             z-index: 1;
             pointer-events: none;
-            background: linear-gradient(160deg, rgba(12, 15, 24, 0.36) 0%, rgba(16, 19, 28, 0.54) 100%);
+            background: var(--bg-scrim);
         }
 
         .player-card {
@@ -96,10 +189,7 @@
             border: 1px solid var(--border-subtle);
             border-radius: 16px;
             padding: 24px 26px 20px;
-            box-shadow:
-                0 22px 54px rgba(0, 0, 0, 0.58),
-                0 0 38px rgba(30, 124, 245, 0.14),
-                inset 0 1px 0 rgba(255, 255, 255, 0.08);
+            box-shadow: var(--card-shadow);
             overflow: hidden;
         }
 
@@ -124,12 +214,12 @@
             width: 54px;
             height: 54px;
             border-radius: 12px;
-            background: rgba(16, 19, 28, 0.75);
-            border: 1px solid rgba(37, 208, 255, 0.28);
+            background: var(--logo-bg);
+            border: 1px solid var(--logo-border);
             padding: 4px;
             object-fit: contain;
             flex-shrink: 0;
-            box-shadow: 0 0 18px rgba(37, 208, 255, 0.16);
+            box-shadow: var(--logo-shadow);
         }
 
         .header-meta {
@@ -148,6 +238,56 @@
             text-overflow: ellipsis;
         }
 
+        .header-actions {
+            display: flex;
+            align-items: center;
+            gap: 8px;
+            flex-shrink: 0;
+        }
+
+        .theme-toggle-btn {
+            width: 32px;
+            height: 32px;
+            padding: 0;
+            border-radius: 999px;
+            border: 1px solid var(--toggle-border);
+            background: var(--toggle-bg);
+            color: var(--toggle-color);
+            display: inline-flex;
+            align-items: center;
+            justify-content: center;
+            cursor: pointer;
+            flex-shrink: 0;
+            transition: border-color 0.15s ease, color 0.15s ease, transform 0.12s ease;
+        }
+
+        .theme-toggle-btn:hover {
+            border-color: var(--toggle-hover-border);
+            color: var(--toggle-hover-color);
+        }
+
+        .theme-toggle-btn:active {
+            transform: scale(0.94);
+        }
+
+        .theme-toggle-btn svg {
+            width: 15px;
+            height: 15px;
+            display: block;
+        }
+
+        .theme-toggle-btn .icon-moon {
+            display: none;
+        }
+
+        :root[data-theme="light"] .theme-toggle-btn .icon-sun {
+            display: none;
+        }
+
+        :root[data-theme="light"] .theme-toggle-btn .icon-moon {
+            display: block;
+        }
+
         .live-pill {
             display: inline-flex;
             align-items: center;
@@ -157,15 +297,15 @@
             font-size: 0.72rem;
             font-weight: 700;
             letter-spacing: 0.05em;
-            background: rgba(240, 46, 146, 0.16);
-            border: 1px solid rgba(240, 46, 146, 0.45);
-            color: #ff7ac0;
+            background: var(--live-bg);
+            border: 1px solid var(--live-border);
+            color: var(--live-text);
             flex-shrink: 0;
         }
 
         .live-pill.idle {
-            background: rgba(148, 166, 196, 0.12);
-            border-color: rgba(148, 166, 196, 0.25);
+            background: var(--live-idle-bg);
+            border-color: var(--live-idle-border);
             color: var(--text-secondary);
         }
 
@@ -298,13 +438,13 @@
         }
 
         .mute-btn:hover {
-            border-color: var(--cyan);
-            color: var(--cyan);
+            border-color: var(--toggle-hover-border);
+            color: var(--toggle-hover-color);
         }
 
         .mute-btn.muted {
-            border-color: rgba(240, 46, 146, 0.55);
-            color: #ff7ac0;
+            border-color: var(--muted-border);
+            color: var(--muted-text);
         }
 
         .volume-wrap {
@@ -321,7 +461,7 @@
             width: 100%;
             height: 7px;
             border-radius: 999px;
-            background: rgba(148, 166, 196, 0.22);
+            background: var(--slider-track);
             outline: none;
             cursor: pointer;
         }
@@ -332,9 +472,9 @@
             width: 16px;
             height: 16px;
             border-radius: 50%;
-            background: #ffffff;
-            border: 2px solid var(--cyan);
-            box-shadow: 0 0 10px rgba(37, 208, 255, 0.75);
+            background: var(--slider-thumb-bg);
+            border: 2px solid var(--slider-thumb-border);
+            box-shadow: var(--slider-thumb-shadow);
             cursor: pointer;
         }
 
@@ -342,9 +482,9 @@
             width: 16px;
             height: 16px;
             border-radius: 50%;
-            background: #ffffff;
-            border: 2px solid var(--cyan);
-            box-shadow: 0 0 10px rgba(37, 208, 255, 0.75);
+            background: var(--slider-thumb-bg);
+            border: 2px solid var(--slider-thumb-border);
+            box-shadow: var(--slider-thumb-shadow);
             cursor: pointer;
         }
 
@@ -376,14 +516,14 @@
         }
 
         .stream-link {
-            color: var(--cyan);
+            color: var(--link-color);
             text-decoration: none;
             white-space: nowrap;
             flex-shrink: 0;
         }
 
         .stream-link:hover {
-            color: #ff7ac0;
+            color: var(--link-hover);
             text-decoration: underline;
         }
     </style>
@@ -398,9 +538,27 @@
             <div class="header-meta">
                 <h1 id="stationName" class="station-title">{{STATION_NAME}}</h1>
             </div>
-            <div id="livePill" class="live-pill">
-                <span class="live-dot"></span>
-                <span id="liveText">ON-AIR</span>
+            <div class="header-actions">
+                <button id="themeToggleBtn" class="theme-toggle-btn" type="button" aria-label="Switch theme" title="Toggle Light/Dark Theme">
+                    <svg class="icon-sun" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                        <circle cx="12" cy="12" r="4"></circle>
+                        <line x1="12" y1="2" x2="12" y2="5"></line>
+                        <line x1="12" y1="19" x2="12" y2="22"></line>
+                        <line x1="4.93" y1="4.93" x2="7.05" y2="7.05"></line>
+                        <line x1="16.95" y1="16.95" x2="19.07" y2="19.07"></line>
+                        <line x1="2" y1="12" x2="5" y2="12"></line>
+                        <line x1="19" y1="12" x2="22" y2="12"></line>
+                        <line x1="4.93" y1="19.07" x2="7.05" y2="16.95"></line>
+                        <line x1="16.95" y1="7.05" x2="19.07" y2="4.93"></line>
+                    </svg>
+                    <svg class="icon-moon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                        <path d="M21 12.79A9 9 0 1 1 11.21 3 7 7 0 0 0 21 12.79z"></path>
+                    </svg>
+                </button>
+                <div id="livePill" class="live-pill">
+                    <span class="live-dot"></span>
+                    <span id="liveText">ON-AIR</span>
+                </div>
             </div>
         </header>
 
@@ -450,12 +608,15 @@
             const stationName = document.getElementById("stationName");
             const livePill = document.getElementById("livePill");
             const liveText = document.getElementById("liveText");
+            const themeToggleBtn = document.getElementById("themeToggleBtn");
             const canvas = document.getElementById("vizCanvas");
             const ctx = canvas.getContext("2d");
 
             let isActive = false;
             let isMuted = false;
             let isPolling = false;
+            let sliderTrackColor = "rgba(148, 166, 196, 0.22)";
+            let vizIdleBarColor = "rgba(148, 166, 196, 0.25)";
             let savedVol = 85;
             try {
                 const stored = parseInt(localStorage.getItem("psb_radio_vol"), 10);
@@ -475,6 +636,18 @@
             const barCount = 28;
             const smoothBars = new Float32Array(barCount);
 
+            function refreshThemeTokens() {
+                const styles = window.getComputedStyle(document.documentElement);
+                const trackVal = styles.getPropertyValue("--slider-track").trim();
+                const barVal = styles.getPropertyValue("--viz-idle-bar").trim();
+                if (trackVal) {
+                    sliderTrackColor = trackVal;
+                }
+                if (barVal) {
+                    vizIdleBarColor = barVal;
+                }
+            }
+
             function syncVolumeUi() {
                 const v = parseInt(volSlider.value, 10);
                 audio.volume = isMuted ? 0 : (v / 100);
@@ -483,7 +656,55 @@
                 muteBtn.classList.toggle("muted", isMuted);
                 const pct = isMuted ? 0 : v;
                 volSlider.style.background =
-                    "linear-gradient(90deg, #25d0ff 0%, #7b5bf2 " + Math.max(0, pct * 0.6) + "%, #f02e92 " + pct + "%, rgba(148,166,196,0.22) " + pct + "%)";
+                    "linear-gradient(90deg, #25d0ff 0%, #7b5bf2 " + Math.max(0, pct * 0.6) + "%, #f02e92 " + pct + "%, " + sliderTrackColor + " " + pct + "%)";
+            }
+
+            function applyTheme(theme, persist) {
+                const normalized = (theme === "light") ? "light" : "dark";
+                document.documentElement.setAttribute("data-theme", normalized);
+                if (themeToggleBtn) {
+                    const nextLabel = (normalized === "light") ? "Switch to dark theme" : "Switch to light theme";
+                    themeToggleBtn.setAttribute("aria-label", nextLabel);
+                    themeToggleBtn.setAttribute("title", nextLabel);
+                }
+                if (persist) {
+                    try {
+                        localStorage.setItem("psb_radio_theme", normalized);
+                    } catch (e) {
+                        // IGNORE STORAGE ACCESS ERRORS
+                    }
+                }
+                refreshThemeTokens();
+                syncVolumeUi();
+            }
+
+            if (themeToggleBtn) {
+                themeToggleBtn.addEventListener("click", function () {
+                    const current = document.documentElement.getAttribute("data-theme");
+                    const nextTheme = (current === "light") ? "dark" : "light";
+                    applyTheme(nextTheme, true);
+                });
+            }
+
+            if (window.matchMedia) {
+                const mediaQuery = window.matchMedia("(prefers-color-scheme: light)");
+                const onSchemeChange = function (evt) {
+                    let hasStoredTheme = false;
+                    try {
+                        const storedTheme = localStorage.getItem("psb_radio_theme");
+                        hasStoredTheme = (storedTheme === "light" || storedTheme === "dark");
+                    } catch (e) {
+                        hasStoredTheme = false;
+                    }
+                    if (!hasStoredTheme) {
+                        applyTheme(evt.matches ? "light" : "dark", false);
+                    }
+                };
+                if (typeof mediaQuery.addEventListener === "function") {
+                    mediaQuery.addEventListener("change", onSchemeChange);
+                } else if (typeof mediaQuery.addListener === "function") {
+                    mediaQuery.addListener(onSchemeChange);
+                }
             }
 
             function initAnalyser() {
@@ -627,7 +848,7 @@
                     const x = Math.round(i * (barW + gap));
                     const y = h - barH;
 
-                    ctx.fillStyle = (isActive && !audio.paused) ? grad : "rgba(148, 166, 196, 0.25)";
+                    ctx.fillStyle = (isActive && !audio.paused) ? grad : vizIdleBarColor;
                     ctx.fillRect(x, y, Math.max(2, Math.floor(barW)), barH);
                 }
 
@@ -694,7 +915,7 @@
                     });
             }
 
-            syncVolumeUi();
+            applyTheme(document.documentElement.getAttribute("data-theme") || "dark", false);
             window.requestAnimationFrame(drawVisualizer);
             window.setInterval(pollStatus, 2000);
         })();

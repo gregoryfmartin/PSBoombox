@@ -437,7 +437,7 @@ Press `3` from Local Media Mode, Podcast Mode, or Radio Mode to open the tabbed 
 </p>
 
 - **Allow LAN/VPN connections (`0.0.0.0`)**: Binds the built-in Radio server to all interfaces so devices on your LAN/VPN can tune in, or restricts binding to `127.0.0.1` localhost only (defaults to **off**).
-- **Enable built-in Web Player (`/`)**: Serves an HTML/CSS/JS player page from the Radio server root (`http://<host>:<port>/`) alongside the audio stream (defaults to **on**).
+- **Enable built-in Web Player (`/`)**: Serves an HTML/CSS/JS player page with automatic and toggleable dark/light themes from the Radio server root (`http://<host>:<port>/`) alongside the audio stream (defaults to **on**).
 - **Port (`1024`–`65535`)**: TCP port for the Radio HTTP/ICY stream and Web Player (default **`8000`**).
 - **Bitrate (`96`, `128`, or `192` kbps)**: Live AAC-ADTS encoding bitrate (default **`128 kbps`**).
 - **Max Listeners (`1`–`50`)**: Maximum concurrent HTTP stream clients (default **`5`**).

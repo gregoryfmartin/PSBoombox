@@ -161,7 +161,8 @@ namespace PSBoombox {
         private readonly object _assetLock = new object();
         private string _webHtmlTemplate = string.Empty;
         private byte[] _webLogoPng;
-        private byte[] _webBgPng;
+        private byte[] _webBgDarkPng;
+        private byte[] _webBgLightPng;
         private byte[] _webFontWoff2;
 
         public NativeRadioEngine() {
@@ -442,11 +443,12 @@ namespace PSBoombox {
             _isMuted = muted;
         }
 
-        public void ConfigureWebAssets(string htmlTemplate, byte[] logoPng, byte[] bgPng, byte[] fontWoff2) {
+        public void ConfigureWebAssets(string htmlTemplate, byte[] logoPng, byte[] bgDarkPng, byte[] bgLightPng, byte[] fontWoff2) {
             lock (_assetLock) {
                 _webHtmlTemplate = htmlTemplate ?? string.Empty;
                 _webLogoPng = (logoPng != null && logoPng.Length > 0) ? logoPng : null;
-                _webBgPng = (bgPng != null && bgPng.Length > 0) ? bgPng : null;
+                _webBgDarkPng = (bgDarkPng != null && bgDarkPng.Length > 0) ? bgDarkPng : null;
+                _webBgLightPng = (bgLightPng != null && bgLightPng.Length > 0) ? bgLightPng : null;
                 _webFontWoff2 = (fontWoff2 != null && fontWoff2.Length > 0) ? fontWoff2 : null;
             }
         }
@@ -1167,7 +1169,8 @@ namespace PSBoombox {
                 bool isWebRoute = (reqPath == "/" ||
                     string.Equals(reqPath, "/status.json", StringComparison.OrdinalIgnoreCase) ||
                     string.Equals(reqPath, "/logo.png", StringComparison.OrdinalIgnoreCase) ||
-                    string.Equals(reqPath, "/bg.png", StringComparison.OrdinalIgnoreCase) ||
+                    string.Equals(reqPath, "/bg-dark.png", StringComparison.OrdinalIgnoreCase) ||
+                    string.Equals(reqPath, "/bg-light.png", StringComparison.OrdinalIgnoreCase) ||
                     string.Equals(reqPath, "/fonts/geist-mono.woff2", StringComparison.OrdinalIgnoreCase));
 
                 if (isWebRoute) {
@@ -1199,13 +1202,24 @@ namespace PSBoombox {
                         return;
                     }
 
-                    if (string.Equals(reqPath, "/bg.png", StringComparison.OrdinalIgnoreCase)) {
-                        byte[] bgBytes;
-                        lock (_assetLock) { bgBytes = _webBgPng; }
-                        if (bgBytes == null || bgBytes.Length == 0) {
+                    if (string.Equals(reqPath, "/bg-dark.png", StringComparison.OrdinalIgnoreCase)) {
+                        byte[] bgDarkBytes;
+                        lock (_assetLock) { bgDarkBytes = _webBgDarkPng; }
+                        if (bgDarkBytes == null || bgDarkBytes.Length == 0) {
                             SendSimpleHttpResponse(stream, "HTTP/1.1 404 Not Found", "text/plain", "Not Found", isHead);
                         } else {
-                            SendBinaryHttpResponse(stream, "HTTP/1.1 200 OK", "image/png", bgBytes, isHead, "public, max-age=3600");
+                            SendBinaryHttpResponse(stream, "HTTP/1.1 200 OK", "image/png", bgDarkBytes, isHead, "public, max-age=3600");
+                        }
+                        return;
+                    }
+
+                    if (string.Equals(reqPath, "/bg-light.png", StringComparison.OrdinalIgnoreCase)) {
+                        byte[] bgLightBytes;
+                        lock (_assetLock) { bgLightBytes = _webBgLightPng; }
+                        if (bgLightBytes == null || bgLightBytes.Length == 0) {
+                            SendSimpleHttpResponse(stream, "HTTP/1.1 404 Not Found", "text/plain", "Not Found", isHead);
+                        } else {
+                            SendBinaryHttpResponse(stream, "HTTP/1.1 200 OK", "image/png", bgLightBytes, isHead, "public, max-age=3600");
                         }
                         return;
                     }
@@ -1283,10 +1297,12 @@ namespace PSBoombox {
 
         private string RenderWebPlayerHtml() {
             string template;
-            bool hasBg;
+            bool hasBgDark;
+            bool hasBgLight;
             lock (_assetLock) {
                 template = _webHtmlTemplate;
-                hasBg = (_webBgPng != null && _webBgPng.Length > 0);
+                hasBgDark = (_webBgDarkPng != null && _webBgDarkPng.Length > 0);
+                hasBgLight = (_webBgLightPng != null && _webBgLightPng.Length > 0);
             }
 
             string safeStation = WebUtility.HtmlEncode(_stationName ?? "PSBoombox Radio");
@@ -1298,7 +1314,9 @@ namespace PSBoombox {
             string safeTitle = WebUtility.HtmlEncode(string.IsNullOrEmpty(rawTitle) ? "Idle / Ready" : rawTitle);
             string safeAlbum = WebUtility.HtmlEncode(rawAlbum ?? string.Empty);
             string safeMount = WebUtility.HtmlEncode(_mountPath ?? "/stream");
-            string bgClass = hasBg ? "has-bg" : string.Empty;
+            string bgClass = (hasBgDark && hasBgLight)
+                ? "has-bg-dark has-bg-light"
+                : (hasBgDark ? "has-bg-dark" : (hasBgLight ? "has-bg-light" : string.Empty));
 
             if (!string.IsNullOrEmpty(template)) {
                 return template
@@ -1324,10 +1342,13 @@ namespace PSBoombox {
         }
 
         private string BuildStatusJson() {
-            bool hasBg;
+            bool hasBgDark;
+            bool hasBgLight;
             lock (_assetLock) {
-                hasBg = (_webBgPng != null && _webBgPng.Length > 0);
+                hasBgDark = (_webBgDarkPng != null && _webBgDarkPng.Length > 0);
+                hasBgLight = (_webBgLightPng != null && _webBgLightPng.Length > 0);
             }
+            bool hasBg = (hasBgDark || hasBgLight);
             string rawTitle;
             string rawArtist;
             string rawTrackTitle;
@@ -1344,7 +1365,9 @@ namespace PSBoombox {
             sb.Append(",\"listeners\":").Append(ActiveListenerCount);
             sb.Append(",\"maxListeners\":").Append(_maxListeners);
             sb.Append(",\"bitrateKbps\":").Append(_bitrateKbps);
-            sb.Append(",\"hasBackground\":").Append(hasBg ? "true" : "false").Append('}');
+            sb.Append(",\"hasBackground\":").Append(hasBg ? "true" : "false");
+            sb.Append(",\"hasBackgroundDark\":").Append(hasBgDark ? "true" : "false");
+            sb.Append(",\"hasBackgroundLight\":").Append(hasBgLight ? "true" : "false").Append('}');
             return sb.ToString();
         }
 

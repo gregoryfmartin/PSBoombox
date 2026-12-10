@@ -100,19 +100,21 @@ Class MMRadioService {
         [String]$AssetsDir = [MMRadioService]::AssetsDirectory
 
         If(($null -EQ $AssetsDir) -OR ($AssetsDir.Trim().Length -EQ 0)) {
-            $this.NativeEngine.ConfigureWebAssets('', $null, $null, $null)
+            $this.NativeEngine.ConfigureWebAssets('', $null, $null, $null, $null)
 
             Return
         }
 
-        [String]$HtmlText   = ''
-        [Byte[]]$LogoBytes  = $null
-        [Byte[]]$BgBytes    = $null
-        [Byte[]]$FontBytes  = $null
-        [String]$HtmlPath   = [Path]::Combine($AssetsDir, 'RadioWebPlayer.html')
-        [String]$LogoPath   = [Path]::Combine($AssetsDir, 'BTIcon.png')
-        [String]$BgPath     = [Path]::Combine($AssetsDir, 'PSBoomboxWebPlayerBg.png')
-        [String]$FontPath   = [Path]::Combine($AssetsDir, 'Fonts', 'GeistMono.woff2')
+        [String]$HtmlText    = ''
+        [Byte[]]$LogoBytes   = $null
+        [Byte[]]$BgDarkBytes = $null
+        [Byte[]]$BgLightBytes = $null
+        [Byte[]]$FontBytes   = $null
+        [String]$HtmlPath    = [Path]::Combine($AssetsDir, 'RadioWebPlayer.html')
+        [String]$LogoPath    = [Path]::Combine($AssetsDir, 'BTIcon.png')
+        [String]$BgDarkPath  = [Path]::Combine($AssetsDir, 'PSBoomboxWebPlayerBgDark.png')
+        [String]$BgLightPath = [Path]::Combine($AssetsDir, 'PSBoomboxWebPlayerBgLight.png')
+        [String]$FontPath    = [Path]::Combine($AssetsDir, 'Fonts', 'GeistMono.woff2')
 
         Try {
             If([File]::Exists($HtmlPath) -EQ $true) {
@@ -135,15 +137,27 @@ Class MMRadioService {
         }
 
         Try {
-            If([File]::Exists($BgPath) -EQ $true) {
-                [FileInfo]$BgInfo = [FileInfo]::new($BgPath)
+            If([File]::Exists($BgDarkPath) -EQ $true) {
+                [FileInfo]$BgDarkInfo = [FileInfo]::new($BgDarkPath)
 
-                If(($BgInfo.Length -GT 0) -AND ($BgInfo.Length -LE [MMRadioService]::MaxBackgroundBytes)) {
-                    $BgBytes = [File]::ReadAllBytes($BgPath)
+                If(($BgDarkInfo.Length -GT 0) -AND ($BgDarkInfo.Length -LE [MMRadioService]::MaxBackgroundBytes)) {
+                    $BgDarkBytes = [File]::ReadAllBytes($BgDarkPath)
                 }
             }
         } Catch {
-            $BgBytes = $null
+            $BgDarkBytes = $null
+        }
+
+        Try {
+            If([File]::Exists($BgLightPath) -EQ $true) {
+                [FileInfo]$BgLightInfo = [FileInfo]::new($BgLightPath)
+
+                If(($BgLightInfo.Length -GT 0) -AND ($BgLightInfo.Length -LE [MMRadioService]::MaxBackgroundBytes)) {
+                    $BgLightBytes = [File]::ReadAllBytes($BgLightPath)
+                }
+            }
+        } Catch {
+            $BgLightBytes = $null
         }
 
         Try {
@@ -158,7 +172,7 @@ Class MMRadioService {
             $FontBytes = $null
         }
 
-        $this.NativeEngine.ConfigureWebAssets($HtmlText, $LogoBytes, $BgBytes, $FontBytes)
+        $this.NativeEngine.ConfigureWebAssets($HtmlText, $LogoBytes, $BgDarkBytes, $BgLightBytes, $FontBytes)
     }
 
     [Void]NotifyStateChanged() {
