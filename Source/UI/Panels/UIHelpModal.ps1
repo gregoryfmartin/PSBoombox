@@ -108,7 +108,7 @@ Class UIHelpModal : UITabContainer {
         ), $Bounds)
 
         $this.BuildHelpTab('Pods', @(
-            [UIHelpModal]::MakeHeaderRow("Podcast Mode ($($ModeKey))"),
+            [UIHelpModal]::MakeHeaderRow('Podcast Mode'),
             [UIHelpModal]::MakeIndentedShortcutRow('A', 'Subscribe via RSS URL or keyword search'),
             [UIHelpModal]::MakeIndentedShortcutRow('L', 'Sort podcasts alphabetically (A-Z)'),
             [UIHelpModal]::MakeIndentedShortcutRow('F5 / U', 'Refresh selected feed (Shift+F5: all feeds)'),
@@ -127,8 +127,6 @@ Class UIHelpModal : UITabContainer {
         ), $Bounds)
 
         $this.BuildHelpTab('Viz', @(
-            [UIHelpModal]::MakeNoteRow('Note: Visualizers are not available for Podcasts.'),
-            [UIHelpModal]::MakeBlankRow(),
             [UIHelpModal]::MakeShortcutRow('Tab', 'Cycle forward to next visualizer'),
             [UIHelpModal]::MakeShortcutRow('V', 'Exit Visualizer Mode back to Main mode'),
             [UIHelpModal]::MakeShortcutRow('Space', 'Toggle Play / Pause'),
@@ -137,7 +135,9 @@ Class UIHelpModal : UITabContainer {
             [UIHelpModal]::MakeShortcutRow('+ / -', 'Increase / decrease volume by 5%'),
             [UIHelpModal]::MakeShortcutRow('M', 'Toggle Mute'),
             [UIHelpModal]::MakeShortcutRow('R / H', 'Cycle Repeat mode / Toggle Shuffle'),
-            [UIHelpModal]::MakeShortcutRow('Q', 'Quit PSBoombox cleanly')
+            [UIHelpModal]::MakeShortcutRow('Q', 'Quit PSBoombox cleanly'),
+            [UIHelpModal]::MakeBlankRow(),
+            [UIHelpModal]::MakeNoteRow('Note: Visualizers are not available for Podcasts.')
         ), $Bounds)
 
         $this.BuildHelpTab('EQ', @(
@@ -167,7 +167,7 @@ Class UIHelpModal : UITabContainer {
         ), $Bounds)
 
         $this.BuildHelpTab('Radio', @(
-            [UIHelpModal]::MakeHeaderRow("Radio Mode ($($ModeKey) from Podcast Mode)"),
+            [UIHelpModal]::MakeHeaderRow('Radio Mode'),
             [UIHelpModal]::MakeIndentedShortcutRow('B', 'Toggle On-Air / Off-Air broadcast'),
             [UIHelpModal]::MakeIndentedShortcutRow('O', 'Load playlist (.m3u / .m3u8 / .pls / .wpl)'),
             [UIHelpModal]::MakeIndentedShortcutRow('Tab / Shift+Tab', 'Cycle Controls, Broadcast Info, Playlist, EQ'),
@@ -177,6 +177,7 @@ Class UIHelpModal : UITabContainer {
             [UIHelpModal]::MakeHeaderRow('Embedded Radio Equalizer'),
             [UIHelpModal]::MakeIndentedShortcutRow('Left / Right', 'Navigate bands (Pre..16k) and EQ buttons'),
             [UIHelpModal]::MakeIndentedShortcutRow('Up / Down / PgUp / PgDn', 'Adjust band (+/-1 or +/-3 dB); 0/Del resets'),
+            [UIHelpModal]::MakeBlankRow(),
             [UIHelpModal]::MakeNoteRow('Note: Radio Mode runs independently; E and V are disabled.')
         ), $Bounds)
     }
