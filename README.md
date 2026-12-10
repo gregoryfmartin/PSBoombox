@@ -347,9 +347,9 @@ You can use global playback shortcuts (`Space`, `N`, `P`, `R`, `H`, `+`, `-`, `M
 
 | Focus Row / Control | Key | Action |
 | --- | --- | --- |
-| Transport Row (`|◀` .. `VOL`) | `Left` / `Right` | Cycle focus across transport buttons and `VOL` |
-| Transport Buttons (`|◀` .. `Shf:*`) | `Up` | Move focus up to the Track Scrubber |
-| Transport Buttons (`|◀` .. `Shf:*`) | `Enter` / `Space` | Activate focused button |
+| Transport Row (`\|◀` .. `VOL`) | `Left` / `Right` | Cycle focus across transport buttons and `VOL` |
+| Transport Buttons (`\|◀` .. `Shf:*`) | `Up` | Move focus up to the Track Scrubber |
+| Transport Buttons (`\|◀` .. `Shf:*`) | `Enter` / `Space` | Activate focused button |
 | Track Scrubber | `Left` / `Right` | Seek backward / forward in **5-second** steps |
 | Track Scrubber | `Down` | Return focus down to `[ ▶ ]` / `[ ‖ ]` |
 | Volume Control (`VOL`) | `Up` / `Down` | Adjust volume by ±5% *(green ≤ 80%, amber > 80%, red when muted via `M`)* |
