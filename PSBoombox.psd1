@@ -10,7 +10,7 @@
     RootModule = 'PSBoombox.psm1'
 
     # Version number of this module.
-    ModuleVersion = '2.0.0'
+    ModuleVersion = '3.0.0'
 
     # Supported PSEditions
     CompatiblePSEditions = @('Core')
@@ -22,13 +22,13 @@
     Author = 'Not Gary (Gregory F Martin)'
 
     # Company or vendor of this module
-    CompanyName = 'PSBoombox'
+    CompanyName = 'Not Company'
 
     # Copyright statement for this module
     Copyright = '(c) Not Gary (Gregory F Martin). All rights reserved.'
 
     # Description of the functionality provided by this module
-    Description = 'PSBoombox is a cross-platform PowerShell 7+ text-based media player for Windows, macOS, and Linux.'
+    Description = 'PSBoombox is a cross-platform text-based media player for Windows, macOS, and Linux.'
 
     # Minimum version of the PowerShell engine required by this module
     PowerShellVersion = '7.0'
