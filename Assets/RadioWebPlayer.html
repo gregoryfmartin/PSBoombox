@@ -153,7 +153,7 @@
         }
 
         :root:not([data-theme="light"]) .bg-layer.has-bg-dark {
-            background-image: url('/bg-dark.png');
+            background-image: url('/bg-dark.webp');
             background-size: cover;
             background-position: center;
             background-repeat: no-repeat;
@@ -162,7 +162,7 @@
         }
 
         :root[data-theme="light"] .bg-layer.has-bg-light {
-            background-image: url('/bg-light.png');
+            background-image: url('/bg-light.webp');
             background-size: cover;
             background-position: center;
             background-repeat: no-repeat;
@@ -615,6 +615,9 @@
             let isActive = false;
             let isMuted = false;
             let isPolling = false;
+            let pollTimerId = 0;
+            const ACTIVE_POLL_MS = 2500;
+            const HIDDEN_POLL_MS = 10000;
             let sliderTrackColor = "rgba(148, 166, 196, 0.22)";
             let vizIdleBarColor = "rgba(148, 166, 196, 0.25)";
             let savedVol = 85;
@@ -855,9 +858,21 @@
                 window.requestAnimationFrame(drawVisualizer);
             }
 
+            function scheduleNextPoll() {
+                if (pollTimerId) {
+                    window.clearTimeout(pollTimerId);
+                }
+                const delay = document.hidden ? HIDDEN_POLL_MS : ACTIVE_POLL_MS;
+                pollTimerId = window.setTimeout(pollStatus, delay);
+            }
+
             function pollStatus() {
                 if (isPolling) {
                     return;
+                }
+                if (pollTimerId) {
+                    window.clearTimeout(pollTimerId);
+                    pollTimerId = 0;
                 }
                 isPolling = true;
                 const hasAbort = (typeof AbortController === "function");
@@ -912,12 +927,21 @@
                             window.clearTimeout(timeoutId);
                         }
                         isPolling = false;
+                        scheduleNextPoll();
                     });
             }
 
+            document.addEventListener("visibilitychange", function () {
+                if (!document.hidden) {
+                    pollStatus();
+                } else {
+                    scheduleNextPoll();
+                }
+            });
+
             applyTheme(document.documentElement.getAttribute("data-theme") || "dark", false);
             window.requestAnimationFrame(drawVisualizer);
-            window.setInterval(pollStatus, 2000);
+            scheduleNextPoll();
         })();
     </script>
 </body>

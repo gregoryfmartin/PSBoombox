@@ -105,16 +105,16 @@ Class MMRadioService {
             Return
         }
 
-        [String]$HtmlText    = ''
-        [Byte[]]$LogoBytes   = $null
-        [Byte[]]$BgDarkBytes = $null
+        [String]$HtmlText     = ''
+        [Byte[]]$LogoBytes    = $null
+        [Byte[]]$BgDarkBytes  = $null
         [Byte[]]$BgLightBytes = $null
-        [Byte[]]$FontBytes   = $null
-        [String]$HtmlPath    = [Path]::Combine($AssetsDir, 'RadioWebPlayer.html')
-        [String]$LogoPath    = [Path]::Combine($AssetsDir, 'BTIcon.png')
-        [String]$BgDarkPath  = [Path]::Combine($AssetsDir, 'PSBoomboxWebPlayerBgDark.png')
-        [String]$BgLightPath = [Path]::Combine($AssetsDir, 'PSBoomboxWebPlayerBgLight.png')
-        [String]$FontPath    = [Path]::Combine($AssetsDir, 'Fonts', 'GeistMono.woff2')
+        [Byte[]]$FontBytes    = $null
+        [String]$HtmlPath     = [Path]::Combine($AssetsDir, 'RadioWebPlayer.html')
+        [String]$LogoPath     = [Path]::Combine($AssetsDir, 'BTIcon.png')
+        [String]$BgDarkPath   = [Path]::Combine($AssetsDir, 'PSBoomboxWebPlayerBgDark.webp')
+        [String]$BgLightPath  = [Path]::Combine($AssetsDir, 'PSBoomboxWebPlayerBgLight.webp')
+        [String]$FontPath     = [Path]::Combine($AssetsDir, 'Fonts', 'GeistMono.woff2')
 
         Try {
             If([File]::Exists($HtmlPath) -EQ $true) {
@@ -697,7 +697,7 @@ Class MMRadioService {
         [String]$LastIcyTitle    = ($null -NE $this.NativeEngine) ? [String]$this.NativeEngine.LastIcyTitleSent : ''
         [String]$StreamTitle     = ($null -NE $this.NativeEngine) ? [String]$this.NativeEngine.CurrentStreamTitle : ''
         [Int]$MaxClientQueued    = ($Live -EQ $true) ? [Int]$this.NativeEngine.MaxClientQueuedBytes : 0
-        [Int]$MaxClientQueueCap  = ($null -NE $this.NativeEngine) ? [Int]$this.NativeEngine.MaxClientQueueCapacityBytes : 32768
+        [Int]$MaxClientQueueCap  = ($null -NE $this.NativeEngine) ? [Int]$this.NativeEngine.MaxClientQueueCapacityBytes : 65536
         [String[]]$RawClients    = ($Live -EQ $true) ? $this.NativeEngine.GetConnectedClientSummaries() : [String[]]@()
         [String[]]$ClientList    = ($null -NE $RawClients) ? $RawClients : [String[]]@()
         [Boolean]$WebEnabled     = (($Live -EQ $true) -AND ($null -NE $this.ActiveBroadcastConfig)) ? ([Boolean]$this.ActiveBroadcastConfig.EnableWebPlayer) : $this.ConfigService.RadioEnableWebPlayer

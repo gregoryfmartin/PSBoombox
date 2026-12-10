@@ -7,6 +7,7 @@ using System.Net;
 using System.Net.NetworkInformation;
 using System.Net.Sockets;
 using System.Runtime.InteropServices;
+using System.Security.Cryptography;
 using System.Text;
 using System.Threading;
 using System.Threading.Tasks;
@@ -21,7 +22,9 @@ namespace PSBoombox {
         private const int MaxHttpHeaderBytes = 4096;
         private const int HeaderReadTimeoutMs = 5000;
         private const int ClientSendTimeoutMs = 2000;
-        private const int MaxClientQueueBytes = 32768;
+        private const int MaxClientQueueBytes = 65536;
+        private const int StatusCacheTtlMs = 500;
+        private static readonly byte[] IcyEmptyMetaByte = new byte[] { 0 };
 
         private enum RadioCommandType {
             Load,
@@ -161,9 +164,16 @@ namespace PSBoombox {
         private readonly object _assetLock = new object();
         private string _webHtmlTemplate = string.Empty;
         private byte[] _webLogoPng;
-        private byte[] _webBgDarkPng;
-        private byte[] _webBgLightPng;
+        private byte[] _webBgDarkWebp;
+        private byte[] _webBgLightWebp;
         private byte[] _webFontWoff2;
+        private string _webLogoEtag = string.Empty;
+        private string _webBgDarkEtag = string.Empty;
+        private string _webBgLightEtag = string.Empty;
+        private string _webFontEtag = string.Empty;
+        private readonly object _statusCacheLock = new object();
+        private byte[] _cachedStatusJsonBytes;
+        private long _cachedStatusTicksUtc;
 
         public NativeRadioEngine() {
             _dsp.ConfigureFormat(BroadcastSampleRate, BroadcastChannels);
@@ -204,22 +214,23 @@ namespace PSBoombox {
                 if (!_isOnAir) {
                     return 0;
                 }
+                long nowTicks = DateTime.UtcNow.Ticks;
                 lock (_bwLock) {
                     if (_bwWindowStartTicks <= 0) {
+                        _bwWindowStartTicks = nowTicks;
                         return _outboundKbps;
                     }
-                    double elapsedSec = (double)(DateTime.UtcNow.Ticks - _bwWindowStartTicks) / TimeSpan.TicksPerSecond;
-                    if (elapsedSec >= 1.5 && _bwWindowBytes == 0) {
+                    long windowBytes = Interlocked.Read(ref _bwWindowBytes);
+                    double elapsedSec = (double)(nowTicks - _bwWindowStartTicks) / TimeSpan.TicksPerSecond;
+                    if (elapsedSec >= 1.5 && windowBytes == 0) {
                         _outboundKbps = 0;
-                    } else if (elapsedSec >= 0.5 && _bwWindowBytes > 0) {
-                        int liveRate = (int)Math.Round((_bwWindowBytes * 8.0) / (elapsedSec * 1000.0));
-                        if (elapsedSec >= 1.0) {
-                            _outboundKbps = liveRate;
-                            _bwWindowStartTicks = DateTime.UtcNow.Ticks;
-                            _bwWindowBytes = 0;
-                        } else {
-                            return liveRate;
-                        }
+                        _bwWindowStartTicks = nowTicks;
+                    } else if (elapsedSec >= 1.0) {
+                        long drained = Interlocked.Exchange(ref _bwWindowBytes, 0);
+                        _outboundKbps = (int)Math.Round((drained * 8.0) / (elapsedSec * 1000.0));
+                        _bwWindowStartTicks = nowTicks;
+                    } else if (elapsedSec >= 0.5 && windowBytes > 0) {
+                        return (int)Math.Round((windowBytes * 8.0) / (elapsedSec * 1000.0));
                     }
                     return _outboundKbps;
                 }
@@ -273,8 +284,11 @@ namespace PSBoombox {
                 lock (_listenersLock) {
                     int maxQ = 0;
                     for (int i = 0; i < _listeners.Count; i++) {
-                        if (!_listeners[i].Closed && _listeners[i].QueuedBytes > maxQ) {
-                            maxQ = _listeners[i].QueuedBytes;
+                        if (!_listeners[i].Closed) {
+                            int q = Volatile.Read(ref _listeners[i].QueuedBytes);
+                            if (q > maxQ) {
+                                maxQ = q;
+                            }
                         }
                     }
                     return maxQ;
@@ -308,19 +322,7 @@ namespace PSBoombox {
                 return;
             }
             Interlocked.Add(ref _totalBytesSent, byteCount);
-            long nowTicks = DateTime.UtcNow.Ticks;
-            lock (_bwLock) {
-                if (_bwWindowStartTicks <= 0) {
-                    _bwWindowStartTicks = nowTicks;
-                }
-                _bwWindowBytes += byteCount;
-                double elapsedSec = (double)(nowTicks - _bwWindowStartTicks) / TimeSpan.TicksPerSecond;
-                if (elapsedSec >= 1.0) {
-                    _outboundKbps = (int)Math.Round((_bwWindowBytes * 8.0) / (elapsedSec * 1000.0));
-                    _bwWindowStartTicks = nowTicks;
-                    _bwWindowBytes = 0;
-                }
-            }
+            Interlocked.Add(ref _bwWindowBytes, byteCount);
         }
 
         public int ActiveListenerCount {
@@ -443,14 +445,77 @@ namespace PSBoombox {
             _isMuted = muted;
         }
 
-        public void ConfigureWebAssets(string htmlTemplate, byte[] logoPng, byte[] bgDarkPng, byte[] bgLightPng, byte[] fontWoff2) {
+        private static string ComputeEtag(byte[] data) {
+            if (data == null || data.Length == 0) {
+                return string.Empty;
+            }
+            using (SHA256 sha = SHA256.Create()) {
+                byte[] hash = sha.ComputeHash(data);
+                StringBuilder sb = new StringBuilder(18);
+                sb.Append('"');
+                for (int i = 0; i < 8; i++) {
+                    sb.Append(hash[i].ToString("x2"));
+                }
+                sb.Append('"');
+                return sb.ToString();
+            }
+        }
+
+        private static bool MatchesIfNoneMatch(string headerValue, string etag) {
+            if (string.IsNullOrWhiteSpace(headerValue) || string.IsNullOrEmpty(etag)) {
+                return false;
+            }
+            string trimmed = headerValue.Trim();
+            if (trimmed == "*") {
+                return true;
+            }
+            string[] parts = trimmed.Split(',');
+            for (int i = 0; i < parts.Length; i++) {
+                string token = parts[i].Trim();
+                if (token.StartsWith("W/", StringComparison.OrdinalIgnoreCase)) {
+                    token = token.Substring(2).Trim();
+                }
+                if (string.Equals(token, etag, StringComparison.Ordinal)) {
+                    return true;
+                }
+            }
+            return false;
+        }
+
+        private void InvalidateStatusCache() {
+            lock (_statusCacheLock) {
+                _cachedStatusTicksUtc = 0;
+                _cachedStatusJsonBytes = null;
+            }
+        }
+
+        private byte[] GetStatusJsonBytes() {
+            long nowTicks = DateTime.UtcNow.Ticks;
+            long ttlTicks = StatusCacheTtlMs * TimeSpan.TicksPerMillisecond;
+            lock (_statusCacheLock) {
+                if (_cachedStatusJsonBytes != null && (nowTicks - _cachedStatusTicksUtc) < ttlTicks) {
+                    return _cachedStatusJsonBytes;
+                }
+                byte[] encoded = Encoding.UTF8.GetBytes(BuildStatusJson());
+                _cachedStatusJsonBytes = encoded;
+                _cachedStatusTicksUtc = nowTicks;
+                return encoded;
+            }
+        }
+
+        public void ConfigureWebAssets(string htmlTemplate, byte[] logoPng, byte[] bgDarkWebp, byte[] bgLightWebp, byte[] fontWoff2) {
             lock (_assetLock) {
                 _webHtmlTemplate = htmlTemplate ?? string.Empty;
                 _webLogoPng = (logoPng != null && logoPng.Length > 0) ? logoPng : null;
-                _webBgDarkPng = (bgDarkPng != null && bgDarkPng.Length > 0) ? bgDarkPng : null;
-                _webBgLightPng = (bgLightPng != null && bgLightPng.Length > 0) ? bgLightPng : null;
+                _webBgDarkWebp = (bgDarkWebp != null && bgDarkWebp.Length > 0) ? bgDarkWebp : null;
+                _webBgLightWebp = (bgLightWebp != null && bgLightWebp.Length > 0) ? bgLightWebp : null;
                 _webFontWoff2 = (fontWoff2 != null && fontWoff2.Length > 0) ? fontWoff2 : null;
+                _webLogoEtag = ComputeEtag(_webLogoPng);
+                _webBgDarkEtag = ComputeEtag(_webBgDarkWebp);
+                _webBgLightEtag = ComputeEtag(_webBgLightWebp);
+                _webFontEtag = ComputeEtag(_webFontWoff2);
             }
+            InvalidateStatusCache();
         }
 
         public void SetEqualizerState(bool enabled, double preampDb, double[] bandGainsDb) {
@@ -466,6 +531,7 @@ namespace PSBoombox {
                     _trackAlbum = string.Empty;
                 }
             }
+            InvalidateStatusCache();
         }
 
         public void SetStreamTrackMetadata(string streamTitle, string artist, string title, string album) {
@@ -475,6 +541,7 @@ namespace PSBoombox {
                 _trackTitle = (title ?? string.Empty).Trim();
                 _trackAlbum = (album ?? string.Empty).Trim();
             }
+            InvalidateStatusCache();
         }
 
         private string GetStreamTitleSnapshot() {
@@ -760,6 +827,7 @@ namespace PSBoombox {
                 if (!string.IsNullOrWhiteSpace(streamTitle)) {
                     SetStreamTitle(streamTitle);
                 }
+                InvalidateStatusCache();
                 return true;
             } catch (Exception ex) {
                 errorMsg = ex.Message;
@@ -783,6 +851,7 @@ namespace PSBoombox {
             _playedFrames = 0;
             _positionMs = 0;
             _hasTrackEnded = false;
+            InvalidateStatusCache();
         }
 
         private bool ExecutePause() {
@@ -791,6 +860,7 @@ namespace PSBoombox {
             }
             _isPaused = true;
             _isPlaying = false;
+            InvalidateStatusCache();
             return true;
         }
 
@@ -800,6 +870,7 @@ namespace PSBoombox {
             }
             _isPaused = false;
             _isPlaying = true;
+            InvalidateStatusCache();
             return true;
         }
 
@@ -897,13 +968,13 @@ namespace PSBoombox {
                     if (client.Closed) {
                         continue;
                     }
-                    int nextBytes = client.QueuedBytes + chunk.Length;
-                    if (nextBytes > MaxClientQueueBytes) {
+                    int currentQueued = Volatile.Read(ref client.QueuedBytes);
+                    if (currentQueued + chunk.Length > MaxClientQueueBytes) {
                         if (toDrop == null) toDrop = new List<ListenerClient>();
                         toDrop.Add(client);
                         continue;
                     }
-                    client.QueuedBytes = nextBytes;
+                    Interlocked.Add(ref client.QueuedBytes, chunk.Length);
                     client.Queue.Enqueue(chunk);
                     try {
                         client.DataSignal.Release();
@@ -918,6 +989,7 @@ namespace PSBoombox {
                         Interlocked.Increment(ref _droppedClients);
                         toDrop[d].Dispose();
                     }
+                    InvalidateStatusCache();
                 }
             }
         }
@@ -964,7 +1036,7 @@ namespace PSBoombox {
                 if (!RuntimeInformation.IsOSPlatform(OSPlatform.Windows)) {
                     listener.Server.SetSocketOption(SocketOptionLevel.Socket, SocketOptionName.ReuseAddress, true);
                 }
-                listener.Start();
+                listener.Start(128);
                 int actualPort = ((IPEndPoint)listener.LocalEndpoint).Port;
                 cts = new CancellationTokenSource();
 
@@ -987,13 +1059,14 @@ namespace PSBoombox {
                 lock (_titleLock) {
                     _lastIcyTitleSent = string.Empty;
                 }
+                Interlocked.Exchange(ref _bwWindowBytes, 0);
                 lock (_bwLock) {
                     _bwWindowStartTicks = DateTime.UtcNow.Ticks;
-                    _bwWindowBytes = 0;
                     _outboundKbps = 0;
                 }
                 Interlocked.Exchange(ref _broadcastStartTickUtc, DateTime.UtcNow.Ticks);
                 _isOnAir = true;
+                InvalidateStatusCache();
 
                 CancellationToken token = cts.Token;
                 _acceptTask = Task.Run(() => AcceptLoopAsync(listener, token));
@@ -1030,12 +1103,13 @@ namespace PSBoombox {
             _boundPort = 0;
             _audioFeedState = 0;
             _outputPeakLinear = 0.0f;
+            Interlocked.Exchange(ref _bwWindowBytes, 0);
             lock (_bwLock) {
                 _bwWindowStartTicks = 0;
-                _bwWindowBytes = 0;
                 _outboundKbps = 0;
             }
             Interlocked.Exchange(ref _broadcastStartTickUtc, 0);
+            InvalidateStatusCache();
 
             if (_serverCts != null) {
                 try { _serverCts.Cancel(); } catch { }
@@ -1073,7 +1147,7 @@ namespace PSBoombox {
                     client = await listener.AcceptTcpClientAsync().ConfigureAwait(false);
                     TcpClient accepted = client;
                     client = null;
-                    ThreadPool.QueueUserWorkItem(_ => HandleIncomingClient(accepted, token));
+                    _ = HandleIncomingClientAsync(accepted, token);
                 } catch (ObjectDisposedException) {
                     break;
                 } catch (SocketException) {
@@ -1088,50 +1162,77 @@ namespace PSBoombox {
             }
         }
 
-        private void HandleIncomingClient(TcpClient tcp, CancellationToken serverToken) {
+        private async Task HandleIncomingClientAsync(TcpClient tcp, CancellationToken serverToken) {
             bool handedOff = false;
             try {
                 tcp.NoDelay = true;
                 tcp.ReceiveBufferSize = 4096;
-                tcp.SendBufferSize = 8192;
-                tcp.ReceiveTimeout = HeaderReadTimeoutMs;
-                tcp.SendTimeout = ClientSendTimeoutMs;
+                tcp.SendBufferSize = 16384;
 
                 NetworkStream stream = tcp.GetStream();
-                stream.ReadTimeout = HeaderReadTimeoutMs;
-                stream.WriteTimeout = ClientSendTimeoutMs;
 
                 byte[] headerBuf = new byte[MaxHttpHeaderBytes + 1];
                 int headerLen = 0;
-                bool headerComplete = false;
-                long deadlineTicks = DateTime.UtcNow.Ticks + (HeaderReadTimeoutMs * TimeSpan.TicksPerMillisecond);
+                int headerEndIdx = -1;
 
-                while (headerLen <= MaxHttpHeaderBytes) {
-                    if (DateTime.UtcNow.Ticks > deadlineTicks) {
-                        SendSimpleHttpResponse(stream, "HTTP/1.1 408 Request Timeout", "text/plain", "Request Timeout", false);
-                        return;
-                    }
-                    int read = stream.Read(headerBuf, headerLen, 1);
-                    if (read <= 0) {
-                        return;
-                    }
-                    headerLen += read;
-                    if (headerLen >= 4 &&
-                        headerBuf[headerLen - 4] == '\r' &&
-                        headerBuf[headerLen - 3] == '\n' &&
-                        headerBuf[headerLen - 2] == '\r' &&
-                        headerBuf[headerLen - 1] == '\n') {
-                        headerComplete = true;
-                        break;
+                using (CancellationTokenSource headerCts = CancellationTokenSource.CreateLinkedTokenSource(serverToken)) {
+                    headerCts.CancelAfter(HeaderReadTimeoutMs);
+                    while (headerLen < headerBuf.Length) {
+                        int read;
+                        try {
+                            read = await stream.ReadAsync(headerBuf, headerLen, headerBuf.Length - headerLen, headerCts.Token).ConfigureAwait(false);
+                        } catch (OperationCanceledException) {
+                            if (serverToken.IsCancellationRequested) {
+                                return;
+                            }
+                            try {
+                                await SendSimpleHttpResponseAsync(tcp, stream, "HTTP/1.1 408 Request Timeout", "text/plain", "Request Timeout", false, "", serverToken).ConfigureAwait(false);
+                            } catch { }
+                            return;
+                        }
+                        if (read <= 0) {
+                            return;
+                        }
+                        int scanStart = Math.Max(0, headerLen - 3);
+                        headerLen += read;
+                        for (int idx = scanStart; idx <= headerLen - 4; idx++) {
+                            if (headerBuf[idx] == '\r' &&
+                                headerBuf[idx + 1] == '\n' &&
+                                headerBuf[idx + 2] == '\r' &&
+                                headerBuf[idx + 3] == '\n') {
+                                headerEndIdx = idx;
+                                break;
+                            }
+                        }
+                        if (headerEndIdx >= 0) {
+                            break;
+                        }
                     }
                 }
 
-                if (!headerComplete) {
-                    SendSimpleHttpResponse(stream, "HTTP/1.1 431 Request Header Fields Too Large", "text/plain", "Request headers exceeded 4096 bytes.", false);
+                if (headerEndIdx < 0) {
+                    int drainedTotal = 0;
+                    while (stream.DataAvailable && drainedTotal < 65536) {
+                        int drained = await stream.ReadAsync(headerBuf, 0, headerBuf.Length, serverToken).ConfigureAwait(false);
+                        if (drained <= 0) break;
+                        drainedTotal += drained;
+                    }
+                    await SendSimpleHttpResponseAsync(tcp, stream, "HTTP/1.1 431 Request Header Fields Too Large", "text/plain", "Request headers exceeded 4096 bytes.", false, "", serverToken).ConfigureAwait(false);
+                    try { tcp.Client.Shutdown(SocketShutdown.Send); } catch { }
+                    using (CancellationTokenSource drainCts = CancellationTokenSource.CreateLinkedTokenSource(serverToken)) {
+                        drainCts.CancelAfter(50);
+                        try {
+                            while (drainedTotal < 65536) {
+                                int tailRead = await stream.ReadAsync(headerBuf, 0, headerBuf.Length, drainCts.Token).ConfigureAwait(false);
+                                if (tailRead <= 0) break;
+                                drainedTotal += tailRead;
+                            }
+                        } catch { }
+                    }
                     return;
                 }
 
-                string rawReq = Encoding.ASCII.GetString(headerBuf, 0, headerLen);
+                string rawReq = Encoding.ASCII.GetString(headerBuf, 0, headerEndIdx + 4);
                 string[] lines = rawReq.Split(new string[] { "\r\n" }, StringSplitOptions.RemoveEmptyEntries);
                 if (lines.Length == 0) {
                     return;
@@ -1139,13 +1240,13 @@ namespace PSBoombox {
 
                 string[] reqParts = lines[0].Split(' ');
                 if (reqParts.Length < 2) {
-                    SendSimpleHttpResponse(stream, "HTTP/1.1 400 Bad Request", "text/plain", "Bad Request", false);
+                    await SendSimpleHttpResponseAsync(tcp, stream, "HTTP/1.1 400 Bad Request", "text/plain", "Bad Request", false, "", serverToken).ConfigureAwait(false);
                     return;
                 }
 
                 string method = reqParts[0].Trim().ToUpperInvariant();
                 if (method != "GET" && method != "HEAD") {
-                    SendSimpleHttpResponse(stream, "HTTP/1.1 405 Method Not Allowed", "text/plain", "Method Not Allowed", false, "Allow: GET, HEAD\r\n");
+                    await SendSimpleHttpResponseAsync(tcp, stream, "HTTP/1.1 405 Method Not Allowed", "text/plain", "Method Not Allowed", false, "Allow: GET, HEAD\r\n", serverToken).ConfigureAwait(false);
                     return;
                 }
 
@@ -1156,12 +1257,15 @@ namespace PSBoombox {
                 }
 
                 bool wantsIcyMeta = false;
+                string ifNoneMatch = string.Empty;
                 for (int i = 1; i < lines.Length; i++) {
                     if (lines[i].StartsWith("Icy-MetaData:", StringComparison.OrdinalIgnoreCase)) {
                         string val = lines[i].Substring("Icy-MetaData:".Length).Trim();
                         if (val == "1") {
                             wantsIcyMeta = true;
                         }
+                    } else if (lines[i].StartsWith("If-None-Match:", StringComparison.OrdinalIgnoreCase)) {
+                        ifNoneMatch = lines[i].Substring("If-None-Match:".Length).Trim();
                     }
                 }
 
@@ -1169,105 +1273,150 @@ namespace PSBoombox {
                 bool isWebRoute = (reqPath == "/" ||
                     string.Equals(reqPath, "/status.json", StringComparison.OrdinalIgnoreCase) ||
                     string.Equals(reqPath, "/logo.png", StringComparison.OrdinalIgnoreCase) ||
-                    string.Equals(reqPath, "/bg-dark.png", StringComparison.OrdinalIgnoreCase) ||
-                    string.Equals(reqPath, "/bg-light.png", StringComparison.OrdinalIgnoreCase) ||
+                    string.Equals(reqPath, "/bg-dark.webp", StringComparison.OrdinalIgnoreCase) ||
+                    string.Equals(reqPath, "/bg-light.webp", StringComparison.OrdinalIgnoreCase) ||
                     string.Equals(reqPath, "/fonts/geist-mono.woff2", StringComparison.OrdinalIgnoreCase));
 
                 if (isWebRoute) {
                     if (!_enableWebPlayer) {
-                        SendSimpleHttpResponse(stream, "HTTP/1.1 404 Not Found", "text/plain", "Not Found", isHead);
+                        await SendSimpleHttpResponseAsync(tcp, stream, "HTTP/1.1 404 Not Found", "text/plain", "Not Found", isHead, "", serverToken).ConfigureAwait(false);
                         return;
                     }
 
                     if (reqPath == "/") {
                         string html = RenderWebPlayerHtml();
-                        SendSimpleHttpResponse(stream, "HTTP/1.1 200 OK", "text/html; charset=utf-8", html, isHead);
+                        await SendSimpleHttpResponseAsync(tcp, stream, "HTTP/1.1 200 OK", "text/html; charset=utf-8", html, isHead, "", serverToken).ConfigureAwait(false);
                         return;
                     }
 
                     if (string.Equals(reqPath, "/status.json", StringComparison.OrdinalIgnoreCase)) {
-                        string statusJson = BuildStatusJson();
-                        SendSimpleHttpResponse(stream, "HTTP/1.1 200 OK", "application/json; charset=utf-8", statusJson, isHead);
+                        byte[] statusBytes = GetStatusJsonBytes();
+                        await SendBinaryHttpResponseAsync(tcp, stream, "HTTP/1.1 200 OK", "application/json; charset=utf-8", statusBytes, isHead, "no-cache", "", serverToken).ConfigureAwait(false);
                         return;
                     }
 
                     if (string.Equals(reqPath, "/logo.png", StringComparison.OrdinalIgnoreCase)) {
                         byte[] logoBytes;
-                        lock (_assetLock) { logoBytes = _webLogoPng; }
+                        string logoEtag;
+                        lock (_assetLock) {
+                            logoBytes = _webLogoPng;
+                            logoEtag = _webLogoEtag;
+                        }
                         if (logoBytes == null || logoBytes.Length == 0) {
-                            SendSimpleHttpResponse(stream, "HTTP/1.1 404 Not Found", "text/plain", "Not Found", isHead);
+                            await SendSimpleHttpResponseAsync(tcp, stream, "HTTP/1.1 404 Not Found", "text/plain", "Not Found", isHead, "", serverToken).ConfigureAwait(false);
+                        } else if (MatchesIfNoneMatch(ifNoneMatch, logoEtag)) {
+                            await SendNotModifiedAsync(tcp, stream, "public, max-age=3600", logoEtag, serverToken).ConfigureAwait(false);
                         } else {
-                            SendBinaryHttpResponse(stream, "HTTP/1.1 200 OK", "image/png", logoBytes, isHead, "public, max-age=3600");
+                            string extra = string.IsNullOrEmpty(logoEtag) ? string.Empty : ("ETag: " + logoEtag + "\r\n");
+                            await SendBinaryHttpResponseAsync(tcp, stream, "HTTP/1.1 200 OK", "image/png", logoBytes, isHead, "public, max-age=3600", extra, serverToken).ConfigureAwait(false);
                         }
                         return;
                     }
 
-                    if (string.Equals(reqPath, "/bg-dark.png", StringComparison.OrdinalIgnoreCase)) {
+                    if (string.Equals(reqPath, "/bg-dark.webp", StringComparison.OrdinalIgnoreCase)) {
                         byte[] bgDarkBytes;
-                        lock (_assetLock) { bgDarkBytes = _webBgDarkPng; }
+                        string bgDarkEtag;
+                        lock (_assetLock) {
+                            bgDarkBytes = _webBgDarkWebp;
+                            bgDarkEtag = _webBgDarkEtag;
+                        }
                         if (bgDarkBytes == null || bgDarkBytes.Length == 0) {
-                            SendSimpleHttpResponse(stream, "HTTP/1.1 404 Not Found", "text/plain", "Not Found", isHead);
+                            await SendSimpleHttpResponseAsync(tcp, stream, "HTTP/1.1 404 Not Found", "text/plain", "Not Found", isHead, "", serverToken).ConfigureAwait(false);
+                        } else if (MatchesIfNoneMatch(ifNoneMatch, bgDarkEtag)) {
+                            await SendNotModifiedAsync(tcp, stream, "public, max-age=3600", bgDarkEtag, serverToken).ConfigureAwait(false);
                         } else {
-                            SendBinaryHttpResponse(stream, "HTTP/1.1 200 OK", "image/png", bgDarkBytes, isHead, "public, max-age=3600");
+                            string extra = string.IsNullOrEmpty(bgDarkEtag) ? string.Empty : ("ETag: " + bgDarkEtag + "\r\n");
+                            await SendBinaryHttpResponseAsync(tcp, stream, "HTTP/1.1 200 OK", "image/webp", bgDarkBytes, isHead, "public, max-age=3600", extra, serverToken).ConfigureAwait(false);
                         }
                         return;
                     }
 
-                    if (string.Equals(reqPath, "/bg-light.png", StringComparison.OrdinalIgnoreCase)) {
+                    if (string.Equals(reqPath, "/bg-light.webp", StringComparison.OrdinalIgnoreCase)) {
                         byte[] bgLightBytes;
-                        lock (_assetLock) { bgLightBytes = _webBgLightPng; }
+                        string bgLightEtag;
+                        lock (_assetLock) {
+                            bgLightBytes = _webBgLightWebp;
+                            bgLightEtag = _webBgLightEtag;
+                        }
                         if (bgLightBytes == null || bgLightBytes.Length == 0) {
-                            SendSimpleHttpResponse(stream, "HTTP/1.1 404 Not Found", "text/plain", "Not Found", isHead);
+                            await SendSimpleHttpResponseAsync(tcp, stream, "HTTP/1.1 404 Not Found", "text/plain", "Not Found", isHead, "", serverToken).ConfigureAwait(false);
+                        } else if (MatchesIfNoneMatch(ifNoneMatch, bgLightEtag)) {
+                            await SendNotModifiedAsync(tcp, stream, "public, max-age=3600", bgLightEtag, serverToken).ConfigureAwait(false);
                         } else {
-                            SendBinaryHttpResponse(stream, "HTTP/1.1 200 OK", "image/png", bgLightBytes, isHead, "public, max-age=3600");
+                            string extra = string.IsNullOrEmpty(bgLightEtag) ? string.Empty : ("ETag: " + bgLightEtag + "\r\n");
+                            await SendBinaryHttpResponseAsync(tcp, stream, "HTTP/1.1 200 OK", "image/webp", bgLightBytes, isHead, "public, max-age=3600", extra, serverToken).ConfigureAwait(false);
                         }
                         return;
                     }
 
                     byte[] fontBytes;
-                    lock (_assetLock) { fontBytes = _webFontWoff2; }
+                    string fontEtag;
+                    lock (_assetLock) {
+                        fontBytes = _webFontWoff2;
+                        fontEtag = _webFontEtag;
+                    }
                     if (fontBytes == null || fontBytes.Length == 0) {
-                        SendSimpleHttpResponse(stream, "HTTP/1.1 404 Not Found", "text/plain", "Not Found", isHead);
+                        await SendSimpleHttpResponseAsync(tcp, stream, "HTTP/1.1 404 Not Found", "text/plain", "Not Found", isHead, "", serverToken).ConfigureAwait(false);
+                    } else if (MatchesIfNoneMatch(ifNoneMatch, fontEtag)) {
+                        await SendNotModifiedAsync(tcp, stream, "public, max-age=86400", fontEtag, serverToken).ConfigureAwait(false);
                     } else {
-                        SendBinaryHttpResponse(stream, "HTTP/1.1 200 OK", "font/woff2", fontBytes, isHead, "public, max-age=86400");
+                        string extra = string.IsNullOrEmpty(fontEtag) ? string.Empty : ("ETag: " + fontEtag + "\r\n");
+                        await SendBinaryHttpResponseAsync(tcp, stream, "HTTP/1.1 200 OK", "font/woff2", fontBytes, isHead, "public, max-age=86400", extra, serverToken).ConfigureAwait(false);
                     }
                     return;
                 }
 
                 if (!string.Equals(reqPath, _mountPath, StringComparison.OrdinalIgnoreCase)) {
-                    SendSimpleHttpResponse(stream, "HTTP/1.1 404 Not Found", "text/plain", "Mount Not Found", isHead);
+                    await SendSimpleHttpResponseAsync(tcp, stream, "HTTP/1.1 404 Not Found", "text/plain", "Mount Not Found", isHead, "", serverToken).ConfigureAwait(false);
                     return;
                 }
 
                 if (isHead) {
                     string headResp = BuildStreamHeaders(wantsIcyMeta);
                     byte[] headBytes = Encoding.ASCII.GetBytes(headResp);
-                    stream.Write(headBytes, 0, headBytes.Length);
-                    stream.Flush();
+                    await WriteWithTimeoutAsync(tcp, stream, headBytes, 0, headBytes.Length, ClientSendTimeoutMs, serverToken).ConfigureAwait(false);
+                    await stream.FlushAsync(serverToken).ConfigureAwait(false);
                     return;
                 }
 
                 ListenerClient listenerClient = null;
+                bool maxListenersReached = false;
                 lock (_listenersLock) {
                     if (!_isOnAir || _listeners.Count >= _maxListeners) {
-                        SendSimpleHttpResponse(stream, "HTTP/1.1 503 Service Unavailable", "text/plain", "Max listeners reached.", false);
-                        return;
+                        maxListenersReached = true;
+                    } else {
+                        int id = ++_nextListenerId;
+                        listenerClient = new ListenerClient(id, tcp, stream, wantsIcyMeta);
+                        _listeners.Add(listenerClient);
+                        if (_listeners.Count > Volatile.Read(ref _peakListeners)) {
+                            Volatile.Write(ref _peakListeners, _listeners.Count);
+                        }
+                        Interlocked.Increment(ref _totalConnections);
                     }
-                    int id = ++_nextListenerId;
-                    listenerClient = new ListenerClient(id, tcp, stream, wantsIcyMeta);
-                    _listeners.Add(listenerClient);
-                    if (_listeners.Count > Volatile.Read(ref _peakListeners)) {
-                        Volatile.Write(ref _peakListeners, _listeners.Count);
-                    }
-                    Interlocked.Increment(ref _totalConnections);
                 }
 
-                handedOff = true;
-                byte[] streamHeaders = Encoding.ASCII.GetBytes(BuildStreamHeaders(wantsIcyMeta));
-                stream.Write(streamHeaders, 0, streamHeaders.Length);
-                stream.Flush();
+                if (maxListenersReached) {
+                    await SendSimpleHttpResponseAsync(tcp, stream, "HTTP/1.1 503 Service Unavailable", "text/plain", "Max listeners reached.", false, "", serverToken).ConfigureAwait(false);
+                    return;
+                }
 
-                RunListenerWriteLoop(listenerClient, serverToken);
+                InvalidateStatusCache();
+                handedOff = true;
+                tcp.NoDelay = false;
+                byte[] streamHeaders = Encoding.ASCII.GetBytes(BuildStreamHeaders(wantsIcyMeta));
+                try {
+                    await WriteWithTimeoutAsync(tcp, stream, streamHeaders, 0, streamHeaders.Length, ClientSendTimeoutMs, serverToken).ConfigureAwait(false);
+                    await stream.FlushAsync(serverToken).ConfigureAwait(false);
+                } catch {
+                    lock (_listenersLock) {
+                        _listeners.Remove(listenerClient);
+                    }
+                    InvalidateStatusCache();
+                    listenerClient.Dispose();
+                    return;
+                }
+
+                await RunListenerWriteLoopAsync(listenerClient, serverToken).ConfigureAwait(false);
             } catch {
                 // IGNORE CLIENT HANDSHAKE/IO FAILURES
             } finally {
@@ -1301,8 +1450,8 @@ namespace PSBoombox {
             bool hasBgLight;
             lock (_assetLock) {
                 template = _webHtmlTemplate;
-                hasBgDark = (_webBgDarkPng != null && _webBgDarkPng.Length > 0);
-                hasBgLight = (_webBgLightPng != null && _webBgLightPng.Length > 0);
+                hasBgDark = (_webBgDarkWebp != null && _webBgDarkWebp.Length > 0);
+                hasBgLight = (_webBgLightWebp != null && _webBgLightWebp.Length > 0);
             }
 
             string safeStation = WebUtility.HtmlEncode(_stationName ?? "PSBoombox Radio");
@@ -1345,8 +1494,8 @@ namespace PSBoombox {
             bool hasBgDark;
             bool hasBgLight;
             lock (_assetLock) {
-                hasBgDark = (_webBgDarkPng != null && _webBgDarkPng.Length > 0);
-                hasBgLight = (_webBgLightPng != null && _webBgLightPng.Length > 0);
+                hasBgDark = (_webBgDarkWebp != null && _webBgDarkWebp.Length > 0);
+                hasBgLight = (_webBgLightWebp != null && _webBgLightWebp.Length > 0);
             }
             bool hasBg = (hasBgDark || hasBgLight);
             string rawTitle;
@@ -1396,12 +1545,45 @@ namespace PSBoombox {
             return sb.ToString();
         }
 
-        private static void SendSimpleHttpResponse(NetworkStream stream, string statusLine, string contentType, string body, bool headersOnly, string extraHeaders = "") {
-            byte[] bodyBytes = Encoding.UTF8.GetBytes(body ?? string.Empty);
-            SendBinaryHttpResponse(stream, statusLine, contentType, bodyBytes, headersOnly, "no-cache", extraHeaders);
+        private static async Task WriteWithTimeoutAsync(TcpClient tcp, NetworkStream stream, byte[] buffer, int offset, int count, int timeoutMs, CancellationToken ct) {
+            using (CancellationTokenSource writeCts = CancellationTokenSource.CreateLinkedTokenSource(ct)) {
+                writeCts.CancelAfter(timeoutMs);
+                using (writeCts.Token.Register(() => {
+                    if (!ct.IsCancellationRequested) {
+                        try { tcp.Close(); } catch { }
+                    }
+                })) {
+                    try {
+                        await stream.WriteAsync(buffer, offset, count, writeCts.Token).ConfigureAwait(false);
+                    } catch (OperationCanceledException) {
+                        if (!ct.IsCancellationRequested) {
+                            throw new IOException("Client write timed out.");
+                        }
+                        throw;
+                    }
+                }
+            }
         }
 
-        private static void SendBinaryHttpResponse(NetworkStream stream, string statusLine, string contentType, byte[] bodyBytes, bool headersOnly, string cacheControl = "no-cache", string extraHeaders = "") {
+        private static Task SendSimpleHttpResponseAsync(TcpClient tcp, NetworkStream stream, string statusLine, string contentType, string body, bool headersOnly, string extraHeaders, CancellationToken ct) {
+            byte[] bodyBytes = Encoding.UTF8.GetBytes(body ?? string.Empty);
+            return SendBinaryHttpResponseAsync(tcp, stream, statusLine, contentType, bodyBytes, headersOnly, "no-cache", extraHeaders, ct);
+        }
+
+        private static Task SendNotModifiedAsync(TcpClient tcp, NetworkStream stream, string cacheControl, string etag, CancellationToken ct) {
+            StringBuilder sb = new StringBuilder();
+            sb.Append("HTTP/1.1 304 Not Modified\r\n");
+            sb.Append("Cache-Control: ").Append(string.IsNullOrEmpty(cacheControl) ? "no-cache" : cacheControl).Append("\r\n");
+            if (!string.IsNullOrEmpty(etag)) {
+                sb.Append("ETag: ").Append(etag).Append("\r\n");
+            }
+            sb.Append("Connection: close\r\n");
+            sb.Append("\r\n");
+            byte[] hdrBytes = Encoding.ASCII.GetBytes(sb.ToString());
+            return SendRawBufferAsync(tcp, stream, hdrBytes, null, true, ClientSendTimeoutMs, ct);
+        }
+
+        private static Task SendBinaryHttpResponseAsync(TcpClient tcp, NetworkStream stream, string statusLine, string contentType, byte[] bodyBytes, bool headersOnly, string cacheControl, string extraHeaders, CancellationToken ct) {
             byte[] payload = bodyBytes ?? new byte[0];
             StringBuilder sb = new StringBuilder();
             sb.Append(statusLine).Append("\r\n");
@@ -1414,32 +1596,32 @@ namespace PSBoombox {
             }
             sb.Append("\r\n");
             byte[] hdrBytes = Encoding.ASCII.GetBytes(sb.ToString());
-            stream.Write(hdrBytes, 0, hdrBytes.Length);
-            if (!headersOnly && payload.Length > 0) {
-                if (payload.Length > 65536) {
-                    stream.WriteTimeout = 10000;
-                }
-                stream.Write(payload, 0, payload.Length);
-            }
-            stream.Flush();
+            int timeoutMs = (payload.Length > 65536) ? 10000 : ClientSendTimeoutMs;
+            return SendRawBufferAsync(tcp, stream, hdrBytes, payload, headersOnly, timeoutMs, ct);
         }
 
-        private void RunListenerWriteLoop(ListenerClient client, CancellationToken serverToken) {
+        private static async Task SendRawBufferAsync(TcpClient tcp, NetworkStream stream, byte[] hdrBytes, byte[] payload, bool headersOnly, int timeoutMs, CancellationToken ct) {
+            await WriteWithTimeoutAsync(tcp, stream, hdrBytes, 0, hdrBytes.Length, ClientSendTimeoutMs, ct).ConfigureAwait(false);
+            if (!headersOnly && payload != null && payload.Length > 0) {
+                await WriteWithTimeoutAsync(tcp, stream, payload, 0, payload.Length, timeoutMs, ct).ConfigureAwait(false);
+            }
+            await stream.FlushAsync(ct).ConfigureAwait(false);
+        }
+
+        private async Task RunListenerWriteLoopAsync(ListenerClient client, CancellationToken serverToken) {
             bool droppedAsSlow = false;
             try {
                 using (CancellationTokenSource linked = CancellationTokenSource.CreateLinkedTokenSource(serverToken, client.Cts.Token)) {
                     CancellationToken ct = linked.Token;
                     while (!ct.IsCancellationRequested && !client.Closed && _isOnAir) {
-                        client.DataSignal.Wait(500, ct);
+                        await client.DataSignal.WaitAsync(500, ct).ConfigureAwait(false);
                         byte[] chunk;
                         while (!ct.IsCancellationRequested && !client.Closed && client.Queue.TryDequeue(out chunk)) {
-                            lock (_listenersLock) {
-                                client.QueuedBytes = Math.Max(0, client.QueuedBytes - chunk.Length);
-                            }
+                            Interlocked.Add(ref client.QueuedBytes, -chunk.Length);
                             if (client.WantsIcyMeta) {
-                                WriteChunkWithIcyMetadata(client, chunk);
+                                await WriteChunkWithIcyMetadataAsync(client, chunk, ct).ConfigureAwait(false);
                             } else {
-                                client.Stream.Write(chunk, 0, chunk.Length);
+                                await WriteWithTimeoutAsync(client.Tcp, client.Stream, chunk, 0, chunk.Length, ClientSendTimeoutMs, ct).ConfigureAwait(false);
                                 RecordOutboundBytes(chunk.Length);
                             }
                         }
@@ -1450,44 +1632,61 @@ namespace PSBoombox {
             } catch {
                 // CLIENT DISCONNECTED OR CANCELED
             } finally {
+                bool removed = false;
                 lock (_listenersLock) {
-                    if (_listeners.Remove(client)) {
-                        if (droppedAsSlow && _isOnAir) {
-                            Interlocked.Increment(ref _droppedClients);
-                        }
+                    removed = _listeners.Remove(client);
+                }
+                if (removed) {
+                    if (droppedAsSlow && _isOnAir) {
+                        Interlocked.Increment(ref _droppedClients);
                     }
+                    InvalidateStatusCache();
                 }
                 client.Dispose();
             }
         }
 
-        private void WriteChunkWithIcyMetadata(ListenerClient client, byte[] chunk) {
+        private async Task WriteChunkWithIcyMetadataAsync(ListenerClient client, byte[] chunk, CancellationToken ct) {
             int offset = 0;
             while (offset < chunk.Length) {
+                int remainingInChunk = chunk.Length - offset;
                 int remainingBeforeMeta = IcyMetaIntBytes - client.BytesSinceMeta;
-                int toWrite = Math.Min(remainingBeforeMeta, chunk.Length - offset);
-                if (toWrite > 0) {
-                    client.Stream.Write(chunk, offset, toWrite);
-                    RecordOutboundBytes(toWrite);
-                    offset += toWrite;
-                    client.BytesSinceMeta += toWrite;
+                if (remainingInChunk < remainingBeforeMeta) {
+                    await WriteWithTimeoutAsync(client.Tcp, client.Stream, chunk, offset, remainingInChunk, ClientSendTimeoutMs, ct).ConfigureAwait(false);
+                    RecordOutboundBytes(remainingInChunk);
+                    client.BytesSinceMeta += remainingInChunk;
+                    break;
                 }
-                if (client.BytesSinceMeta >= IcyMetaIntBytes) {
-                    client.BytesSinceMeta = 0;
-                    string currentTitle = GetStreamTitleSnapshot();
-                    if (!string.Equals(currentTitle, client.LastSentTitle, StringComparison.Ordinal)) {
-                        client.LastSentTitle = currentTitle;
-                        byte[] metaBlock = BuildIcyMetadataBlock(currentTitle);
-                        client.Stream.Write(metaBlock, 0, metaBlock.Length);
-                        RecordOutboundBytes(metaBlock.Length);
-                        lock (_titleLock) {
-                            _lastIcyTitleSent = currentTitle;
-                        }
-                    } else {
-                        client.Stream.WriteByte(0);
-                        RecordOutboundBytes(1);
+
+                int preCount = remainingBeforeMeta;
+                int postCount = Math.Min(remainingInChunk - preCount, IcyMetaIntBytes - 1);
+
+                client.BytesSinceMeta = 0;
+                string currentTitle = GetStreamTitleSnapshot();
+                byte[] metaBlock;
+                if (!string.Equals(currentTitle, client.LastSentTitle, StringComparison.Ordinal)) {
+                    client.LastSentTitle = currentTitle;
+                    metaBlock = BuildIcyMetadataBlock(currentTitle);
+                    lock (_titleLock) {
+                        _lastIcyTitleSent = currentTitle;
                     }
+                } else {
+                    metaBlock = IcyEmptyMetaByte;
                 }
+
+                byte[] combined = new byte[preCount + metaBlock.Length + postCount];
+                if (preCount > 0) {
+                    Buffer.BlockCopy(chunk, offset, combined, 0, preCount);
+                }
+                Buffer.BlockCopy(metaBlock, 0, combined, preCount, metaBlock.Length);
+                if (postCount > 0) {
+                    Buffer.BlockCopy(chunk, offset + preCount, combined, preCount + metaBlock.Length, postCount);
+                }
+
+                await WriteWithTimeoutAsync(client.Tcp, client.Stream, combined, 0, combined.Length, ClientSendTimeoutMs, ct).ConfigureAwait(false);
+                RecordOutboundBytes(combined.Length);
+                offset += preCount + postCount;
+                client.BytesSinceMeta = postCount;
             }
         }
 

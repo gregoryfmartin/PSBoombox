@@ -3782,7 +3782,7 @@ Export-ModuleMember -Function 'New-BurntToastNotification', 'Remove-BTNotificati
                 Assert-Equal $Engine.AudioFeedState 'Audio' 'AudioFeedState must report Audio while actively streaming track'
                 Assert-True ($Engine.OutputPeakLinear -GT 0) 'OutputPeakLinear must reflect active output signal energy'
                 Assert-True ($Engine.IcyListenerCount -GE 1) 'IcyListenerCount must count ICY-enabled client(s)'
-                Assert-Equal $Engine.MaxClientQueueCapacityBytes 32768 'MaxClientQueueCapacityBytes must report 32768 bytes'
+                Assert-Equal $Engine.MaxClientQueueCapacityBytes 65536 'MaxClientQueueCapacityBytes must report 65536 bytes'
                 [String[]]$EngineClients = $Engine.GetConnectedClientSummaries()
                 Assert-True (($null -NE $EngineClients) -AND ($EngineClients.Length -GE 1)) 'GetConnectedClientSummaries must list connected clients'
 
@@ -3888,7 +3888,7 @@ Export-ModuleMember -Function 'New-BurntToastNotification', 'Remove-BTNotificati
             Assert-True ($Svc.LoadPlaylist($WebM3u)) 'LoadPlaylist must succeed for web player test'
             Assert-True ($Svc.PlayTrackAtIndex(0)) 'PlayTrackAtIndex must succeed for web player test'
 
-            # 1. WITH OPTIONAL PSBOOMBOXWEBPLAYERBG(DARK|LIGHT).PNG ABSENT: FALLBACK GRADIENTS, /BG-*.PNG = 404
+            # 1. WITH OPTIONAL PSBOOMBOXWEBPLAYERBG(DARK|LIGHT).WEBP ABSENT: FALLBACK GRADIENTS, /BG-*.WEBP = 404
             Assert-True ($Svc.StartBroadcast()) "StartBroadcast failed: $($Svc.LastError)"
             [Int]$WPort = [Int]$Svc.NativeEngine.BoundPort
 
@@ -3910,7 +3910,8 @@ Export-ModuleMember -Function 'New-BurntToastNotification', 'Remove-BTNotificati
                 Assert-True ($Html.Contains('id="themeToggleBtn"')) 'HTML must include header theme toggle button'
                 Assert-True ($Html.Contains('psb_radio_theme')) 'HTML must persist browser theme choice in localStorage'
                 Assert-True ($Html.Contains('prefers-color-scheme')) 'HTML must detect browser/OS color scheme preference'
-                Assert-True ($Html.Contains('/bg-dark.png') -AND $Html.Contains('/bg-light.png')) 'HTML must reference /bg-dark.png and /bg-light.png routes'
+                Assert-True ($Html.Contains('/bg-dark.webp') -AND $Html.Contains('/bg-light.webp')) 'HTML must reference /bg-dark.webp and /bg-light.webp routes'
+                Assert-True ($Html.Contains('visibilitychange') -AND $Html.Contains('document.hidden')) 'HTML must throttle /status.json polling when tab is hidden'
                 Assert-True ($Html.Contains('background: transparent;')) 'body must keep background: transparent so background layer is visible'
                 Assert-True ($Html.Contains('z-index: 0;') -AND $Html.Contains('z-index: 1;') -AND $Html.Contains('z-index: 2;')) 'Background, scrim, and player card must use non-negative z-index stacking'
                 Assert-False ($Html.Contains('z-index: -2') -OR $Html.Contains('z-index: -1')) 'HTML must not use negative z-index layers that opaque body backgrounds can hide'
@@ -3938,48 +3939,59 @@ Export-ModuleMember -Function 'New-BurntToastNotification', 'Remove-BTNotificati
                 Assert-False ([Boolean]$StatusObj.hasBackgroundDark) 'status.json must report hasBackgroundDark=false when dark bg missing'
                 Assert-False ([Boolean]$StatusObj.hasBackgroundLight) 'status.json must report hasBackgroundLight=false when light bg missing'
 
-                [Byte[]]$LogoBytes = $Http.GetByteArrayAsync("http://127.0.0.1:$($WPort)/logo.png").GetAwaiter().GetResult()
+                [System.Net.Http.HttpResponseMessage]$LogoResp = $Http.GetAsync("http://127.0.0.1:$($WPort)/logo.png").GetAwaiter().GetResult()
+                [Byte[]]$LogoBytes = $LogoResp.Content.ReadAsByteArrayAsync().GetAwaiter().GetResult()
+                [String]$LogoEtag  = ($null -NE $LogoResp.Headers.ETag) ? $LogoResp.Headers.ETag.ToString() : ''
+                $LogoResp.Dispose()
                 Assert-True ($LogoBytes.Length -GT 100) '/logo.png must return non-empty PNG'
                 Assert-True (($LogoBytes[0] -EQ 0x89) -AND ($LogoBytes[1] -EQ 0x50) -AND ($LogoBytes[2] -EQ 0x4E) -AND ($LogoBytes[3] -EQ 0x47)) '/logo.png must have valid PNG magic bytes'
+                Assert-True ($LogoEtag.Length -GT 2) '/logo.png must include ETag header'
+
+                [System.Net.Http.HttpRequestMessage]$Logo304Req = [System.Net.Http.HttpRequestMessage]::new([System.Net.Http.HttpMethod]::Get, "http://127.0.0.1:$($WPort)/logo.png")
+                $null = $Logo304Req.Headers.TryAddWithoutValidation('If-None-Match', $LogoEtag)
+                [System.Net.Http.HttpResponseMessage]$Logo304Resp = $Http.SendAsync($Logo304Req).GetAwaiter().GetResult()
+                Assert-Equal ([Int]$Logo304Resp.StatusCode) 304 '/logo.png with matching If-None-Match must return 304 Not Modified'
+                $Logo304Resp.Dispose()
+                $Logo304Req.Dispose()
 
                 [Byte[]]$FontBytes = $Http.GetByteArrayAsync("http://127.0.0.1:$($WPort)/fonts/geist-mono.woff2").GetAwaiter().GetResult()
                 Assert-True ($FontBytes.Length -GT 10000) '/fonts/geist-mono.woff2 must return Geist Mono WOFF2 binary'
                 Assert-True (($FontBytes[0] -EQ 0x77) -AND ($FontBytes[1] -EQ 0x4F) -AND ($FontBytes[2] -EQ 0x46) -AND ($FontBytes[3] -EQ 0x32)) '/fonts/geist-mono.woff2 must start with wOF2 magic bytes'
 
-                Foreach($MissBgRoute in @('/bg-dark.png', '/bg-light.png', '/bg.png')) {
+                Foreach($MissBgRoute in @('/bg-dark.webp', '/bg-light.webp', '/bg-dark.png', '/bg-light.png', '/bg.png')) {
                     $BgMissResp = $Http.GetAsync("http://127.0.0.1:$($WPort)$($MissBgRoute)").GetAwaiter().GetResult()
                     Assert-Equal ([Int]$BgMissResp.StatusCode) 404 "$($MissBgRoute) must return 404 when absent or retired"
                     $BgMissResp.Dispose()
                 }
 
-                # 2. DROP PSBOOMBOXWEBPLAYERBGDARK.PNG + PSBOOMBOXWEBPLAYERBGLIGHT.PNG AND RESTART BROADCAST
-                [String]$RealBgDarkPath    = Join-Path $RealAssets 'PSBoomboxWebPlayerBgDark.png'
-                [String]$RealBgLightPath   = Join-Path $RealAssets 'PSBoomboxWebPlayerBgLight.png'
-                [String]$FakeBgDarkPath    = Join-Path $FakeAssets 'PSBoomboxWebPlayerBgDark.png'
-                [String]$FakeBgLightPath   = Join-Path $FakeAssets 'PSBoomboxWebPlayerBgLight.png'
+                # 2. DROP PSBOOMBOXWEBPLAYERBG(DARK|LIGHT).WEBP AND RESTART BROADCAST
+                [String]$RealBgDarkPath    = Join-Path $RealAssets 'PSBoomboxWebPlayerBgDark.webp'
+                [String]$RealBgLightPath   = Join-Path $RealAssets 'PSBoomboxWebPlayerBgLight.webp'
+                [String]$FakeBgDarkPath    = Join-Path $FakeAssets 'PSBoomboxWebPlayerBgDark.webp'
+                [String]$FakeBgLightPath   = Join-Path $FakeAssets 'PSBoomboxWebPlayerBgLight.webp'
                 [Int]$ExpectedBgDarkLen    = 0
                 [Int]$ExpectedBgLightLen   = 0
-                [Byte[]]$BgPngStub         = [Convert]::FromBase64String('iVBORw0KGgoAAAANSUhEUgAAAAQAAAAECAYAAACp8Z5+AAAAEUlEQVR4AWPQ6LnzHxmTIQAAWcco8Qy+iM4AAAAASUVORK5CYII=')
+                [Byte[]]$BgWebpStub        = [Convert]::FromBase64String('UklGRh4AAABXRUJQVlA4TBEAAAAvAAAAAAfQ//73v/+BiOh/AAA=')
                 If([File]::Exists($RealBgDarkPath) -EQ $true) {
                     [File]::Copy($RealBgDarkPath, $FakeBgDarkPath, $true)
                     $ExpectedBgDarkLen = [Int]([FileInfo]::new($RealBgDarkPath).Length)
                 } Else {
-                    [File]::WriteAllBytes($FakeBgDarkPath, $BgPngStub)
-                    $ExpectedBgDarkLen = $BgPngStub.Length
+                    [File]::WriteAllBytes($FakeBgDarkPath, $BgWebpStub)
+                    $ExpectedBgDarkLen = $BgWebpStub.Length
                 }
                 If([File]::Exists($RealBgLightPath) -EQ $true) {
                     [File]::Copy($RealBgLightPath, $FakeBgLightPath, $true)
                     $ExpectedBgLightLen = [Int]([FileInfo]::new($RealBgLightPath).Length)
                 } Else {
-                    [File]::WriteAllBytes($FakeBgLightPath, $BgPngStub)
-                    $ExpectedBgLightLen = $BgPngStub.Length
+                    [File]::WriteAllBytes($FakeBgLightPath, $BgWebpStub)
+                    $ExpectedBgLightLen = $BgWebpStub.Length
                 }
                 $Svc.StopBroadcast()
-                Assert-True ($Svc.StartBroadcast()) 'Restarting broadcast must pick up dark and light background PNGs'
+                Assert-True ($Svc.StartBroadcast()) 'Restarting broadcast must pick up dark and light WebP background files'
                 $WPort = [Int]$Svc.NativeEngine.BoundPort
 
                 [String]$HtmlWithBg = $Http.GetStringAsync("http://127.0.0.1:$($WPort)/").GetAwaiter().GetResult()
-                Assert-True ($HtmlWithBg.Contains('class="bg-layer has-bg-dark has-bg-light"')) 'bg-layer must include has-bg-dark and has-bg-light when both PNGs exist'
+                Assert-True ($HtmlWithBg.Contains('class="bg-layer has-bg-dark has-bg-light"')) 'bg-layer must include has-bg-dark and has-bg-light when both WebP assets exist'
 
                 [String]$JsonWithBg = $Http.GetStringAsync("http://127.0.0.1:$($WPort)/status.json").GetAwaiter().GetResult()
                 [Object]$StatusBg   = $JsonWithBg | ConvertFrom-Json -ErrorAction Stop
@@ -3987,13 +3999,30 @@ Export-ModuleMember -Function 'New-BurntToastNotification', 'Remove-BTNotificati
                 Assert-True ([Boolean]$StatusBg.hasBackgroundDark) 'status.json must report hasBackgroundDark=true when dark bg exists'
                 Assert-True ([Boolean]$StatusBg.hasBackgroundLight) 'status.json must report hasBackgroundLight=true when light bg exists'
 
-                [Byte[]]$BgDarkGot = $Http.GetByteArrayAsync("http://127.0.0.1:$($WPort)/bg-dark.png").GetAwaiter().GetResult()
-                Assert-Equal $BgDarkGot.Length $ExpectedBgDarkLen '/bg-dark.png must serve exact PSBoomboxWebPlayerBgDark.png bytes'
-                Assert-True (($BgDarkGot[0] -EQ 0x89) -AND ($BgDarkGot[1] -EQ 0x50) -AND ($BgDarkGot[2] -EQ 0x4E) -AND ($BgDarkGot[3] -EQ 0x47)) '/bg-dark.png must have valid PNG magic bytes'
+                [System.Net.Http.HttpResponseMessage]$BgDarkResp = $Http.GetAsync("http://127.0.0.1:$($WPort)/bg-dark.webp").GetAwaiter().GetResult()
+                [Byte[]]$BgDarkGot   = $BgDarkResp.Content.ReadAsByteArrayAsync().GetAwaiter().GetResult()
+                [String]$BgDarkMime  = ($null -NE $BgDarkResp.Content.Headers.ContentType) ? $BgDarkResp.Content.Headers.ContentType.MediaType : ''
+                [String]$BgDarkEtag  = ($null -NE $BgDarkResp.Headers.ETag) ? $BgDarkResp.Headers.ETag.ToString() : ''
+                $BgDarkResp.Dispose()
+                Assert-Equal $BgDarkGot.Length $ExpectedBgDarkLen '/bg-dark.webp must serve exact PSBoomboxWebPlayerBgDark.webp bytes'
+                Assert-Equal $BgDarkMime 'image/webp' '/bg-dark.webp Content-Type must be image/webp'
+                Assert-True (($BgDarkGot[0] -EQ 0x52) -AND ($BgDarkGot[1] -EQ 0x49) -AND ($BgDarkGot[2] -EQ 0x46) -AND ($BgDarkGot[3] -EQ 0x46) -AND ($BgDarkGot[8] -EQ 0x57) -AND ($BgDarkGot[9] -EQ 0x45) -AND ($BgDarkGot[10] -EQ 0x42) -AND ($BgDarkGot[11] -EQ 0x50)) '/bg-dark.webp must have RIFF/WEBP magic bytes'
+                Assert-True ($BgDarkEtag.Length -GT 2) '/bg-dark.webp must include ETag header'
 
-                [Byte[]]$BgLightGot = $Http.GetByteArrayAsync("http://127.0.0.1:$($WPort)/bg-light.png").GetAwaiter().GetResult()
-                Assert-Equal $BgLightGot.Length $ExpectedBgLightLen '/bg-light.png must serve exact PSBoomboxWebPlayerBgLight.png bytes'
-                Assert-True (($BgLightGot[0] -EQ 0x89) -AND ($BgLightGot[1] -EQ 0x50) -AND ($BgLightGot[2] -EQ 0x4E) -AND ($BgLightGot[3] -EQ 0x47)) '/bg-light.png must have valid PNG magic bytes'
+                [System.Net.Http.HttpRequestMessage]$Bg304Req = [System.Net.Http.HttpRequestMessage]::new([System.Net.Http.HttpMethod]::Get, "http://127.0.0.1:$($WPort)/bg-dark.webp")
+                $null = $Bg304Req.Headers.TryAddWithoutValidation('If-None-Match', $BgDarkEtag)
+                [System.Net.Http.HttpResponseMessage]$Bg304Resp = $Http.SendAsync($Bg304Req).GetAwaiter().GetResult()
+                Assert-Equal ([Int]$Bg304Resp.StatusCode) 304 '/bg-dark.webp with matching If-None-Match must return 304 Not Modified'
+                $Bg304Resp.Dispose()
+                $Bg304Req.Dispose()
+
+                [System.Net.Http.HttpResponseMessage]$BgLightResp = $Http.GetAsync("http://127.0.0.1:$($WPort)/bg-light.webp").GetAwaiter().GetResult()
+                [Byte[]]$BgLightGot  = $BgLightResp.Content.ReadAsByteArrayAsync().GetAwaiter().GetResult()
+                [String]$BgLightMime = ($null -NE $BgLightResp.Content.Headers.ContentType) ? $BgLightResp.Content.Headers.ContentType.MediaType : ''
+                $BgLightResp.Dispose()
+                Assert-Equal $BgLightGot.Length $ExpectedBgLightLen '/bg-light.webp must serve exact PSBoomboxWebPlayerBgLight.webp bytes'
+                Assert-Equal $BgLightMime 'image/webp' '/bg-light.webp Content-Type must be image/webp'
+                Assert-True (($BgLightGot[0] -EQ 0x52) -AND ($BgLightGot[1] -EQ 0x49) -AND ($BgLightGot[2] -EQ 0x46) -AND ($BgLightGot[3] -EQ 0x46) -AND ($BgLightGot[8] -EQ 0x57) -AND ($BgLightGot[9] -EQ 0x45) -AND ($BgLightGot[10] -EQ 0x42) -AND ($BgLightGot[11] -EQ 0x50)) '/bg-light.webp must have RIFF/WEBP magic bytes'
 
                 # 3. BACKOUT TOGGLE ENABLEWEBPLAYER = FALSE MUST RETURN 404 ON ALL 6 WEB ROUTES
                 $Svc.StopBroadcast()
@@ -4002,7 +4031,7 @@ Export-ModuleMember -Function 'New-BurntToastNotification', 'Remove-BTNotificati
                 Assert-True ($Svc.StartBroadcast()) 'Restarting broadcast with EnableWebPlayer=false must succeed'
                 $WPort = [Int]$Svc.NativeEngine.BoundPort
 
-                Foreach($Route in @('/', '/status.json', '/logo.png', '/bg-dark.png', '/bg-light.png', '/fonts/geist-mono.woff2')) {
+                Foreach($Route in @('/', '/status.json', '/logo.png', '/bg-dark.webp', '/bg-light.webp', '/fonts/geist-mono.woff2')) {
                     $Resp404 = $Http.GetAsync("http://127.0.0.1:$($WPort)$($Route)").GetAwaiter().GetResult()
                     Assert-Equal ([Int]$Resp404.StatusCode) 404 "Route '$($Route)' must return 404 when EnableWebPlayer is false"
                     $Resp404.Dispose()
@@ -4018,6 +4047,149 @@ Export-ModuleMember -Function 'New-BurntToastNotification', 'Remove-BTNotificati
             [MMRadioService]::AssetsDirectory          = $PrevAssets
             If([Directory]::Exists($WebTestRoot) -EQ $true) {
                 Remove-Item -Path $WebTestRoot -Recurse -Force -ErrorAction SilentlyContinue
+            }
+        }
+    }
+
+    & $InvokeCase -Name 'Radio Mode 50 Concurrent Listeners Stress, Async I/O, and 503 Gate' -Body {
+        [String]$StressRoot = Join-Path ([Path]::GetTempPath()) "PSBoombox_Radio50Test_$([Guid]::NewGuid().ToString('N'))"
+        $null               = New-Item -Path $StressRoot -ItemType Directory -Force
+        [String]$WavPath    = Join-Path $StressRoot 'stress.wav'
+        New-TestWavFile -FilePath $WavPath -DurationMs 4000 -FrequencyHz 440
+
+        [Object]$Engine                             = $null
+        [List[System.Net.Sockets.TcpClient]]$Clients = [List[System.Net.Sockets.TcpClient]]::new()
+        [System.Net.Sockets.TcpClient]$Client51     = $null
+        [System.Net.Http.HttpClient]$Http           = [System.Net.Http.HttpClient]::new()
+
+        Try {
+            $Engine = [MMEqualizerEngineNative]::CreateRadioEngine()
+            Assert-True ($Engine.LoadAndPlay($WavPath, 'StressArtist - 50 Listeners')) 'LoadAndPlay must succeed for 50-listener stress test'
+            Assert-True ($Engine.StartBroadcast('127.0.0.1', 0, 128, 50, '/stream', 'StressFM', $true)) "StartBroadcast failed: $($Engine.LastError)"
+            [Int]$Port = [Int]$Engine.BoundPort
+
+            [List[System.Net.Sockets.NetworkStream]]$Streams = [List[System.Net.Sockets.NetworkStream]]::new()
+            [List[System.IO.MemoryStream]]$Buffers           = [List[System.IO.MemoryStream]]::new()
+            [Byte[]]$ReadScratch                             = [Byte[]]::new(4096)
+
+            For([Int]$Idx = 0; $Idx -LT 50; $Idx++) {
+                [System.Net.Sockets.TcpClient]$Tcp     = [System.Net.Sockets.TcpClient]::new('127.0.0.1', $Port)
+                $Tcp.ReceiveTimeout                    = 3000
+                [System.Net.Sockets.NetworkStream]$Str = $Tcp.GetStream()
+                [String]$IcyHdr                        = (($Idx % 2) -EQ 0) ? "Icy-MetaData: 1`r`n" : ''
+                [Byte[]]$Req                           = [System.Text.Encoding]::ASCII.GetBytes("GET /stream HTTP/1.1`r`nHost: 127.0.0.1`r`n$($IcyHdr)`r`n")
+                $Str.Write($Req, 0, $Req.Length)
+                $Clients.Add($Tcp)
+                $Streams.Add($Str)
+                $Buffers.Add([System.IO.MemoryStream]::new())
+            }
+
+            [Diagnostics.Stopwatch]$ConnectSw = [Diagnostics.Stopwatch]::StartNew()
+            While(($Engine.ActiveListenerCount -LT 50) -AND ($ConnectSw.ElapsedMilliseconds -LT 5000)) {
+                For([Int]$Idx = 0; $Idx -LT 50; $Idx++) {
+                    If($Streams[$Idx].DataAvailable -EQ $true) {
+                        [Int]$N = $Streams[$Idx].Read($ReadScratch, 0, $ReadScratch.Length)
+                        If($N -GT 0) {
+                            $Buffers[$Idx].Write($ReadScratch, 0, $N)
+                        }
+                    }
+                }
+                [Threading.Thread]::Sleep(15)
+            }
+
+            Assert-Equal $Engine.ActiveListenerCount 50 'ActiveListenerCount must reach 50 concurrent listeners'
+            Assert-Equal $Engine.PeakListenerCount 50 'PeakListenerCount must record 50 concurrent listeners'
+            Assert-Equal ([Int64]$Engine.DroppedClients) ([Int64]0) 'DroppedClients must be 0 when all 50 listeners are active'
+
+            $Client51 = [System.Net.Sockets.TcpClient]::new('127.0.0.1', $Port)
+            $Client51.ReceiveTimeout = 2000
+            [System.Net.Sockets.NetworkStream]$C51Str = $Client51.GetStream()
+            [Byte[]]$C51Req = [System.Text.Encoding]::ASCII.GetBytes("GET /stream HTTP/1.1`r`nHost: 127.0.0.1`r`n`r`n")
+            $C51Str.Write($C51Req, 0, $C51Req.Length)
+            [Byte[]]$C51Buf = [Byte[]]::new(256)
+            [Int]$C51Read   = $C51Str.Read($C51Buf, 0, $C51Buf.Length)
+            [String]$C51Hdr = [System.Text.Encoding]::ASCII.GetString($C51Buf, 0, $C51Read)
+            Assert-True ($C51Hdr.StartsWith('HTTP/1.1 503')) "51st listener beyond MaxListeners=50 must return 503, got: $($C51Hdr)"
+            $Client51.Close()
+            $Client51 = $null
+
+            [Diagnostics.Stopwatch]$StatusSw = [Diagnostics.Stopwatch]::StartNew()
+            [System.Threading.Tasks.Task[String][]]$StatusTasks = [System.Threading.Tasks.Task[String][]]::new(5)
+            For([Int]$SIdx = 0; $SIdx -LT 5; $SIdx++) {
+                $StatusTasks[$SIdx] = $Http.GetStringAsync("http://127.0.0.1:$($Port)/status.json")
+            }
+            $null = [System.Threading.Tasks.Task]::WhenAll($StatusTasks).GetAwaiter().GetResult()
+            $StatusSw.Stop()
+            Assert-True ($StatusSw.ElapsedMilliseconds -LT 1000) "5 concurrent /status.json polls under 50-listener load took $($StatusSw.ElapsedMilliseconds)ms (<1000ms expected)"
+            For([Int]$SIdx = 0; $SIdx -LT 5; $SIdx++) {
+                [Object]$StObj = $StatusTasks[$SIdx].Result | ConvertFrom-Json -ErrorAction Stop
+                Assert-Equal ([Int]$StObj.listeners) 50 '/status.json must report listeners=50 during 50-listener load'
+                Assert-Equal ([Int]$StObj.maxListeners) 50 '/status.json must report maxListeners=50'
+            }
+
+            [Diagnostics.Stopwatch]$StreamSw = [Diagnostics.Stopwatch]::StartNew()
+            [Boolean]$AllReady               = $false
+            While(($AllReady -EQ $false) -AND ($StreamSw.ElapsedMilliseconds -LT 3000)) {
+                $AllReady = $true
+                For([Int]$Idx = 0; $Idx -LT 50; $Idx++) {
+                    While($Streams[$Idx].DataAvailable -EQ $true) {
+                        [Int]$N = $Streams[$Idx].Read($ReadScratch, 0, $ReadScratch.Length)
+                        If($N -GT 0) {
+                            $Buffers[$Idx].Write($ReadScratch, 0, $N)
+                        } Else {
+                            Break
+                        }
+                    }
+                    If($Buffers[$Idx].Length -LT 650) {
+                        $AllReady = $false
+                    }
+                }
+                If($AllReady -EQ $false) {
+                    [Threading.Thread]::Sleep(20)
+                }
+            }
+
+            Assert-True $AllReady 'All 50 concurrent clients must receive HTTP headers and >500 audio bytes'
+            For([Int]$Idx = 0; $Idx -LT 50; $Idx++) {
+                [Byte[]]$Raw = $Buffers[$Idx].ToArray()
+                [Int]$HdrEnd = -1
+                For([Int]$Pos = 0; $Pos -LE ($Raw.Length - 4); $Pos++) {
+                    If(($Raw[$Pos] -EQ 0x0D) -AND ($Raw[$Pos + 1] -EQ 0x0A) -AND ($Raw[$Pos + 2] -EQ 0x0D) -AND ($Raw[$Pos + 3] -EQ 0x0A)) {
+                        $HdrEnd = $Pos + 4
+                        Break
+                    }
+                }
+                Assert-True ($HdrEnd -GT 0) "Client #$($Idx) must receive full HTTP response headers"
+                [String]$RespHdr = [System.Text.Encoding]::ASCII.GetString($Raw, 0, $HdrEnd)
+                Assert-True ($RespHdr.Contains('200 OK')) "Client #$($Idx) must receive 200 OK"
+                Assert-True (($Raw.Length - $HdrEnd) -GT 500) "Client #$($Idx) must receive >500 ADTS audio bytes, got $($Raw.Length - $HdrEnd)"
+                $Buffers[$Idx].Dispose()
+            }
+
+            Assert-Equal ([Int64]$Engine.DroppedClients) ([Int64]0) 'DroppedClients must remain 0 after streaming to all 50 clients'
+
+            ForEach($Tcp in $Clients) {
+                $Tcp.Close()
+            }
+            $Clients.Clear()
+
+            [Diagnostics.Stopwatch]$CleanupSw = [Diagnostics.Stopwatch]::StartNew()
+            While(($Engine.ActiveListenerCount -GT 0) -AND ($CleanupSw.ElapsedMilliseconds -LT 2500)) {
+                [Threading.Thread]::Sleep(25)
+            }
+            Assert-Equal $Engine.ActiveListenerCount 0 'All 50 closed listeners must disconnect cleanly leaving ActiveListenerCount=0'
+            $Engine.StopBroadcast()
+        } Finally {
+            If($null -NE $Client51) { $Client51.Close() }
+            ForEach($Tcp in $Clients) {
+                Try { $Tcp.Close() } Catch {}
+            }
+            $Http.Dispose()
+            If($null -NE $Engine) {
+                $Engine.Dispose()
+            }
+            If([Directory]::Exists($StressRoot) -EQ $true) {
+                Remove-Item -Path $StressRoot -Recurse -Force -ErrorAction SilentlyContinue
             }
         }
     }
