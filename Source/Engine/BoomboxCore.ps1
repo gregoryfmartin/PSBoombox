@@ -441,6 +441,11 @@ Class BoomboxCore : AppCore {
         $this.Visualizers.Add([UIVisualizerOscilloscope]::new())
         $this.Visualizers.Add([UIVisualizerRadialPulse]::new())
         $this.Visualizers.Add([UIVisualizerWaterfall]::new())
+        $this.Visualizers.Add([UIVisualizerChristmasTree]::new())
+        $this.Visualizers.Add([UIVisualizerWinterCabin]::new())
+        $this.Visualizers.Add([UIVisualizerFireplace]::new())
+        $this.Visualizers.Add([UIVisualizerRudolph]::new())
+        $this.Visualizers.Add([UIVisualizerSantaSleigh]::new())
         $this.ActiveVisualizerIndex = 0
         $this.VisualizerTrackLabel  = [UILabel]::new('', [ATCoordinates]::new($this.LayoutHeight, 2), [ColorLibrary]::BoomboxVizTrackLabel, [Math]::Max(20, ($this.LayoutWidth - 2)))
         $this.FooterPanel           = [UIStatusFooterPanel]::new($this.LayoutHeight, $this.LayoutWidth)

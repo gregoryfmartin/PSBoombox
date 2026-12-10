@@ -488,6 +488,83 @@ Class ColorLibrary {
         [TrueColor]::new([ColorLibrary]::AppleOrangeLight),
         [TrueColor]::new([ColorLibrary]::AppleRedLight)
     )
+    Static [TrueColor[]]$BoomboxVizChristmasPalette  = @(
+        [TrueColor]::new(0x145A32),
+        [TrueColor]::new(0x1E8449),
+        [TrueColor]::new(0x2ECC71),
+        [TrueColor]::new([ColorLibrary]::SaddleBrown),
+        [TrueColor]::new([ColorLibrary]::Gold),
+        [TrueColor]::new(0xFFF3B0),
+        [TrueColor]::new([ColorLibrary]::White),
+        [TrueColor]::new(0xA9DCFF),
+        [TrueColor]::new([ColorLibrary]::AppleRedLight),
+        [TrueColor]::new([ColorLibrary]::AppleYellowLight),
+        [TrueColor]::new([ColorLibrary]::AppleBlueLight),
+        [TrueColor]::new([ColorLibrary]::AppleCyanLight),
+        [TrueColor]::new([ColorLibrary]::ApplePinkLight),
+        [TrueColor]::new(0xFFF8E7)
+    )
+    Static [TrueColor[]]$BoomboxVizCabinPalette      = @(
+        [TrueColor]::new(0x071022),
+        [TrueColor]::new(0x11223E),
+        [TrueColor]::new(0xFFFBE6),
+        [TrueColor]::new(0xD8D4B8),
+        [TrueColor]::new(0x46638A),
+        [TrueColor]::new(0xE8F4FF),
+        [TrueColor]::new(0x0D2B22),
+        [TrueColor]::new(0x194D3B),
+        [TrueColor]::new(0xE6F2FA),
+        [TrueColor]::new(0x8CB2CF),
+        [TrueColor]::new(0x6E3F24),
+        [TrueColor]::new(0x3E2415),
+        [TrueColor]::new(0xFFE27A),
+        [TrueColor]::new(0xFF9F38)
+    )
+    Static [TrueColor[]]$BoomboxVizFireplacePalette  = @(
+        [TrueColor]::new(0x3B3736),
+        [TrueColor]::new(0x5A5350),
+        [TrueColor]::new(0x7C746E),
+        [TrueColor]::new(0x6B3E26),
+        [TrueColor]::new(0x8E5636),
+        [TrueColor]::new(0x140C0A),
+        [TrueColor]::new(0x4E2A17),
+        [TrueColor]::new(0x9E1B14),
+        [TrueColor]::new(0xE03616),
+        [TrueColor]::new(0xFF7B19),
+        [TrueColor]::new(0xFFD038),
+        [TrueColor]::new(0xFFF7D6),
+        [TrueColor]::new(0x1F7A3E),
+        [TrueColor]::new(0xD62839)
+    )
+    Static [TrueColor[]]$BoomboxVizRudolphPalette    = @(
+        [TrueColor]::new(0x5E3C23),
+        [TrueColor]::new(0x8C5E3C),
+        [TrueColor]::new(0x6B3E20),
+        [TrueColor]::new(0x9A5B32),
+        [TrueColor]::new(0xCFA074),
+        [TrueColor]::new(0xF6E6D2),
+        [TrueColor]::new(0x120D0A),
+        [TrueColor]::new(0xFF1E2D),
+        [TrueColor]::new(0xFFD6DC),
+        [TrueColor]::new(0xFF4D6A),
+        [TrueColor]::new(0xA8182E),
+        [TrueColor]::new([ColorLibrary]::White),
+        [TrueColor]::new(0x228B4E)
+    )
+    Static [TrueColor[]]$BoomboxVizSleighPalette     = @(
+        [TrueColor]::new(0x060D21),
+        [TrueColor]::new(0x0F1E42),
+        [TrueColor]::new(0x1F3A68),
+        [TrueColor]::new(0xFFFCE8),
+        [TrueColor]::new(0xB8CDE6),
+        [TrueColor]::new(0x05070D),
+        [TrueColor]::new(0x2D466E),
+        [TrueColor]::new(0xF0F7FF),
+        [TrueColor]::new(0xFFD859),
+        [TrueColor]::new(0x7DD3FC),
+        [TrueColor]::new(0xFF2A3B),
+        [TrueColor]::new(0x10253A)
+    )
 
     Static [Void]ResetSemanticDefaults() {
         [ColorLibrary]::ThemeBackground.CopyFrom([TrueColor]::new(0x0C0C0C))
@@ -627,6 +704,78 @@ Class ColorLibrary {
         [ColorLibrary]::BoomboxVizWaterfallGradient[6].CopyFrom([ColorLibrary]::AppleYellowLight)
         [ColorLibrary]::BoomboxVizWaterfallGradient[7].CopyFrom([ColorLibrary]::AppleOrangeLight)
         [ColorLibrary]::BoomboxVizWaterfallGradient[8].CopyFrom([ColorLibrary]::AppleRedLight)
+
+        [ColorLibrary]::BoomboxVizChristmasPalette[0].CopyFrom([TrueColor]::new(0x145A32))
+        [ColorLibrary]::BoomboxVizChristmasPalette[1].CopyFrom([TrueColor]::new(0x1E8449))
+        [ColorLibrary]::BoomboxVizChristmasPalette[2].CopyFrom([TrueColor]::new(0x2ECC71))
+        [ColorLibrary]::BoomboxVizChristmasPalette[3].CopyFrom([ColorLibrary]::SaddleBrown)
+        [ColorLibrary]::BoomboxVizChristmasPalette[4].CopyFrom([ColorLibrary]::Gold)
+        [ColorLibrary]::BoomboxVizChristmasPalette[5].CopyFrom([TrueColor]::new(0xFFF3B0))
+        [ColorLibrary]::BoomboxVizChristmasPalette[6].CopyFrom([ColorLibrary]::White)
+        [ColorLibrary]::BoomboxVizChristmasPalette[7].CopyFrom([TrueColor]::new(0xA9DCFF))
+        [ColorLibrary]::BoomboxVizChristmasPalette[8].CopyFrom([ColorLibrary]::AppleRedLight)
+        [ColorLibrary]::BoomboxVizChristmasPalette[9].CopyFrom([ColorLibrary]::AppleYellowLight)
+        [ColorLibrary]::BoomboxVizChristmasPalette[10].CopyFrom([ColorLibrary]::AppleBlueLight)
+        [ColorLibrary]::BoomboxVizChristmasPalette[11].CopyFrom([ColorLibrary]::AppleCyanLight)
+        [ColorLibrary]::BoomboxVizChristmasPalette[12].CopyFrom([ColorLibrary]::ApplePinkLight)
+        [ColorLibrary]::BoomboxVizChristmasPalette[13].CopyFrom([TrueColor]::new(0xFFF8E7))
+
+        [ColorLibrary]::BoomboxVizCabinPalette[0].CopyFrom([TrueColor]::new(0x071022))
+        [ColorLibrary]::BoomboxVizCabinPalette[1].CopyFrom([TrueColor]::new(0x11223E))
+        [ColorLibrary]::BoomboxVizCabinPalette[2].CopyFrom([TrueColor]::new(0xFFFBE6))
+        [ColorLibrary]::BoomboxVizCabinPalette[3].CopyFrom([TrueColor]::new(0xD8D4B8))
+        [ColorLibrary]::BoomboxVizCabinPalette[4].CopyFrom([TrueColor]::new(0x46638A))
+        [ColorLibrary]::BoomboxVizCabinPalette[5].CopyFrom([TrueColor]::new(0xE8F4FF))
+        [ColorLibrary]::BoomboxVizCabinPalette[6].CopyFrom([TrueColor]::new(0x0D2B22))
+        [ColorLibrary]::BoomboxVizCabinPalette[7].CopyFrom([TrueColor]::new(0x194D3B))
+        [ColorLibrary]::BoomboxVizCabinPalette[8].CopyFrom([TrueColor]::new(0xE6F2FA))
+        [ColorLibrary]::BoomboxVizCabinPalette[9].CopyFrom([TrueColor]::new(0x8CB2CF))
+        [ColorLibrary]::BoomboxVizCabinPalette[10].CopyFrom([TrueColor]::new(0x6E3F24))
+        [ColorLibrary]::BoomboxVizCabinPalette[11].CopyFrom([TrueColor]::new(0x3E2415))
+        [ColorLibrary]::BoomboxVizCabinPalette[12].CopyFrom([TrueColor]::new(0xFFE27A))
+        [ColorLibrary]::BoomboxVizCabinPalette[13].CopyFrom([TrueColor]::new(0xFF9F38))
+
+        [ColorLibrary]::BoomboxVizFireplacePalette[0].CopyFrom([TrueColor]::new(0x3B3736))
+        [ColorLibrary]::BoomboxVizFireplacePalette[1].CopyFrom([TrueColor]::new(0x5A5350))
+        [ColorLibrary]::BoomboxVizFireplacePalette[2].CopyFrom([TrueColor]::new(0x7C746E))
+        [ColorLibrary]::BoomboxVizFireplacePalette[3].CopyFrom([TrueColor]::new(0x6B3E26))
+        [ColorLibrary]::BoomboxVizFireplacePalette[4].CopyFrom([TrueColor]::new(0x8E5636))
+        [ColorLibrary]::BoomboxVizFireplacePalette[5].CopyFrom([TrueColor]::new(0x140C0A))
+        [ColorLibrary]::BoomboxVizFireplacePalette[6].CopyFrom([TrueColor]::new(0x4E2A17))
+        [ColorLibrary]::BoomboxVizFireplacePalette[7].CopyFrom([TrueColor]::new(0x9E1B14))
+        [ColorLibrary]::BoomboxVizFireplacePalette[8].CopyFrom([TrueColor]::new(0xE03616))
+        [ColorLibrary]::BoomboxVizFireplacePalette[9].CopyFrom([TrueColor]::new(0xFF7B19))
+        [ColorLibrary]::BoomboxVizFireplacePalette[10].CopyFrom([TrueColor]::new(0xFFD038))
+        [ColorLibrary]::BoomboxVizFireplacePalette[11].CopyFrom([TrueColor]::new(0xFFF7D6))
+        [ColorLibrary]::BoomboxVizFireplacePalette[12].CopyFrom([TrueColor]::new(0x1F7A3E))
+        [ColorLibrary]::BoomboxVizFireplacePalette[13].CopyFrom([TrueColor]::new(0xD62839))
+
+        [ColorLibrary]::BoomboxVizRudolphPalette[0].CopyFrom([TrueColor]::new(0x5E3C23))
+        [ColorLibrary]::BoomboxVizRudolphPalette[1].CopyFrom([TrueColor]::new(0x8C5E3C))
+        [ColorLibrary]::BoomboxVizRudolphPalette[2].CopyFrom([TrueColor]::new(0x6B3E20))
+        [ColorLibrary]::BoomboxVizRudolphPalette[3].CopyFrom([TrueColor]::new(0x9A5B32))
+        [ColorLibrary]::BoomboxVizRudolphPalette[4].CopyFrom([TrueColor]::new(0xCFA074))
+        [ColorLibrary]::BoomboxVizRudolphPalette[5].CopyFrom([TrueColor]::new(0xF6E6D2))
+        [ColorLibrary]::BoomboxVizRudolphPalette[6].CopyFrom([TrueColor]::new(0x120D0A))
+        [ColorLibrary]::BoomboxVizRudolphPalette[7].CopyFrom([TrueColor]::new(0xFF1E2D))
+        [ColorLibrary]::BoomboxVizRudolphPalette[8].CopyFrom([TrueColor]::new(0xFFD6DC))
+        [ColorLibrary]::BoomboxVizRudolphPalette[9].CopyFrom([TrueColor]::new(0xFF4D6A))
+        [ColorLibrary]::BoomboxVizRudolphPalette[10].CopyFrom([TrueColor]::new(0xA8182E))
+        [ColorLibrary]::BoomboxVizRudolphPalette[11].CopyFrom([ColorLibrary]::White)
+        [ColorLibrary]::BoomboxVizRudolphPalette[12].CopyFrom([TrueColor]::new(0x228B4E))
+
+        [ColorLibrary]::BoomboxVizSleighPalette[0].CopyFrom([TrueColor]::new(0x060D21))
+        [ColorLibrary]::BoomboxVizSleighPalette[1].CopyFrom([TrueColor]::new(0x0F1E42))
+        [ColorLibrary]::BoomboxVizSleighPalette[2].CopyFrom([TrueColor]::new(0x1F3A68))
+        [ColorLibrary]::BoomboxVizSleighPalette[3].CopyFrom([TrueColor]::new(0xFFFCE8))
+        [ColorLibrary]::BoomboxVizSleighPalette[4].CopyFrom([TrueColor]::new(0xB8CDE6))
+        [ColorLibrary]::BoomboxVizSleighPalette[5].CopyFrom([TrueColor]::new(0x05070D))
+        [ColorLibrary]::BoomboxVizSleighPalette[6].CopyFrom([TrueColor]::new(0x2D466E))
+        [ColorLibrary]::BoomboxVizSleighPalette[7].CopyFrom([TrueColor]::new(0xF0F7FF))
+        [ColorLibrary]::BoomboxVizSleighPalette[8].CopyFrom([TrueColor]::new(0xFFD859))
+        [ColorLibrary]::BoomboxVizSleighPalette[9].CopyFrom([TrueColor]::new(0x7DD3FC))
+        [ColorLibrary]::BoomboxVizSleighPalette[10].CopyFrom([TrueColor]::new(0xFF2A3B))
+        [ColorLibrary]::BoomboxVizSleighPalette[11].CopyFrom([TrueColor]::new(0x10253A))
     }
 
     Static [TrueColor]GetRandom() {

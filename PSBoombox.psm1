@@ -143,6 +143,11 @@ Foreach($EnumFile in (Get-ChildItem -Path $Script:DirEnums -Filter '*.ps1' | Sor
 . "$($Script:DirUi)/Visualizers/UIVisualizerOscilloscope.ps1"
 . "$($Script:DirUi)/Visualizers/UIVisualizerRadialPulse.ps1"
 . "$($Script:DirUi)/Visualizers/UIVisualizerWaterfall.ps1"
+. "$($Script:DirUi)/Visualizers/UIVisualizerChristmasTree.ps1"
+. "$($Script:DirUi)/Visualizers/UIVisualizerWinterCabin.ps1"
+. "$($Script:DirUi)/Visualizers/UIVisualizerFireplace.ps1"
+. "$($Script:DirUi)/Visualizers/UIVisualizerRudolph.ps1"
+. "$($Script:DirUi)/Visualizers/UIVisualizerSantaSleigh.ps1"
 
 # LOAD ENGINE CORE AND APPLICATION STATES
 . "$($Script:DirEngine)/AppCore.ps1"

@@ -306,7 +306,7 @@ namespace PSBoombox {
         }
     }
 
-    public sealed class NativeVisualizerRenderer {
+    public sealed partial class NativeVisualizerRenderer {
         public static volatile bool UseAsciiFallback;
 
         private static readonly char[] SubBlocks = new char[] {
@@ -386,7 +386,10 @@ namespace PSBoombox {
                 Array.Clear(_wfHistory, 0, _wfHistory.Length);
             }
             _wfHeadRow = 0;
+            ResetHolidayState();
         }
+
+        partial void ResetHolidayState();
 
         private static int PickPalette(int[] palette, double normalizedValue) {
             if (palette == null || palette.Length == 0) {

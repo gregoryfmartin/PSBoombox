@@ -688,13 +688,13 @@ If($null -NE $ModuleScope) {
             Assert-False ($Core.VisualizerTrackLabel.UserData.Contains('Spectrum')) 'Track label must not include visualizer name'
             Assert-False ($Core.VisualizerTrackLabel.UserData.Contains('00:00')) 'Track label must not include elapsed time'
 
-            # FORWARD-ONLY TAB CYCLING (0 -> 1 -> 2 -> 3 -> 4 -> 0), SHIFT+TAB IGNORED
-            Assert-Equal $Core.Visualizers.Count 5 'Must initialize 5 starter visualizers'
+            # FORWARD-ONLY TAB CYCLING (0 -> 1 -> ... -> 9 -> 0), SHIFT+TAB IGNORED
+            Assert-Equal $Core.Visualizers.Count 10 'Must initialize 10 visualizers'
             Assert-Equal $Core.ActiveVisualizerIndex 0 'Visualizer starts at index 0'
-            For([Int]$Step = 1; $Step -LE 5; $Step++) {
+            For([Int]$Step = 1; $Step -LE 10; $Step++) {
                 $Core.EnqueueSyntheticKey([ConsoleKeyInfo]::new([Char]0, [ConsoleKey]::Tab, $false, $false, $false))
                 $Core.Logic(0.033)
-                [Int]$ExpectedIdx = $Step % 5
+                [Int]$ExpectedIdx = $Step % 10
                 Assert-Equal $Core.ActiveVisualizerIndex $ExpectedIdx "Tab step $($Step) should advance forward to $($ExpectedIdx)"
             }
             $Core.EnqueueSyntheticKey([ConsoleKeyInfo]::new([Char]0, [ConsoleKey]::Tab, $true, $false, $false))
@@ -785,7 +785,12 @@ If($null -NE $ModuleScope) {
             [UIVisualizerMirror]::new(),
             [UIVisualizerOscilloscope]::new(),
             [UIVisualizerRadialPulse]::new(),
-            [UIVisualizerWaterfall]::new()
+            [UIVisualizerWaterfall]::new(),
+            [UIVisualizerChristmasTree]::new(),
+            [UIVisualizerWinterCabin]::new(),
+            [UIVisualizerFireplace]::new(),
+            [UIVisualizerRudolph]::new(),
+            [UIVisualizerSantaSleigh]::new()
         )
 
         [System.Diagnostics.Stopwatch]$Sw = [System.Diagnostics.Stopwatch]::new()
@@ -816,7 +821,7 @@ If($null -NE $ModuleScope) {
                 }
             }
 
-            If(-NOT ($Viz -IS [UIVisualizerRadialPulse])) {
+            If((-NOT ($Viz -IS [UIVisualizerRadialPulse])) -AND (-NOT ($Viz -IS [UIVisualizerChristmasTree])) -AND (-NOT ($Viz -IS [UIVisualizerWinterCabin])) -AND (-NOT ($Viz -IS [UIVisualizerFireplace])) -AND (-NOT ($Viz -IS [UIVisualizerRudolph])) -AND (-NOT ($Viz -IS [UIVisualizerSantaSleigh]))) {
                 $Viz.RenderFrame($Canvas, $StaticSpec, $StaticWave, $StaticMetrics, 0.0167)
                 [String]$SecondAnsi = $Canvas.BuildFrameAnsi($true, '')
                 Assert-Equal $SecondAnsi.Length 0 "$($Viz.Name) unchanged frame must emit 0 diff bytes"
@@ -1297,11 +1302,11 @@ If($null -NE $ModuleScope) {
         Try {
             New-TestWavFile -FilePath (Join-Path $MediaTempDir 'palette_song.wav') -DurationMs 800
 
-            # 1. EMBEDDED GOGH JSON CATALOG (PSBOOMBOX DEFAULT + 10 DARK + 10 LIGHT)
+            # 1. EMBEDDED GOGH JSON CATALOG (PSBOOMBOX DEFAULT + 11 DARK + 11 LIGHT)
             [UIThemeService]$Svc = [UIThemeService]::new($ThemeCfgDir)
-            Assert-Equal $Svc.AllThemes.Count 21 'Embedded Themes.json must define 21 themes'
-            Assert-Equal $Svc.DarkThemes.Count 11 'Dark tab must have PSBoombox Default + 10 Gogh Dark themes'
-            Assert-Equal $Svc.LightThemes.Count 10 'Light tab must have 10 Gogh Light themes'
+            Assert-Equal $Svc.AllThemes.Count 23 'Embedded Themes.json must define 23 themes'
+            Assert-Equal $Svc.DarkThemes.Count 12 'Dark tab must have PSBoombox Default + 11 Dark themes'
+            Assert-Equal $Svc.LightThemes.Count 11 'Light tab must have 11 Light themes'
             Assert-Equal $Svc.DarkThemes[0].Name 'PSBoombox Default' 'First Dark theme must be PSBoombox Default'
 
             $Svc.Load()
@@ -6287,6 +6292,21 @@ Export-ModuleMember -Function 'New-BurntToastNotification', 'Remove-BTNotificati
             & $AssertCanvasAscii 'RenderRadialPulse'
             $Renderer.RenderWaterfall($Canvas, $Spec, $Palette)
             & $AssertCanvasAscii 'RenderWaterfall'
+            $Canvas.ClearFrame()
+            $Renderer.RenderChristmasTree($Canvas, $Spec, $Metrics, 0.016, $Palette)
+            & $AssertCanvasAscii 'RenderChristmasTree'
+            $Canvas.ClearFrame()
+            $Renderer.RenderWinterCabin($Canvas, $Spec, $Metrics, 0.016, $Palette)
+            & $AssertCanvasAscii 'RenderWinterCabin'
+            $Canvas.ClearFrame()
+            $Renderer.RenderFireplace($Canvas, $Spec, $Metrics, 0.016, $Palette)
+            & $AssertCanvasAscii 'RenderFireplace'
+            $Canvas.ClearFrame()
+            $Renderer.RenderRudolph($Canvas, $Spec, $Metrics, 0.016, $Palette)
+            & $AssertCanvasAscii 'RenderRudolph'
+            $Canvas.ClearFrame()
+            $Renderer.RenderSantaSleigh($Canvas, $Spec, $Metrics, 0.016, $Palette)
+            & $AssertCanvasAscii 'RenderSantaSleigh'
 
             $AsciiCore.Cleanup()
         } Finally {
@@ -6295,6 +6315,188 @@ Export-ModuleMember -Function 'New-BurntToastNotification', 'Remove-BTNotificati
             [PBConfigService]::ConfigDirectoryOverride  = $PrevCfgOv
             If([Directory]::Exists($TmpRoot) -EQ $true) {
                 Remove-Item -Path $TmpRoot -Recurse -Force -ErrorAction SilentlyContinue
+            }
+        }
+    }
+
+    & $InvokeCase -Name 'Christmas Themes and Christmas Tree Visualizer' -Body {
+        [String]$XmasCfgDir      = Join-Path ([Path]::GetTempPath()) "PSBoombox_XmasTheme_$([Guid]::NewGuid().ToString('N'))"
+        [PBConfigService]$Cfg    = [PBConfigService]::new($XmasCfgDir)
+        [UIThemeService]$ThemeSvc = [UIThemeService]::new($Cfg)
+
+        Try {
+            [UIThemeDefinition]$NightDef = $ThemeSvc.FindBuiltInTheme('Christmas Night')
+            [UIThemeDefinition]$DayDef   = $ThemeSvc.FindBuiltInTheme('Christmas Day')
+            Assert-True ($null -NE $NightDef) 'Christmas Night theme must exist in Themes.json'
+            Assert-True ($null -NE $DayDef) 'Christmas Day theme must exist in Themes.json'
+            Assert-Equal $NightDef.Variant 'dark' 'Christmas Night must be a dark variant'
+            Assert-Equal $DayDef.Variant 'light' 'Christmas Day must be a light variant'
+
+            $ThemeSvc.ApplyTheme($NightDef, $false)
+            Assert-Equal ([ColorLibrary]::BoomboxVizChristmasPalette.Count) 14 'BoomboxVizChristmasPalette must have 14 entries'
+            Assert-Equal ([ColorLibrary]::BoomboxVizChristmasPalette[6].ToHexString()) '#FFFFFF' 'Christmas Night snow must be crisp white'
+
+            $ThemeSvc.ApplyTheme($DayDef, $false)
+            Assert-False ([ColorLibrary]::BoomboxVizChristmasPalette[6].ToHexString() -EQ '#FFFFFF') 'Christmas Day snow must use light-theme-visible frost tint rather than white'
+
+            [UIVisualizerChristmasTree]$TreeViz = [UIVisualizerChristmasTree]::new()
+            Assert-Equal $TreeViz.Name 'Christmas Tree' 'Visualizer Name mismatch'
+
+            [Single[]]$Spec = [Single[]]::new(160)
+            For([Int]$I = 0; $I -LT 160; $I++) {
+                $Spec[$I] = [Single]0.75
+            }
+            [Single[]]$Wave = [Single[]]::new(320)
+
+            # TEST 80x24 AND 160x48 RENDERING + GLYPH CHECKS
+            Foreach($Dims in @(@(80, 24), @(160, 48))) {
+                [UIVisualizerCanvas]$Canvas = [UIVisualizerCanvas]::new($Dims[0], $Dims[1], 1, 1)
+                $TreeViz.Reset()
+                $Canvas.InvalidateAll()
+                [Single[]]$FullMetrics = [Single[]]@([Single]0.4, [Single]0.4, [Single]0.7, [Single]0.6, [Single]0.8)
+                $TreeViz.RenderFrame($Canvas, $Spec, $Wave, $FullMetrics, 0.0167)
+                [String]$Ansi = $Canvas.BuildFrameAnsi($true, '')
+                Assert-True ($Ansi.Contains("`e[?2026h") -AND $Ansi.Contains("`e[?2026l")) "Christmas Tree at $($Dims[0])x$($Dims[1]) must wrap in sync markers"
+                [String]$Plain = [Regex]::Replace($Ansi, '\x1b\[[0-9;?]*[A-Za-z]', '')
+                Assert-False ($Plain.Contains('?')) "Christmas Tree at $($Dims[0])x$($Dims[1]) must not contain replacement question marks"
+                Assert-True (($Ansi.Contains([Char]0x2605)) -OR ($Ansi.Contains([Char]0x2726)) -OR ($Ansi.Contains([Char]0x2736))) "Christmas Tree at $($Dims[0])x$($Dims[1]) must render star topper"
+                Assert-True (($Ansi.Contains([Char]0x2588)) -AND ($Ansi.Contains('/')) -AND ($Ansi.Contains('\'))) "Christmas Tree at $($Dims[0])x$($Dims[1]) must render trunk and foliage"
+                Assert-True (($Ansi.Contains([Char]0x25CF)) -OR ($Ansi.Contains([Char]0x2726)) -OR ($Ansi.Contains('*'))) "Christmas Tree at $($Dims[0])x$($Dims[1]) must render twinkling lights"
+            }
+
+            # TREBLE DRIVES SNOWFALL DENSITY
+            [UIVisualizerCanvas]$TestCanvas = [UIVisualizerCanvas]::new(120, 36, 1, 1)
+            $TreeViz.Reset()
+            [Single[]]$NoTrebleMetrics = [Single[]]@([Single]0.0, [Single]0.0, [Single]0.0, [Single]0.0, [Single]0.0)
+            For([Int]$F = 0; $F -LT 15; $F++) {
+                $TreeViz.RenderFrame($TestCanvas, $Spec, $Wave, $NoTrebleMetrics, 0.033)
+            }
+            [Int]$LowTrebleSnow = [Int]$TreeViz.NativeRenderer.LastActiveSnowCount
+
+            [Single[]]$HighTrebleMetrics = [Single[]]@([Single]0.2, [Single]0.2, [Single]0.1, [Single]0.2, [Single]0.95)
+            For([Int]$F = 0; $F -LT 30; $F++) {
+                $TreeViz.RenderFrame($TestCanvas, $Spec, $Wave, $HighTrebleMetrics, 0.033)
+            }
+            [Int]$HighTrebleSnow = [Int]$TreeViz.NativeRenderer.LastActiveSnowCount
+            Assert-True ($HighTrebleSnow -GT $LowTrebleSnow) "High treble snow ($($HighTrebleSnow)) must exceed zero-treble snow ($($LowTrebleSnow))"
+
+            # BASS DRIVES WIND GUSTS
+            $TreeViz.Reset()
+            [Single[]]$NoBassMetrics = [Single[]]@([Single]0.0, [Single]0.0, [Single]0.0, [Single]0.0, [Single]0.4)
+            For([Int]$F = 0; $F -LT 15; $F++) {
+                $TreeViz.RenderFrame($TestCanvas, $Spec, $Wave, $NoBassMetrics, 0.033)
+            }
+            [Double]$LowBassWind = [Math]::Abs([Double]$TreeViz.NativeRenderer.LastWindVelocity)
+
+            [Single[]]$HighBassMetrics = [Single[]]@([Single]0.5, [Single]0.5, [Single]0.95, [Single]0.2, [Single]0.4)
+            For([Int]$F = 0; $F -LT 30; $F++) {
+                $TreeViz.RenderFrame($TestCanvas, $Spec, $Wave, $HighBassMetrics, 0.033)
+            }
+            [Double]$HighBassWind = [Math]::Abs([Double]$TreeViz.NativeRenderer.LastWindVelocity)
+            Assert-True ($HighBassWind -GT ($LowBassWind + 3.0)) "High bass wind ($($HighBassWind)) must significantly exceed zero-bass wind ($($LowBassWind))"
+        } Finally {
+            [ColorLibrary]::ResetSemanticDefaults()
+            If([Directory]::Exists($XmasCfgDir) -EQ $true) {
+                Remove-Item -Path $XmasCfgDir -Recurse -Force -ErrorAction SilentlyContinue
+            }
+        }
+    }
+
+    & $InvokeCase -Name 'Holiday Visualizers (Winter Cabin, Cozy Fireplace, Rudolph, and Santa''s Sleigh)' -Body {
+        [String]$HolCfgDir       = Join-Path ([Path]::GetTempPath()) "PSBoombox_HolidayViz_$([Guid]::NewGuid().ToString('N'))"
+        [PBConfigService]$Cfg    = [PBConfigService]::new($HolCfgDir)
+        [UIThemeService]$ThemeSvc = [UIThemeService]::new($Cfg)
+
+        Try {
+            Assert-Equal ([ColorLibrary]::BoomboxVizCabinPalette.Count) 14 'BoomboxVizCabinPalette must have 14 entries'
+            Assert-Equal ([ColorLibrary]::BoomboxVizFireplacePalette.Count) 14 'BoomboxVizFireplacePalette must have 14 entries'
+            Assert-Equal ([ColorLibrary]::BoomboxVizRudolphPalette.Count) 13 'BoomboxVizRudolphPalette must have 13 entries'
+            Assert-Equal ([ColorLibrary]::BoomboxVizSleighPalette.Count) 12 'BoomboxVizSleighPalette must have 12 entries'
+
+            [UIThemeDefinition]$NightDef = $ThemeSvc.FindBuiltInTheme('Christmas Night')
+            [UIThemeDefinition]$DayDef   = $ThemeSvc.FindBuiltInTheme('Christmas Day')
+            Assert-True (($null -NE $NightDef) -AND ($null -NE $DayDef)) 'Both Christmas themes must exist'
+
+            $ThemeSvc.ApplyTheme($NightDef, $false)
+            Assert-Equal ([ColorLibrary]::BoomboxVizRudolphPalette[11].ToHexString()) '#FFFFFF' 'Rudolph dark-theme snow must be white'
+
+            $ThemeSvc.ApplyTheme($DayDef, $false)
+            Assert-False ([ColorLibrary]::BoomboxVizRudolphPalette[11].ToHexString() -EQ '#FFFFFF') 'Rudolph light-theme snow must use visible frost tint rather than white'
+
+            [UIVisualizerWinterCabin]$CabinViz  = [UIVisualizerWinterCabin]::new()
+            [UIVisualizerFireplace]$FireViz     = [UIVisualizerFireplace]::new()
+            [UIVisualizerRudolph]$RudolphViz    = [UIVisualizerRudolph]::new()
+            [UIVisualizerSantaSleigh]$SleighViz = [UIVisualizerSantaSleigh]::new()
+
+            Assert-Equal $CabinViz.Name 'Winter Cabin' 'Cabin visualizer name mismatch'
+            Assert-Equal $FireViz.Name 'Cozy Fireplace' 'Fireplace visualizer name mismatch'
+            Assert-Equal $RudolphViz.Name 'Rudolph' 'Rudolph visualizer name mismatch'
+            Assert-Equal $SleighViz.Name 'Santa''s Sleigh' 'Sleigh visualizer name mismatch'
+
+            [UIVisualizerBase[]]$HolidayList = @($CabinViz, $FireViz, $RudolphViz, $SleighViz)
+            Foreach($HViz in $HolidayList) {
+                $HViz.RefreshPalette()
+            }
+
+            [Single[]]$Spec = [Single[]]::new(160)
+            For([Int]$I = 0; $I -LT 160; $I++) {
+                $Spec[$I] = [Single]0.70
+            }
+            [Single[]]$Wave = [Single[]]::new(320)
+            [Single[]]$ActiveMetrics = [Single[]]@([Single]0.5, [Single]0.5, [Single]0.75, [Single]0.70, [Single]0.80)
+
+            Foreach($HViz in $HolidayList) {
+                Foreach($Dims in @(@(80, 24), @(160, 48))) {
+                    [UIVisualizerCanvas]$Canvas = [UIVisualizerCanvas]::new($Dims[0], $Dims[1], 1, 1)
+                    $HViz.Reset()
+                    $Canvas.InvalidateAll()
+                    $HViz.RenderFrame($Canvas, $Spec, $Wave, $ActiveMetrics, 0.0167)
+                    [String]$Ansi = $Canvas.BuildFrameAnsi($true, '')
+                    Assert-True ($Ansi.Contains("`e[?2026h") -AND $Ansi.Contains("`e[?2026l")) "$($HViz.Name) at $($Dims[0])x$($Dims[1]) must wrap in sync markers"
+                    [String]$Plain = [Regex]::Replace($Ansi, '\x1b\[[0-9;?]*[A-Za-z]', '')
+                    Assert-False ($Plain.Contains('?')) "$($HViz.Name) at $($Dims[0])x$($Dims[1]) must not emit replacement question marks"
+                }
+            }
+
+            [UIVisualizerCanvas]$TestCanvas = [UIVisualizerCanvas]::new(120, 36, 1, 1)
+            [Single[]]$ZeroMetrics = [Single[]]@([Single]0.0, [Single]0.0, [Single]0.0, [Single]0.0, [Single]0.0)
+            [Single[]]$HotMetrics  = [Single[]]@([Single]0.6, [Single]0.6, [Single]0.95, [Single]0.90, [Single]0.85)
+
+            # WINTER CABIN: MID ENERGY BOOSTS WINDOW LAMPLIGHT INTENSITY
+            $CabinViz.Reset()
+            For([Int]$F = 0; $F -LT 15; $F++) { $CabinViz.RenderFrame($TestCanvas, $Spec, $Wave, $ZeroMetrics, 0.033) }
+            [Double]$LowLamp = [Double]$CabinViz.NativeRenderer.LastCabinLampIntensity
+            For([Int]$F = 0; $F -LT 25; $F++) { $CabinViz.RenderFrame($TestCanvas, $Spec, $Wave, $HotMetrics, 0.033) }
+            [Double]$HighLamp = [Double]$CabinViz.NativeRenderer.LastCabinLampIntensity
+            Assert-True ($HighLamp -GT $LowLamp) "Cabin lamplight ($($HighLamp)) must intensify with mid energy ($($LowLamp))"
+
+            # COZY FIREPLACE: BASS BOOSTS FIRE INTENSITY
+            $FireViz.Reset()
+            For([Int]$F = 0; $F -LT 15; $F++) { $FireViz.RenderFrame($TestCanvas, $Spec, $Wave, $ZeroMetrics, 0.033) }
+            [Double]$LowFire = [Double]$FireViz.NativeRenderer.LastFireIntensity
+            For([Int]$F = 0; $F -LT 25; $F++) { $FireViz.RenderFrame($TestCanvas, $Spec, $Wave, $HotMetrics, 0.033) }
+            [Double]$HighFire = [Double]$FireViz.NativeRenderer.LastFireIntensity
+            Assert-True ($HighFire -GT $LowFire) "Fireplace intensity ($($HighFire)) must surge with bass ($($LowFire))"
+
+            # RUDOLPH: BASS+MID BOOSTS RED NOSE GLOW
+            $RudolphViz.Reset()
+            For([Int]$F = 0; $F -LT 15; $F++) { $RudolphViz.RenderFrame($TestCanvas, $Spec, $Wave, $ZeroMetrics, 0.033) }
+            [Double]$LowGlow = [Double]$RudolphViz.NativeRenderer.LastRudolphNoseGlow
+            For([Int]$F = 0; $F -LT 25; $F++) { $RudolphViz.RenderFrame($TestCanvas, $Spec, $Wave, $HotMetrics, 0.033) }
+            [Double]$HighGlow = [Double]$RudolphViz.NativeRenderer.LastRudolphNoseGlow
+            Assert-True ($HighGlow -GT $LowGlow) "Rudolph nose glow ($($HighGlow)) must intensify with music ($($LowGlow))"
+
+            # SANTA'S SLEIGH: ADVANCES CONTINUOUSLY ACROSS SKY
+            $SleighViz.Reset()
+            $SleighViz.RenderFrame($TestCanvas, $Spec, $Wave, $ActiveMetrics, 0.033)
+            [Double]$StartX = [Double]$SleighViz.NativeRenderer.LastSleighX
+            For([Int]$F = 0; $F -LT 20; $F++) { $SleighViz.RenderFrame($TestCanvas, $Spec, $Wave, $ActiveMetrics, 0.033) }
+            [Double]$EndX = [Double]$SleighViz.NativeRenderer.LastSleighX
+            Assert-True ($EndX -GT ($StartX + 5.0)) "Santa's Sleigh must advance across sky ($($StartX) -> $($EndX))"
+        } Finally {
+            [ColorLibrary]::ResetSemanticDefaults()
+            If([Directory]::Exists($HolCfgDir) -EQ $true) {
+                Remove-Item -Path $HolCfgDir -Recurse -Force -ErrorAction SilentlyContinue
             }
         }
     }

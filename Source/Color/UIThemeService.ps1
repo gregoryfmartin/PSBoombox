@@ -406,6 +406,93 @@ Class UIThemeService {
         [ColorLibrary]::BoomboxVizWaterfallGradient[6].CopyFrom($Yellow)
         [ColorLibrary]::BoomboxVizWaterfallGradient[7].CopyFrom($Orange)
         [ColorLibrary]::BoomboxVizWaterfallGradient[8].CopyFrom($Red)
+
+        [TrueColor]$XmasDarkFoliage   = ($IsDarkTheme -EQ $true) ? [TrueColor]::Blend([ColorLibrary]::ForestGreen, $Bg, 0.25) : [ColorLibrary]::DarkGreen
+        [TrueColor]$XmasMidFoliage    = [TrueColor]::Blend([ColorLibrary]::ForestGreen, $Green, 0.45)
+        [TrueColor]$XmasBrightFoliage = ($IsDarkTheme -EQ $true) ? [TrueColor]::Blend([ColorLibrary]::ForestGreen, [ColorLibrary]::AppleGreenLight, 0.65) : [ColorLibrary]::SeaGreen
+        [TrueColor]$XmasStarGold      = ($IsDarkTheme -EQ $true) ? [ColorLibrary]::Gold : [ColorLibrary]::DarkGoldenrod
+        [TrueColor]$XmasStarHighlight = ($IsDarkTheme -EQ $true) ? [ColorLibrary]::LightGoldenrodYellow : [ColorLibrary]::Gold
+        [TrueColor]$XmasSnowPrimary   = ($IsDarkTheme -EQ $true) ? [ColorLibrary]::White : [TrueColor]::Blend($Blue, $Cyan, 0.45)
+        [TrueColor]$XmasSnowSecondary = ($IsDarkTheme -EQ $true) ? [ColorLibrary]::LightSkyBlue : [ColorLibrary]::SteelBlue
+        [TrueColor]$XmasWarmLight     = ($IsDarkTheme -EQ $true) ? [ColorLibrary]::Ivory : $Orange
+
+        [ColorLibrary]::BoomboxVizChristmasPalette[0].CopyFrom($XmasDarkFoliage)
+        [ColorLibrary]::BoomboxVizChristmasPalette[1].CopyFrom($XmasMidFoliage)
+        [ColorLibrary]::BoomboxVizChristmasPalette[2].CopyFrom($XmasBrightFoliage)
+        [ColorLibrary]::BoomboxVizChristmasPalette[3].CopyFrom([ColorLibrary]::SaddleBrown)
+        [ColorLibrary]::BoomboxVizChristmasPalette[4].CopyFrom($XmasStarGold)
+        [ColorLibrary]::BoomboxVizChristmasPalette[5].CopyFrom($XmasStarHighlight)
+        [ColorLibrary]::BoomboxVizChristmasPalette[6].CopyFrom($XmasSnowPrimary)
+        [ColorLibrary]::BoomboxVizChristmasPalette[7].CopyFrom($XmasSnowSecondary)
+        [ColorLibrary]::BoomboxVizChristmasPalette[8].CopyFrom($Red)
+        [ColorLibrary]::BoomboxVizChristmasPalette[9].CopyFrom($Yellow)
+        [ColorLibrary]::BoomboxVizChristmasPalette[10].CopyFrom($Blue)
+        [ColorLibrary]::BoomboxVizChristmasPalette[11].CopyFrom($Cyan)
+        [ColorLibrary]::BoomboxVizChristmasPalette[12].CopyFrom($Magenta)
+        [ColorLibrary]::BoomboxVizChristmasPalette[13].CopyFrom($XmasWarmLight)
+
+        # WINTER CABIN SCENE KEEPS RICH NIGHT-SKY & WARM-LAMP CONTRAST ACROSS THEMES
+        [ColorLibrary]::BoomboxVizCabinPalette[0].CopyFrom(([TrueColor]::Blend([ColorLibrary]::Black, [ColorLibrary]::MidnightBlue, 0.45)))
+        [ColorLibrary]::BoomboxVizCabinPalette[1].CopyFrom([ColorLibrary]::MidnightBlue)
+        [ColorLibrary]::BoomboxVizCabinPalette[2].CopyFrom([ColorLibrary]::Ivory)
+        [ColorLibrary]::BoomboxVizCabinPalette[3].CopyFrom([ColorLibrary]::PaleGoldenrod)
+        [ColorLibrary]::BoomboxVizCabinPalette[4].CopyFrom([ColorLibrary]::SteelBlue)
+        [ColorLibrary]::BoomboxVizCabinPalette[5].CopyFrom([ColorLibrary]::AliceBlue)
+        [ColorLibrary]::BoomboxVizCabinPalette[6].CopyFrom(([TrueColor]::Blend([ColorLibrary]::Black, [ColorLibrary]::DarkGreen, 0.45)))
+        [ColorLibrary]::BoomboxVizCabinPalette[7].CopyFrom(([TrueColor]::Blend([ColorLibrary]::DarkGreen, [ColorLibrary]::ForestGreen, 0.50)))
+        [ColorLibrary]::BoomboxVizCabinPalette[8].CopyFrom([ColorLibrary]::Snow)
+        [ColorLibrary]::BoomboxVizCabinPalette[9].CopyFrom([ColorLibrary]::LightSteelBlue)
+        [ColorLibrary]::BoomboxVizCabinPalette[10].CopyFrom([ColorLibrary]::SaddleBrown)
+        [ColorLibrary]::BoomboxVizCabinPalette[11].CopyFrom(([TrueColor]::Blend([ColorLibrary]::Black, [ColorLibrary]::SaddleBrown, 0.55)))
+        [ColorLibrary]::BoomboxVizCabinPalette[12].CopyFrom([ColorLibrary]::AppleYellowLight)
+        [ColorLibrary]::BoomboxVizCabinPalette[13].CopyFrom([ColorLibrary]::AppleOrangeLight)
+
+        # COZY FIREPLACE SCENE KEEPS WARM HEARTH & STONE CONTRAST ACROSS THEMES
+        [ColorLibrary]::BoomboxVizFireplacePalette[0].CopyFrom(([TrueColor]::Blend([ColorLibrary]::Black, [ColorLibrary]::DimGrey, 0.55)))
+        [ColorLibrary]::BoomboxVizFireplacePalette[1].CopyFrom([ColorLibrary]::DimGrey)
+        [ColorLibrary]::BoomboxVizFireplacePalette[2].CopyFrom([ColorLibrary]::SlateGrey)
+        [ColorLibrary]::BoomboxVizFireplacePalette[3].CopyFrom([ColorLibrary]::SaddleBrown)
+        [ColorLibrary]::BoomboxVizFireplacePalette[4].CopyFrom([ColorLibrary]::Peru)
+        [ColorLibrary]::BoomboxVizFireplacePalette[5].CopyFrom([ColorLibrary]::Black)
+        [ColorLibrary]::BoomboxVizFireplacePalette[6].CopyFrom(([TrueColor]::Blend([ColorLibrary]::Black, [ColorLibrary]::SaddleBrown, 0.55)))
+        [ColorLibrary]::BoomboxVizFireplacePalette[7].CopyFrom([ColorLibrary]::DarkRed)
+        [ColorLibrary]::BoomboxVizFireplacePalette[8].CopyFrom([ColorLibrary]::OrangeRed)
+        [ColorLibrary]::BoomboxVizFireplacePalette[9].CopyFrom([ColorLibrary]::AppleOrangeLight)
+        [ColorLibrary]::BoomboxVizFireplacePalette[10].CopyFrom([ColorLibrary]::Gold)
+        [ColorLibrary]::BoomboxVizFireplacePalette[11].CopyFrom([ColorLibrary]::LightGoldenrodYellow)
+        [ColorLibrary]::BoomboxVizFireplacePalette[12].CopyFrom([ColorLibrary]::ForestGreen)
+        [ColorLibrary]::BoomboxVizFireplacePalette[13].CopyFrom([ColorLibrary]::Crimson)
+
+        # RUDOLPH PORTRAIT WITH THEME-AWARE BACKGROUND SNOW CONTRAST
+        [TrueColor]$RudolphSnowClr = ($IsDarkTheme -EQ $true) ? [ColorLibrary]::White : [TrueColor]::Blend($Blue, $Cyan, 0.45)
+
+        [ColorLibrary]::BoomboxVizRudolphPalette[0].CopyFrom(([TrueColor]::Blend([ColorLibrary]::Black, [ColorLibrary]::SaddleBrown, 0.45)))
+        [ColorLibrary]::BoomboxVizRudolphPalette[1].CopyFrom([ColorLibrary]::Peru)
+        [ColorLibrary]::BoomboxVizRudolphPalette[2].CopyFrom(([TrueColor]::Blend([ColorLibrary]::Black, [ColorLibrary]::SaddleBrown, 0.35)))
+        [ColorLibrary]::BoomboxVizRudolphPalette[3].CopyFrom([ColorLibrary]::Sienna)
+        [ColorLibrary]::BoomboxVizRudolphPalette[4].CopyFrom([ColorLibrary]::BurlyWood)
+        [ColorLibrary]::BoomboxVizRudolphPalette[5].CopyFrom([ColorLibrary]::Wheat)
+        [ColorLibrary]::BoomboxVizRudolphPalette[6].CopyFrom([ColorLibrary]::Black)
+        [ColorLibrary]::BoomboxVizRudolphPalette[7].CopyFrom([ColorLibrary]::AppleRedLight)
+        [ColorLibrary]::BoomboxVizRudolphPalette[8].CopyFrom([ColorLibrary]::MistyRose)
+        [ColorLibrary]::BoomboxVizRudolphPalette[9].CopyFrom([ColorLibrary]::DeepPink)
+        [ColorLibrary]::BoomboxVizRudolphPalette[10].CopyFrom([ColorLibrary]::FireBrick)
+        [ColorLibrary]::BoomboxVizRudolphPalette[11].CopyFrom($RudolphSnowClr)
+        [ColorLibrary]::BoomboxVizRudolphPalette[12].CopyFrom([ColorLibrary]::ForestGreen)
+
+        # SANTA'S SLEIGH MOONLIT SKY & SILHOUETTES
+        [ColorLibrary]::BoomboxVizSleighPalette[0].CopyFrom(([TrueColor]::Blend([ColorLibrary]::Black, [ColorLibrary]::MidnightBlue, 0.35)))
+        [ColorLibrary]::BoomboxVizSleighPalette[1].CopyFrom([ColorLibrary]::MidnightBlue)
+        [ColorLibrary]::BoomboxVizSleighPalette[2].CopyFrom([ColorLibrary]::DarkSlateBlue)
+        [ColorLibrary]::BoomboxVizSleighPalette[3].CopyFrom([ColorLibrary]::Ivory)
+        [ColorLibrary]::BoomboxVizSleighPalette[4].CopyFrom([ColorLibrary]::LightSteelBlue)
+        [ColorLibrary]::BoomboxVizSleighPalette[5].CopyFrom([ColorLibrary]::Black)
+        [ColorLibrary]::BoomboxVizSleighPalette[6].CopyFrom([ColorLibrary]::SteelBlue)
+        [ColorLibrary]::BoomboxVizSleighPalette[7].CopyFrom([ColorLibrary]::AliceBlue)
+        [ColorLibrary]::BoomboxVizSleighPalette[8].CopyFrom([ColorLibrary]::Gold)
+        [ColorLibrary]::BoomboxVizSleighPalette[9].CopyFrom([ColorLibrary]::LightSkyBlue)
+        [ColorLibrary]::BoomboxVizSleighPalette[10].CopyFrom([ColorLibrary]::AppleRedLight)
+        [ColorLibrary]::BoomboxVizSleighPalette[11].CopyFrom(([TrueColor]::Blend([ColorLibrary]::Black, [ColorLibrary]::DarkBlue, 0.55)))
     }
 
     [Void]ApplyTheme(
