@@ -103,14 +103,8 @@ Class MMDirectoryService {
         [String]$ResolvedPath = ''
 
         Try {
-            [String]$Candidate = Expand-UserPath $TargetPath
-
-            If([Path]::IsPathRooted($Candidate) -EQ $false) {
-                [String]$BaseDir = ($this.CurrentPath.Length -GT 0) ? $this.CurrentPath : (Get-Location).Path
-                $Candidate       = [Path]::Combine($BaseDir, $Candidate)
-            }
-
-            $ResolvedPath = [Path]::GetFullPath($Candidate)
+            [String]$BaseDir = ($this.CurrentPath.Length -GT 0) ? $this.CurrentPath : (Get-FileSystemLocation)
+            $ResolvedPath    = Resolve-FileSystemPath $TargetPath $BaseDir
         } Catch {
             $this.LastError = "Invalid directory path: $($_.Exception.Message)"
 
@@ -302,14 +296,8 @@ Class MMDirectoryService {
         [String]$ResolvedPath = ''
 
         Try {
-            [String]$Candidate = Expand-UserPath $TargetPath
-
-            If([Path]::IsPathRooted($Candidate) -EQ $false) {
-                [String]$BaseDir = ($this.CurrentPath.Length -GT 0) ? $this.CurrentPath : (Get-Location).Path
-                $Candidate       = [Path]::Combine($BaseDir, $Candidate)
-            }
-
-            $ResolvedPath = [Path]::GetFullPath($Candidate)
+            [String]$BaseDir = ($this.CurrentPath.Length -GT 0) ? $this.CurrentPath : (Get-FileSystemLocation)
+            $ResolvedPath    = Resolve-FileSystemPath $TargetPath $BaseDir
         } Catch {
             $this.LastError = "Invalid directory path: $($_.Exception.Message)"
 

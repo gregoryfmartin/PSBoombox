@@ -1,6 +1,7 @@
 using namespace System
 using namespace System.Globalization
 using namespace System.IO
+using namespace System.Management.Automation
 using namespace System.Text
 
 Set-StrictMode -Version Latest
@@ -460,4 +461,110 @@ Function Expand-UserPath {
     }
 
     Return $Trimmed
+}
+
+
+
+
+
+<#
+.SYNOPSIS
+Returns the native operating-system path for the current FileSystem location.
+#>
+Function Get-FileSystemLocation {
+    Param(
+        [PathIntrinsics]$PathIntrinsics = $null
+    )
+
+    If($null -NE $PathIntrinsics) {
+        Try {
+            [String]$IntrinsicPath = $PathIntrinsics.CurrentFileSystemLocation.ProviderPath
+
+            If(($null -NE $IntrinsicPath) -AND ($IntrinsicPath.Length -GT 0)) {
+                Return $IntrinsicPath
+            }
+        } Catch {
+            # FALL THROUGH TO SESSION LOCATION LOOKUP
+        }
+    }
+
+    Try {
+        [String]$LocationPath = (Get-Location -PSProvider 'FileSystem' -ErrorAction Stop).ProviderPath
+
+        If(($null -NE $LocationPath) -AND ($LocationPath.Length -GT 0)) {
+            Return $LocationPath
+        }
+    } Catch {
+        # FALL THROUGH TO PROCESS WORKING DIRECTORY
+    }
+
+    Return [Directory]::GetCurrentDirectory()
+}
+
+
+
+
+
+<#
+.SYNOPSIS
+Resolves a filesystem path or PSDrive PSPath to a canonical native OS path.
+#>
+Function Resolve-FileSystemPath {
+    Param(
+        [String]$RawPath,
+        [String]$BaseDirectory = '',
+        [PathIntrinsics]$PathIntrinsics = $null
+    )
+
+    If(($null -EQ $RawPath) -OR ($RawPath.Trim().Length -EQ 0)) {
+        Return ''
+    }
+
+    [String]$Candidate = Expand-UserPath $RawPath
+
+    [Int]$ColonIndex       = $Candidate.IndexOf(':')
+    [Boolean]$HasDriveName = $false
+
+    If($ColonIndex -GT 0) {
+        [String]$BeforeColon = $Candidate.Substring(0, $ColonIndex)
+
+        If(($BeforeColon.Contains('/') -EQ $false) -AND ($BeforeColon.Contains('\') -EQ $false)) {
+            $HasDriveName = $true
+        }
+    }
+
+    If(($HasDriveName -EQ $true) -OR ($BaseDirectory.Trim().Length -EQ 0)) {
+        [PathIntrinsics]$ActiveIntrinsics = ($null -NE $PathIntrinsics) ? $PathIntrinsics : $ExecutionContext.SessionState.Path
+        [ProviderInfo]$Provider           = $null
+        [PSDriveInfo]$Drive               = $null
+
+        Try {
+            [String]$ProviderPath = $ActiveIntrinsics.GetUnresolvedProviderPathFromPSPath($Candidate, [Ref]$Provider, [Ref]$Drive)
+
+            If(($null -EQ $Provider) -OR ($Provider.Name -NE 'FileSystem')) {
+                [String]$ProviderName = ($null -NE $Provider) ? $Provider.Name : 'Unknown'
+
+                Throw [ArgumentException]::new("Path '$($RawPath)' uses non-FileSystem provider '$($ProviderName)'.")
+            }
+
+            Return [Path]::GetFullPath($ProviderPath)
+        } Catch [DriveNotFoundException] {
+            If($Global:IsWindows -EQ $false) {
+                [String]$FallbackBase = ($BaseDirectory.Trim().Length -GT 0) ? $BaseDirectory : (Get-FileSystemLocation $ActiveIntrinsics)
+                [String]$PosixPath    = [Path]::GetFullPath([Path]::Combine($FallbackBase, $Candidate))
+
+                If(([Directory]::Exists($PosixPath) -EQ $true) -OR ([File]::Exists($PosixPath) -EQ $true)) {
+                    Return $PosixPath
+                }
+            }
+
+            Throw
+        }
+    }
+
+    If([Path]::IsPathRooted($Candidate) -EQ $false) {
+        $Candidate = [Path]::Combine($BaseDirectory, $Candidate)
+    }
+
+    Return [Path]::GetFullPath($Candidate)
 }

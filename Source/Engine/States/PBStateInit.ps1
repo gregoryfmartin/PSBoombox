@@ -46,7 +46,7 @@ Class PBStateInit : SMState {
             [Boolean]$DirLoaded = $Core.DirectoryService.LoadDirectory($Core.InitialPath)
 
             If($DirLoaded -EQ $false) {
-                [String]$FallbackPath = (Get-Location).Path
+                [String]$FallbackPath = Get-FileSystemLocation
                 $null                 = $Core.DirectoryService.LoadDirectory($FallbackPath)
                 $Core.PendingStartupStatus = "Invalid path '$($Core.InitialPath)', fell back to CWD."
                 $Core.PendingStartupError  = $true

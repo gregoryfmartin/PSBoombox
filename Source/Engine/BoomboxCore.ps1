@@ -82,7 +82,7 @@ Class BoomboxCore : AppCore {
     [Boolean]$PendingStartupError
 
     BoomboxCore() : base() {
-        $this.InitializeCore((Get-Location).Path, '', '', $false)
+        $this.InitializeCore((Get-FileSystemLocation), '', '', $false)
     }
 
     BoomboxCore(
@@ -125,7 +125,7 @@ Class BoomboxCore : AppCore {
         [ATControlSequences]::UseAsciiGlyphFallback = $UseAscii
         [MMEqualizerEngineNative]::SetVisualizerUseAscii($UseAscii)
 
-        $this.InitialPath                  = (($null -NE $InitialPath) -AND ($InitialPath.Length -GT 0)) ? $InitialPath : (Get-Location).Path
+        $this.InitialPath                  = (($null -NE $InitialPath) -AND ($InitialPath.Length -GT 0)) ? $InitialPath : (Get-FileSystemLocation)
         $this.InitialPlaylistPath          = ($null -EQ $InitialPlaylistPath) ? '' : $InitialPlaylistPath
         $this.InitialTheme                 = ($null -EQ $InitialTheme) ? '' : $InitialTheme
         $this.LastViewportWidth            = 0
@@ -1757,11 +1757,17 @@ Class BoomboxCore : AppCore {
             Try {
                 [Char[]]$InvalidChars = [Path]::GetInvalidPathChars()
 
-                If(($RawDir.IndexOfAny($InvalidChars) -GE 0) -OR ($RawDir -MATCH '[*?<>|"]') -OR (($RawDir.Length -GT 2) -AND ($RawDir.Substring(2).Contains(':') -EQ $true))) {
+                If(($RawDir.IndexOfAny($InvalidChars) -GE 0) -OR ($RawDir -MATCH '[*?<>|"]')) {
                     Throw [ArgumentException]::new('Path contains illegal characters.')
                 }
 
-                $NewResolvedDir = [Path]::GetFullPath($RawDir)
+                [String]$CandidateDir = Resolve-FileSystemPath $RawDir
+
+                If(($Global:IsWindows -EQ $true) -AND ($CandidateDir.Length -GT 2) -AND ($CandidateDir.Substring(2).Contains(':') -EQ $true)) {
+                    Throw [ArgumentException]::new('Path contains illegal characters.')
+                }
+
+                $NewResolvedDir = [Path]::GetFullPath($CandidateDir)
                 $NewStoredDir   = $NewResolvedDir
             } Catch {
                 $this.OptionsModal.SetError("Invalid download path: $($_.Exception.Message)")

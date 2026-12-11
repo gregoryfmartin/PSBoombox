@@ -6996,6 +6996,117 @@ Export-ModuleMember -Function 'New-BurntToastNotification', 'Remove-BTNotificati
             }
         }
     }
+
+    & $InvokeCase -Name 'PSDrive Path Resolution and FileSystem Location' -Body {
+        [Object]$CmdInfo = Get-Command -Name 'Start-PSBoombox' -Module 'PSBoombox'
+        Assert-True ($CmdInfo.CmdletBinding -EQ $true) 'Start-PSBoombox must enable CmdletBinding for caller PSDrive resolution'
+        Assert-True ($CmdInfo.Parameters.ContainsKey('Path') -EQ $true) 'Start-PSBoombox must expose -Path'
+        Assert-True ($CmdInfo.Parameters.ContainsKey('Playlist') -EQ $true) 'Start-PSBoombox must expose -Playlist'
+        Assert-True ($CmdInfo.Parameters.ContainsKey('Theme') -EQ $true) 'Start-PSBoombox must expose -Theme'
+        Assert-True ($CmdInfo.Parameters.ContainsKey('Ascii') -EQ $true) 'Start-PSBoombox must expose -Ascii'
+
+        [String]$PsdTmpRoot    = [Path]::GetFullPath((Join-Path ([Path]::GetTempPath()) "PSBoombox_PSDriveTest_$([Guid]::NewGuid().ToString('N'))"))
+        [String]$SubDir        = Join-Path $PsdTmpRoot 'Sub'
+        [String]$BracketDir    = Join-Path $PsdTmpRoot '[2024] Album [FLAC]'
+        [String]$SongWav       = Join-Path $SubDir 'drive_track.wav'
+        [String]$ThemeJson     = Join-Path $PsdTmpRoot 'psdrive-theme.json'
+        [String]$MultiDrive    = 'PBTestMusic'
+        [String]$SingleDrive   = ''
+        [Boolean]$PushedLoc    = $false
+        [Boolean]$CreatedMulti = $false
+        [Boolean]$CreatedSingle = $false
+
+        $null = New-Item -Path $SubDir -ItemType Directory -Force
+        $null = New-Item -Path $BracketDir -ItemType Directory -Force
+        New-TestWavFile -FilePath $SongWav -DurationMs 400
+
+        [String]$ThemePayload = '{"name":"PSDrive Custom","color_01":"#010203","color_02":"#111213","color_03":"#212223","color_04":"#313233","color_05":"#414243","color_06":"#515253","color_07":"#616263","color_08":"#717273","color_09":"#818283","color_10":"#919293","color_11":"#A1A2A3","color_12":"#B1B2B3","color_13":"#C1C2C3","color_14":"#D1D2D3","color_15":"#E1E2E3","color_16":"#F1F2F3","foreground":"#EAEAEA","background":"#101010","cursor":"#FFFFFF"}'
+        [File]::WriteAllText($ThemeJson, $ThemePayload, [System.Text.Encoding]::UTF8)
+
+        Foreach($CandidateLetter in @('Z', 'Y', 'X', 'W', 'V', 'U', 'T', 'S', 'R', 'Q')) {
+            If($null -EQ (Get-PSDrive -Name $CandidateLetter -ErrorAction SilentlyContinue)) {
+                $SingleDrive = $CandidateLetter
+                Break
+            }
+        }
+
+        Try {
+            $null         = New-PSDrive -Name $MultiDrive -PSProvider 'FileSystem' -Root $PsdTmpRoot
+            $CreatedMulti = $true
+
+            If($SingleDrive.Length -GT 0) {
+                $null          = New-PSDrive -Name $SingleDrive -PSProvider 'FileSystem' -Root $PsdTmpRoot
+                $CreatedSingle = $true
+
+                Assert-Equal ((Resolve-FileSystemPath "$($SingleDrive):/").TrimEnd('\', '/')) ($PsdTmpRoot.TrimEnd('\', '/')) 'Single-letter PSDrive root must resolve to real OS path'
+                Assert-Equal (Resolve-FileSystemPath "$($SingleDrive):\Sub") $SubDir 'Single-letter PSDrive subfolder must resolve to real OS path'
+            }
+
+            Assert-Equal ((Resolve-FileSystemPath "$($MultiDrive):/").TrimEnd('\', '/')) ($PsdTmpRoot.TrimEnd('\', '/')) 'Multi-letter PSDrive root must resolve to real OS path'
+            Assert-Equal (Resolve-FileSystemPath "$($MultiDrive):\Sub") $SubDir 'Multi-letter PSDrive subfolder must resolve to real OS path'
+            Assert-Equal (Resolve-FileSystemPath "$($MultiDrive):\[2024] Album [FLAC]") $BracketDir 'Square brackets in PSDrive path must resolve literally without wildcard expansion'
+
+            # GET-FILESYSTEMLOCATION WHEN LOCATION IS ON A PSDRIVE
+            Push-Location "$($MultiDrive):\"
+            $PushedLoc = $true
+            Assert-Equal ((Get-FileSystemLocation).TrimEnd('\', '/')) ($PsdTmpRoot.TrimEnd('\', '/')) 'Get-FileSystemLocation must return OS path when CWD is on a PSDrive'
+
+            # NON-FILESYSTEM PSDRIVE MUST REJECT CLEANLY
+            [Boolean]$NonFsThrew = $false
+            Try {
+                $null = Resolve-FileSystemPath 'Env:\'
+            } Catch {
+                $NonFsThrew = $true
+            }
+            Assert-True $NonFsThrew 'Resolve-FileSystemPath must throw on non-FileSystem PSDrive Env:\'
+
+            [MMDirectoryService]$DirService = [MMDirectoryService]::new()
+            Assert-False ($DirService.LoadDirectory('Env:\')) 'MMDirectoryService must reject non-FileSystem PSDrive'
+            Assert-True ($DirService.LastError.Length -GT 0) 'MMDirectoryService must set LastError for non-FileSystem PSDrive'
+
+            # MMDIRECTORYSERVICE PSDRIVE + RELATIVE CURRENTPATH ANCHORING
+            Assert-True ($DirService.LoadDirectory("$($MultiDrive):\")) 'MMDirectoryService must load PSDrive root'
+            Assert-Equal ($DirService.CurrentPath.TrimEnd('\', '/')) ($PsdTmpRoot.TrimEnd('\', '/')) 'MMDirectoryService CurrentPath must store real OS path'
+
+            Pop-Location
+            $PushedLoc = $false
+
+            Assert-True ($DirService.LoadDirectory('Sub')) 'Relative path inside MMDirectoryService must still resolve against CurrentPath'
+            Assert-Equal ($DirService.CurrentPath.TrimEnd('\', '/')) ($SubDir.TrimEnd('\', '/')) 'Relative navigation must land in Sub under CurrentPath'
+
+            # MMPLAYLISTFILESERVICE SAVE & LOAD ON PSDRIVE
+            [List[MMTrackInfo]]$SaveTracks = [List[MMTrackInfo]]::new()
+            $SaveTracks.Add([MMTrackInfo]::new($SongWav))
+
+            [Hashtable]$SaveRes = [MMPlaylistFileService]::SavePlaylist("$($MultiDrive):\psdrive-saved.m3u8", $SaveTracks)
+            Assert-True $SaveRes.Success "SavePlaylist via PSDrive failed: $($SaveRes.ErrorMessage)"
+            Assert-Equal $SaveRes.SavedPath (Join-Path $PsdTmpRoot 'psdrive-saved.m3u8') 'Saved playlist path must be resolved OS path'
+
+            [Hashtable]$LoadRes = [MMPlaylistFileService]::LoadPlaylist("$($MultiDrive):\psdrive-saved.m3u8")
+            Assert-True $LoadRes.Success "LoadPlaylist via PSDrive failed: $($LoadRes.ErrorMessage)"
+            Assert-Equal $LoadRes.Tracks.Count 1 'LoadPlaylist via PSDrive must load 1 track'
+            Assert-Equal $LoadRes.Tracks[0].FullPath $SongWav 'Loaded track path must match WAV fixture'
+
+            # UITHEMESERVICE LOAD FROM PSDRIVE
+            [UIThemeService]$ThemeSvc = [UIThemeService]::new()
+            [UIThemeDefinition]$LoadedDef = $ThemeSvc.LoadThemeFromFile("$($MultiDrive):\psdrive-theme.json")
+            Assert-True ($null -NE $LoadedDef) "UIThemeService.LoadThemeFromFile via PSDrive failed: $($ThemeSvc.LastError)"
+            Assert-Equal $LoadedDef.Name 'PSDrive Custom' 'Loaded theme name mismatch'
+        } Finally {
+            If($PushedLoc -EQ $true) {
+                Pop-Location -ErrorAction SilentlyContinue
+            }
+            If($CreatedMulti -EQ $true) {
+                Remove-PSDrive -Name $MultiDrive -Force -ErrorAction SilentlyContinue
+            }
+            If($CreatedSingle -EQ $true) {
+                Remove-PSDrive -Name $SingleDrive -Force -ErrorAction SilentlyContinue
+            }
+            If([Directory]::Exists($PsdTmpRoot) -EQ $true) {
+                Remove-Item -Path $PsdTmpRoot -Recurse -Force -ErrorAction SilentlyContinue
+            }
+        }
+    }
         } Finally {
             [PBConfigService]::ConfigDirectoryOverride                 = ''
             [PBConfigService]::DefaultPodcastDownloadDirectoryOverride = ''

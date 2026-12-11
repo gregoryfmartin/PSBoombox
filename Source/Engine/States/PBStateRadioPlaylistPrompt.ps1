@@ -50,7 +50,7 @@ Class PBStateRadioPlaylistPrompt : SMState {
             $Core.RadioDirectoryService.SetPlaylistsOnly($true)
             $Core.RadioDirectoryService.SetShowDotfiles($Core.ConfigService.GeneralShowDotfiles)
 
-            [String]$StartDir    = (Get-Location).Path
+            [String]$StartDir    = Get-FileSystemLocation
             [Boolean]$DirLoaded  = $Core.RadioDirectoryService.LoadDirectory($StartDir)
             $Core.RadioPlaylistPickerModal.SyncFromService($Core.RadioDirectoryService)
 

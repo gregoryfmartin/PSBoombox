@@ -168,13 +168,7 @@ Class UIThemeService {
         [String]$ResolvedPath = ''
 
         Try {
-            [String]$Candidate = $FilePath.Trim()
-
-            If([Path]::IsPathRooted($Candidate) -EQ $false) {
-                $Candidate = [Path]::Combine((Get-Location).Path, $Candidate)
-            }
-
-            $ResolvedPath = [Path]::GetFullPath($Candidate)
+            $ResolvedPath = Resolve-FileSystemPath $FilePath
         } Catch {
             $this.LastError = "Invalid theme path '$($FilePath)'."
 
@@ -637,14 +631,16 @@ Class UIThemeService {
             Return $true
         }
 
-        [String]$ResolvedFile = $Trimmed
+        [String]$ResolvedFile = ''
 
-        If([Path]::IsPathRooted($ResolvedFile) -EQ $false) {
-            $ResolvedFile = [Path]::Combine((Get-Location).Path, $ResolvedFile)
+        Try {
+            $ResolvedFile = Resolve-FileSystemPath $Trimmed
+        } Catch {
+            $ResolvedFile = ''
         }
 
-        If(([File]::Exists($ResolvedFile) -EQ $true) -OR ($Trimmed.EndsWith('.json', [StringComparison]::OrdinalIgnoreCase) -EQ $true)) {
-            [UIThemeDefinition]$CustomDef = $this.LoadThemeFromFile($Trimmed)
+        If(($ResolvedFile.Length -GT 0) -AND (([File]::Exists($ResolvedFile) -EQ $true) -OR ($Trimmed.EndsWith('.json', [StringComparison]::OrdinalIgnoreCase) -EQ $true))) {
+            [UIThemeDefinition]$CustomDef = $this.LoadThemeFromFile($ResolvedFile)
 
             If($null -NE $CustomDef) {
                 $this.ApplyTheme($CustomDef, $Persist)

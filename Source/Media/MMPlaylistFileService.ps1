@@ -88,13 +88,7 @@ Class MMPlaylistFileService {
         [String]$ResolvedPath = ''
 
         Try {
-            [String]$Candidate = Expand-UserPath $PlaylistPath
-
-            If([Path]::IsPathRooted($Candidate) -EQ $false) {
-                $Candidate = [Path]::Combine((Get-Location).Path, $Candidate)
-            }
-
-            $ResolvedPath = [Path]::GetFullPath($Candidate)
+            $ResolvedPath = Resolve-FileSystemPath $PlaylistPath
         } Catch {
             Return @{
                 Success      = $false
@@ -285,11 +279,7 @@ Class MMPlaylistFileService {
         [String]$FinalPath = ''
 
         Try {
-            [String]$Candidate = Expand-UserPath $TargetPath
-
-            If([Path]::IsPathRooted($Candidate) -EQ $false) {
-                $Candidate = [Path]::Combine((Get-Location).Path, $Candidate)
-            }
+            [String]$Candidate = Resolve-FileSystemPath $TargetPath
 
             If([Path]::GetExtension($Candidate).Length -EQ 0) {
                 $Candidate += '.m3u8'

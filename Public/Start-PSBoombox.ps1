@@ -1,5 +1,6 @@
 using namespace System
 using namespace System.IO
+using namespace System.Management.Automation
 
 Set-StrictMode -Version Latest
 
@@ -42,6 +43,7 @@ Start-PSBoombox -Playlist '.\Favorites.m3u8'
 Start-PSBoombox -Theme 'Catppuccin Latte'
 #>
 Function Start-PSBoombox {
+    [CmdletBinding()]
     Param(
         [String]$Path = '',
         [String]$Playlist = '',
@@ -49,31 +51,25 @@ Function Start-PSBoombox {
         [Switch]$Ascii
     )
 
-    [String]$ResolvedStartPath = ($Path.Trim().Length -GT 0) ? (Expand-UserPath $Path) : (Get-Location).Path
+    [String]$ResolvedStartPath = ''
 
-    Try {
-        If([Path]::IsPathRooted($ResolvedStartPath) -EQ $false) {
-            $ResolvedStartPath = [Path]::Combine((Get-Location).Path, $ResolvedStartPath)
+    If($Path.Trim().Length -GT 0) {
+        Try {
+            $ResolvedStartPath = Resolve-FileSystemPath $Path '' $PSCmdlet.SessionState.Path
+        } Catch {
+            $ResolvedStartPath = $Path.Trim()
         }
-
-        $ResolvedStartPath = [Path]::GetFullPath($ResolvedStartPath)
-    } Catch {
-        $ResolvedStartPath = (Get-Location).Path
+    } Else {
+        $ResolvedStartPath = Get-FileSystemLocation $PSCmdlet.SessionState.Path
     }
 
     [String]$ResolvedPlaylistPath = ''
 
     If($Playlist.Trim().Length -GT 0) {
-        [String]$Candidate = Expand-UserPath $Playlist
-
         Try {
-            If([Path]::IsPathRooted($Candidate) -EQ $false) {
-                $Candidate = [Path]::Combine((Get-Location).Path, $Candidate)
-            }
-
-            $ResolvedPlaylistPath = [Path]::GetFullPath($Candidate)
+            $ResolvedPlaylistPath = Resolve-FileSystemPath $Playlist '' $PSCmdlet.SessionState.Path
         } Catch {
-            $ResolvedPlaylistPath = ''
+            $ResolvedPlaylistPath = $Playlist.Trim()
         }
     }
 
@@ -81,14 +77,10 @@ Function Start-PSBoombox {
 
     If($Theme.Trim().Length -GT 0) {
         [String]$TrimmedTheme = $Theme.Trim()
-        [String]$PathProbe    = Expand-UserPath $TrimmedTheme
+        [String]$PathProbe    = ''
 
         Try {
-            If([Path]::IsPathRooted($PathProbe) -EQ $false) {
-                $PathProbe = [Path]::Combine((Get-Location).Path, $PathProbe)
-            }
-
-            $PathProbe = [Path]::GetFullPath($PathProbe)
+            $PathProbe = Resolve-FileSystemPath $TrimmedTheme '' $PSCmdlet.SessionState.Path
         } Catch {
             $PathProbe = ''
         }
